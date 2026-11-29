@@ -1,0 +1,13 @@
+# Store text files with Linux (LF) line endings, so Docker and CI see the same files.
+* text=auto eol=lf
+
+# Windows-only scripts keep Windows (CRLF) line endings.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: Git must never modify them.
+*.pdf binary
+*.docx binary
+*.png binary
+*.jpg binary

@@ -1,0 +1,46 @@
+# Roadmap
+
+Development proceeds phase by phase. A phase is complete only after its tests pass, its
+documentation is updated, a completion report is written, and the phase gate is approved.
+
+| # | Phase | Deliverable | Status |
+|---|---|---|---|
+| 0 | Engineering Foundations & Environment Setup | Configured environment, architecture overview | In progress |
+| 1 | System Architecture & Project Foundation | Running application skeleton (FastAPI, config, logging, Docker Compose) | Not started |
+| 2 | Document Ingestion & Parsing | Reliable ingestion of PDF, DOCX, TXT, Markdown, HTML | Not started |
+| 3 | Intelligent Chunking | Configurable chunking engine backed by experiments | Not started |
+| 4 | Embeddings & Vector Storage | Persistent vector index (PostgreSQL + pgvector) | Not started |
+| 5 | Dense Retrieval | Measurable semantic search (Recall@K, Precision@K, MRR, NDCG@K) | Not started |
+| 6 | Sparse Retrieval & BM25 | Working lexical retrieval engine | Not started |
+| 7 | Hybrid Search & Reciprocal Rank Fusion | Benchmarked hybrid retrieval | Not started |
+| 8 | Cross-Encoder Reranking | Reranking with measured quality and latency impact | Not started |
+| 9 | Context Assembly & Prompt Engineering | Token-budgeted, citation-mapped context | Not started |
+| 10 | LLM Integration & Answer Generation | Grounded, cited, streaming answers with abstention | Not started |
+| 11 | RAG Evaluation Framework | Golden dataset + reproducible evaluation reports | Not started |
+| 12 | Failure Analysis & Reliability | Failure analysis and reliability report | Not started |
+| 13 | Observability & Distributed Tracing | End-to-end tracing and metrics | Not started |
+| 14 | Performance Optimization | Before/after performance report | Not started |
+| 15 | Background Processing & Scalability | Celery-based ingestion and job tracking | Not started |
+| 16 | Security & Access Control | Auth, roles, cross-user isolation tests | Not started |
+| 17 | Frontend | React + TypeScript + Tailwind application | Not started |
+| 18 | Automated Testing & CI/CD | GitHub Actions with evaluation gates | Not started |
+| 19 | Production Deployment | Deployed, monitored application | Not started |
+| 20 | Final Benchmarking & Documentation | Engineering report and portfolio-ready repository | Not started |
+
+## Required experiments
+
+| ID | Comparison | Planned phase |
+|---|---|---|
+| A | Dense vs sparse retrieval | 6 |
+| B | Dense-only vs hybrid retrieval | 7 |
+| C | Hybrid vs hybrid + reranking | 8 |
+| D | Chunking strategies | 3 (revisited after 5) |
+| E | Embedding models | 4–5 |
+| F | Top-K values | 5–7 |
+| G | RRF parameters | 7 |
+| H | Reranking candidate sizes | 8 |
+| I | Context token budgets | 9–10 |
+| J | Abstention enabled vs disabled | 10–12 |
+
+Results are recorded in [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md). No result is reported unless it
+was actually measured.
