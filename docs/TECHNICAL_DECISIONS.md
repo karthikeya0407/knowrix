@@ -21,7 +21,7 @@ only with a new entry that explains the reason and the migration impact.
 - **Alternatives:** pip + venv + pip-tools; Poetry; Conda.
 - **Reason:** One fast tool; the lockfile gives reproducible installs locally, in Docker and in CI.
 
-## TD-003: Project location `C:\dev\rag-platform`
+## TD-003: Project location `C:\dev\knowrix`
 
 - **Date:** 2026-11-29 (Phase 0)
 - **Decision:** Keep the repository at a short path outside OneDrive-synced folders.
@@ -79,6 +79,23 @@ only with a new entry that explains the reason and the migration impact.
 - **Alternatives:** A dedicated vector database (e.g. Qdrant, Weaviate) plus Elasticsearch/OpenSearch.
 - **Reason:** Fewer moving parts; permission filtering happens in the same SQL query as retrieval.
 - **Known trade-off:** PostgreSQL's `ts_rank` is not true BM25 (see KNOWN_ISSUES KI-004).
+
+## TD-011: Concept lessons taught just-in-time
+
+- **Date:** 2026-11-30 (Phase 0)
+- **Decision:** Phase 0 lessons 3–7 (embeddings, vector databases, hybrid search and reranking,
+  evaluation, production readiness) move into the phases that build each component.
+- **Reason:** The user chose to start building the backend; each concept is easier to learn when
+  it is immediately implemented. Every phase already begins with its concepts.
+
+## TD-012: Project name Knowrix
+
+- **Date:** 2026-11-30 (Phase 1)
+- **Decision:** The product is named **Knowrix**. GitHub repository `karthikeya0407/knowrix`,
+  local folder `C:\dev\knowrix`, backend package `knowrix-backend`.
+- **Previous name:** `rag-platform`. GitHub redirects the old repository URL to the new one.
+- **Reason:** A distinct product name for the portfolio, chosen while the project was small,
+  so the rename touched only a few files.
 
 ## Pending decisions
 

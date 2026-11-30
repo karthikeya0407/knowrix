@@ -7,10 +7,11 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 ### KI-001: Low free disk space
 
 - **Status:** Open
-- **Detail:** 32.6 GB free on C: at Phase 0 start. Docker images, PyTorch, ML models and Docker's
+- **Detail:** 33.2 GB free on C: (2026-11-30). Docker images, PyTorch, ML models and Docker's
   virtual disk will need roughly 15–25 GB over the project, and Docker's disk does not shrink
-  automatically.
-- **Action:** Free space to ~50 GB before Phase 2.
+  automatically. Drives D: and E: each have 99.9 GB free.
+- **Action:** Before Phase 2, either free C: to ~50 GB or move Docker Desktop's disk image to D:
+  (Docker Desktop → Settings → Resources → Advanced → Disk image location).
 
 ### KI-002: Several Python versions installed
 

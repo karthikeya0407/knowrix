@@ -1,6 +1,6 @@
-# RAG Platform
+# Knowrix
 
-A production-oriented **Retrieval-Augmented Generation (RAG)** system: upload documents, ask
+**Knowrix** is a production-oriented **Retrieval-Augmented Generation (RAG)** system: upload documents, ask
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 

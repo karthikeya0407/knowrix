@@ -79,7 +79,7 @@ The schema is designed in Phases 1–4 and changed only through Alembic migratio
 ## Planned repository layout
 
 ```
-rag-platform/
+knowrix/
 ├── backend/
 │   ├── app/
 │   │   ├── api/            # HTTP routes
