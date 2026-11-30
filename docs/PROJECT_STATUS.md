@@ -25,13 +25,19 @@ _Last updated: 2026-11-29_
 - [x] Python pinned to 3.12 (`.python-version`)
 - [x] `.gitignore`, `.gitattributes`, `.vscode/settings.json` created
 - [x] README and project-management docs created
-- [ ] First commit
-- [ ] GitHub repository created and first push
+- [x] First commit (`fb448ed`)
+- [x] Public GitHub repository created and pushed:
+      https://github.com/karthikeya0407/rag-platform
 
-### Learning
+### Learning (concept lessons)
 
-- [ ] Concept lessons: traditional search, LLMs, embeddings, vector databases, semantic and
-      hybrid search, reranking, evaluation, production readiness
+- [x] Lesson 1: Traditional (keyword) search
+- [x] Lesson 2: How LLMs work
+- [ ] Lesson 3: Embeddings and semantic search
+- [ ] Lesson 4: Vector databases
+- [ ] Lesson 5: Hybrid search and reranking
+- [ ] Lesson 6: Evaluation
+- [ ] Lesson 7: The full RAG picture and production readiness
 - [ ] Architecture overview reviewed
 
 ### Gate
@@ -69,4 +75,7 @@ _Last updated: 2026-11-29_
 
 ## Next milestone
 
-Finish Phase 0: first commit, GitHub push, concept lessons, completion report.
+Finish Phase 0: concept lessons 3–7, verification run, completion report.
+
+**Resume point:** restart the concept lessons from Lesson 1 (user's request, to review before
+continuing to Lesson 3). First, commit this status update.
