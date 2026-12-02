@@ -1,0 +1,137 @@
+"""Application errors and the handlers that turn them into one consistent JSON error format.
+
+Every error response has this shape:
+    {"error": {"code": "...", "message": "...", "request_id": "...", "details": [...]}}
+Internal details (stack traces, SQL, file paths) are logged, never sent to the client.
+"""
+
+import logging
+from typing import Any
+
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.core.logging_config import request_id_var
+
+logger = logging.getLogger(__name__)
+
+
+class AppError(Exception):
+    """Base class for expected errors raised by Knowrix code."""
+
+    status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR
+    code: str = "internal_error"
+
+    def __init__(
+        self, message: str, details: list[dict[str, Any]] | None = None
+    ) -> None:
+        super().__init__(message)
+        self.message = message
+        self.details = details or []
+
+
+class NotFoundError(AppError):
+    status_code = status.HTTP_404_NOT_FOUND
+    code = "not_found"
+
+
+class ConflictError(AppError):
+    status_code = status.HTTP_409_CONFLICT
+    code = "conflict"
+
+
+class AuthenticationError(AppError):
+    status_code = status.HTTP_401_UNAUTHORIZED
+    code = "authentication_failed"
+
+
+class PermissionDeniedError(AppError):
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "permission_denied"
+
+
+class ServiceUnavailableError(AppError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "service_unavailable"
+
+
+def error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    details: list[dict[str, Any]] | None = None,
+) -> JSONResponse:
+    """Build an error response in the standard Knowrix format."""
+    body = {
+        "error": {
+            "code": code,
+            "message": message,
+            "request_id": request_id_var.get(),
+            "details": details or [],
+        }
+    }
+    return JSONResponse(status_code=status_code, content=body)
+
+
+async def _handle_app_error(request: Request, exc: AppError) -> JSONResponse:
+    logger.warning(
+        "application error",
+        extra={
+            "error_code": exc.code,
+            "status_code": exc.status_code,
+            "path": request.url.path,
+        },
+    )
+    return error_response(exc.status_code, exc.code, exc.message, exc.details)
+
+
+async def _handle_validation_error(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    # Only the location, message and type are returned; the rejected input is never echoed back,
+    # because it may contain secrets such as passwords.
+    details = [
+        {"location": list(error["loc"]), "message": error["msg"], "type": error["type"]}
+        for error in exc.errors()
+    ]
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "validation_error",
+        "The request is invalid.",
+        details,
+    )
+
+
+async def _handle_http_exception(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    codes = {
+        status.HTTP_404_NOT_FOUND: "not_found",
+        status.HTTP_405_METHOD_NOT_ALLOWED: "method_not_allowed",
+    }
+    response = error_response(
+        exc.status_code, codes.get(exc.status_code, "http_error"), str(exc.detail)
+    )
+    if exc.headers:
+        response.headers.update(exc.headers)
+    return response
+
+
+async def _handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+    # The full stack trace goes to the logs; the client only gets a generic message.
+    logger.exception("unhandled error", extra={"path": request.url.path})
+    return error_response(
+        status.HTTP_500_INTERNAL_SERVER_ERROR,
+        "internal_error",
+        "An unexpected error occurred.",
+    )
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    """Attach all error handlers to the application."""
+    app.add_exception_handler(AppError, _handle_app_error)
+    app.add_exception_handler(RequestValidationError, _handle_validation_error)
+    app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
+    app.add_exception_handler(Exception, _handle_unexpected_error)
