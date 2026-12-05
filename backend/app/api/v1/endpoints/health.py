@@ -49,9 +49,7 @@ async def _run_check(name: str, check: ReadinessCheck) -> CheckResult:
             exc_info=exc,
             extra={"check": name, "duration_ms": duration_ms},
         )
-        return CheckResult(
-            status="error", duration_ms=duration_ms, error=type(exc).__name__
-        )
+        return CheckResult(status="error", duration_ms=duration_ms, error=type(exc).__name__)
     duration_ms = round((time.perf_counter() - start) * 1000, 2)
     return CheckResult(status="ok", duration_ms=duration_ms)
 
@@ -59,15 +57,11 @@ async def _run_check(name: str, check: ReadinessCheck) -> CheckResult:
 @router.get(
     "/health/ready",
     response_model=ReadinessResponse,
-    responses={
-        503: {"model": ReadinessResponse, "description": "A dependency is down"}
-    },
+    responses={503: {"model": ReadinessResponse, "description": "A dependency is down"}},
 )
 async def readiness(request: Request, response: Response) -> ReadinessResponse:
     """Can the app do real work? Runs every registered check at the same time."""
-    checks: dict[str, ReadinessCheck] = getattr(
-        request.app.state, "readiness_checks", {}
-    )
+    checks: dict[str, ReadinessCheck] = getattr(request.app.state, "readiness_checks", {})
     names = list(checks)
     results = await asyncio.gather(*(_run_check(name, checks[name]) for name in names))
     report = dict(zip(names, results, strict=True))

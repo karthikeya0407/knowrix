@@ -28,6 +28,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Later phases open database and Redis connections here.
     yield
     # ...and close them here.
+    database = getattr(app.state, "database", None)
+    if database is not None:
+        await database.close()
     logger.info("Shutting down %s", settings.app_name)
 
 
