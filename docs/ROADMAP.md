@@ -3,9 +3,14 @@
 Development proceeds phase by phase. A phase is complete only after its tests pass, its
 documentation is updated, a completion report is written, and the phase gate is approved.
 
+> **Note (2026-11-30):** After Phase 0, development switched to the backend-first track in
+> [BACKEND_ROADMAP.md](BACKEND_ROADMAP.md) (TECHNICAL_DECISIONS TD-013). This roadmap remains
+> the overall plan; its backend phases are covered by the backend roadmap, and the frontend
+> (Phase 17 here) follows afterwards.
+
 | # | Phase | Deliverable | Status |
 |---|---|---|---|
-| 0 | Engineering Foundations & Environment Setup | Configured environment, architecture overview | In progress |
+| 0 | Engineering Foundations & Environment Setup | Configured environment, architecture overview | Complete |
 | 1 | System Architecture & Project Foundation | Running application skeleton (FastAPI, config, logging, Docker Compose) | Not started |
 | 2 | Document Ingestion & Parsing | Reliable ingestion of PDF, DOCX, TXT, Markdown, HTML | Not started |
 | 3 | Intelligent Chunking | Configurable chunking engine backed by experiments | Not started |

@@ -4,8 +4,9 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Phase 0 (Engineering Foundations & Environment Setup) is in progress.
-> No application code exists yet. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> **Status:** Backend Phase 1 (Architecture and Foundation) is complete: a tested FastAPI
+> foundation with health endpoints. No RAG features yet. See
+> [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
 
@@ -39,14 +40,37 @@ Every major component is justified by a measured experiment. See
 | Document | Purpose |
 |---|---|
 | [PROJECT_STATUS](docs/PROJECT_STATUS.md) | Current phase, completed and pending work |
-| [ROADMAP](docs/ROADMAP.md) | All phases and their deliverables |
-| [ARCHITECTURE](docs/ARCHITECTURE.md) | System design |
+| [BACKEND_ROADMAP](docs/BACKEND_ROADMAP.md) | The 20 backend phases and their status |
+| [ROADMAP](docs/ROADMAP.md) | Overall project phases and experiments |
+| [BACKEND_ARCHITECTURE](docs/BACKEND_ARCHITECTURE.md) | Backend design as built |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | Target system design |
+| [API_DOCUMENTATION](docs/API_DOCUMENTATION.md) | Endpoints and the error format |
+| [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Database design |
+| [SECURITY](docs/SECURITY.md) | Security controls, in place and planned |
 | [TECHNICAL_DECISIONS](docs/TECHNICAL_DECISIONS.md) | Decisions and the reasons behind them |
+| [TESTING_REPORT](docs/TESTING_REPORT.md) | Test results per phase |
+| [PERFORMANCE_REPORT](docs/PERFORMANCE_REPORT.md) | Measured performance results |
 | [CHANGELOG](docs/CHANGELOG.md) | History of changes |
 | [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) | Bugs, risks and technical debt |
 | [EXPERIMENT_LOG](docs/EXPERIMENT_LOG.md) | Experiments A–J and their results |
 | [EVALUATION_REPORT](docs/EVALUATION_REPORT.md) | Benchmark and evaluation results |
 
-## Getting started
+## Getting started (backend)
 
-Setup instructions will be added in Phase 1, when the application skeleton exists.
+Requirements: [uv](https://docs.astral.sh/uv/) and Python 3.12. Commands below are PowerShell.
+
+```powershell
+cd backend
+Copy-Item .env.example .env       # then adjust values if needed
+uv sync                           # install dependencies from uv.lock
+uv run python -m uvicorn app.main:app --reload
+```
+
+Open http://127.0.0.1:8000/docs for the interactive API docs.
+
+Run the tests and checks:
+
+```powershell
+uv run python -m pytest -v
+uv run ruff check .
+```

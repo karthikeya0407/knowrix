@@ -97,13 +97,120 @@ only with a new entry that explains the reason and the migration impact.
 - **Reason:** A distinct product name for the portfolio, chosen while the project was small,
   so the rename touched only a few files.
 
+## TD-013: Backend-first development track
+
+- **Date:** 2026-11-30 (Backend Phase 1)
+- **Decision:** Build the backend first, following the 20 phases in
+  [BACKEND_ROADMAP.md](BACKEND_ROADMAP.md). The frontend and concept lessons 3–7 follow later.
+- **Previous plan:** The combined roadmap in [ROADMAP.md](ROADMAP.md), whose Phase 0 is complete.
+- **Reason:** The user asked to build the backend first. The backend roadmap is more detailed
+  (separate phases for the database, auth, the document API, citations and caching).
+
+## TD-014: Backend runs on the python.org build of Python 3.12
+
+- **Date:** 2026-11-30 (Backend Phase 1)
+- **Decision:** `backend/.python-version` pins 3.12, and `requires-python = ">=3.12,<3.13"`. The
+  virtual environment uses the signed python.org CPython 3.12.10.
+- **Context:** The backend virtual environment had been created on the uv-managed CPython 3.15.1.
+  Windows Smart App Control blocked its unsigned `_ctypes` extension ("An Application Control
+  policy has blocked this file"), so importing the dependencies failed.
+- **Alternatives:** Turn off Smart App Control (rejected: weakens the machine's security);
+  stay on 3.15 (rejected: blocked, and many ML libraries do not support it yet).
+- **Consequence:** Upper bound `<3.13` prevents an accidental interpreter upgrade. Revisit when
+  the ML dependencies (Phase 7) support a newer version.
+
+## TD-015: Dependencies added only when a phase needs them
+
+- **Date:** 2026-11-30 (Backend Phase 1)
+- **Decision:** `fastapi[standard]` was replaced by `fastapi`, `uvicorn[standard]` and
+  `pydantic-settings`. Development tools live in the uv `dev` dependency group.
+- **Reason:** `fastapi[standard]` pulls in packages Phase 1 does not use (CLI, email validation,
+  templating). Fewer packages means a smaller attack surface and faster installs.
+- **Phase 1 runtime dependencies:** fastapi 0.165.0, pydantic-settings 2.16.3,
+  uvicorn[standard] 0.55.0. **Dev:** pytest 9.2.0, httpx2 2.17.0, ruff 0.17.6.
+
+## TD-016: Run Python tools with `python -m`
+
+- **Date:** 2026-12-02 (Backend Phase 1)
+- **Decision:** Start tools as `uv run python -m uvicorn ...` and `uv run python -m pytest`.
+- **Reason:** uv generates small `.exe` launchers (`uvicorn.exe`, `pytest.exe`) on this machine.
+  They are unsigned, so Smart App Control blocks them (os error 4551). `python -m` runs the same
+  code through the signed `python.exe`. See KNOWN_ISSUES KI-005.
+
+## TD-017: Application factory and lifespan
+
+- **Date:** 2026-12-02 (Backend Phase 1)
+- **Decision:** `create_app(settings)` builds the app; `app = create_app()` at module level is
+  what Uvicorn serves. Startup and shutdown code lives in the `lifespan` context manager.
+- **Reason:** Tests build a fresh app with their own settings for every test, so tests cannot
+  affect each other or depend on a developer's `.env`. `lifespan` replaces the deprecated
+  `on_event` hooks.
+
+## TD-018: Request middleware written as plain ASGI
+
+- **Date:** 2026-12-02 (Backend Phase 1)
+- **Decision:** `RequestContextMiddleware` is a plain ASGI class, not `BaseHTTPMiddleware` or
+  `@app.middleware("http")`.
+- **Reason:** Plain ASGI middleware avoids the known limitations of `BaseHTTPMiddleware`
+  (context-variable propagation, extra overhead, edge cases with streaming responses, which
+  Phase 12 needs) and passes the response through untouched except for one header.
+- **Behaviour:** Reuses an incoming `X-Request-ID` only if it matches `[A-Za-z0-9._-]{1,64}`,
+  otherwise generates a UUID4 hex. Logs method, path, status and duration; never the query string.
+
+## TD-019: One error format for every error response
+
+- **Date:** 2026-11-30 (Backend Phase 1)
+- **Decision:** Every error is returned as
+  `{"error": {"code", "message", "request_id", "details"}}`. Expected errors subclass `AppError`;
+  validation errors, HTTP errors and unexpected exceptions have their own handlers.
+- **Reason:** Clients handle one shape; `request_id` links a user's bug report to the server log.
+  Stack traces, exception messages and rejected input are never returned (SECURITY.md).
+
+## TD-020: Liveness and readiness are separate endpoints
+
+- **Date:** 2026-12-02 (Backend Phase 1)
+- **Decision:** `GET /health` never touches a dependency. `GET /health/ready` runs every
+  registered readiness check concurrently, each with a 2-second timeout, and returns 503 if any
+  fails. Checks register in `app.state.readiness_checks`.
+- **Reason:** Container platforms restart a service whose liveness fails, but only stop routing
+  traffic when readiness fails. A database outage must not cause restart loops.
+
+## TD-021: Database interface defined as a Protocol
+
+- **Date:** 2026-12-05 (Backend Phase 1)
+- **Decision:** `app/db/interface.py` defines a `Database` Protocol (`ping()`, `close()`) and
+  `attach_database()`, which stores the database on `app.state` and registers its readiness check.
+- **Reason:** Phase 2 plugs in PostgreSQL without changing the health endpoints or the lifespan;
+  tests plug in a fake database. A Protocol needs no shared base class.
+
+## TD-022: httpx2 for the test client
+
+- **Date:** 2026-12-05 (Backend Phase 1)
+- **Decision:** Use `httpx2` instead of `httpx` as the HTTP client behind FastAPI's `TestClient`.
+- **Reason:** Starlette 1.10 deprecates `httpx` for its test client
+  (`StarletteDeprecationWarning: ... install httpx2 instead`). The test suite turns warnings into
+  errors, so deprecations surface immediately.
+
+## TD-023: Interactive API docs disabled in production
+
+- **Date:** 2026-12-02 (Backend Phase 1)
+- **Decision:** `/docs` and `/api/v1/openapi.json` are served only when
+  `KNOWRIX_ENVIRONMENT` is not `production`. ReDoc is disabled.
+- **Reason:** The schema maps every endpoint; production does not need to publish it.
+  Verified: both return 404 when the environment is `production`.
+
 ## Pending decisions
 
-| Topic | Decide in |
+| Topic | Decide in (backend phase) |
 |---|---|
-| GitHub repository visibility (public or private) | Phase 0 |
-| CPU vs GPU for embeddings and reranking | Phase 4 |
-| Sparse retrieval implementation (PostgreSQL FTS vs true BM25) | Phase 6 |
-| LLM provider and model | Phase 10 |
-| Trace storage backend (e.g. Grafana Tempo, Jaeger) | Phase 13 |
-| Hosting provider | Phase 19 |
+| Sync vs async SQLAlchemy sessions, driver (asyncpg / psycopg 3) | 2 |
+| Primary key type (UUID vs integer) | 2 |
+| Token storage and revocation strategy | 3 |
+| File storage location for uploads | 4 |
+| CPU vs GPU for embeddings and reranking | 7 |
+| Sparse retrieval implementation (PostgreSQL FTS vs true BM25) | 9 |
+| LLM provider and model | 12 |
+| Trace storage backend (e.g. Grafana Tempo, Jaeger) | 17 |
+| Hosting provider | 20 |
+
+Decided: repository visibility is **public** (Phase 0).

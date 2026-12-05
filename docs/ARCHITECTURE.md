@@ -1,7 +1,9 @@
 # Architecture
 
-_Version 0.1 (Phase 0): target architecture overview. The detailed design is produced in
-Phase 1 and refined as each phase is built._
+_Version 0.1 (Phase 0): target architecture overview of the whole system. The backend as
+built is described in [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md); phase numbers below
+refer to the original [ROADMAP.md](ROADMAP.md), and the backend phases are in
+[BACKEND_ROADMAP.md](BACKEND_ROADMAP.md)._
 
 ## Overview
 

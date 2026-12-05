@@ -1,59 +1,69 @@
 # Project Status
 
-_Last updated: 2026-11-30_
+_Last updated: 2026-12-05_
 
 ## Current phase
 
-**Phase 0: Engineering Foundations & Environment Setup**: complete, awaiting gate approval.
-Completion report: [phase-reports/PHASE_0_REPORT.md](phase-reports/PHASE_0_REPORT.md).
+**Backend Phase 1: Backend Architecture and Foundation**: complete, awaiting gate approval.
+Completion report: [phase-reports/BACKEND_PHASE_1_REPORT.md](phase-reports/BACKEND_PHASE_1_REPORT.md).
 
-## Phase 0 checklist
+Since 2026-11-30 the project follows the backend track in
+[BACKEND_ROADMAP.md](BACKEND_ROADMAP.md) (20 backend phases). Phase 0 of the original
+[ROADMAP.md](ROADMAP.md) (environment setup) is complete; the frontend and the remaining concept
+lessons follow after the backend (TECHNICAL_DECISIONS TD-013).
 
-### Environment
+## Backend Phase 1 checklist
 
-- [x] System check (hardware, OS, existing tools)
-- [x] Docker Desktop + WSL 2 verified (`docker run --rm hello-world` succeeded)
-- [x] PowerShell 7 installed and set as the Windows Terminal default
-- [x] Python 3.12 and uv verified
-- [x] Git configured (default branch `main`, private noreply commit email)
-- [x] GitHub CLI installed and authenticated (HTTPS)
-- [x] VS Code extensions installed: Python, Pylance, Ruff, Container Tools, Even Better TOML
-- [x] VS Code workspace trusted
+### Audit and environment
 
-### Repository
+- [x] Repository, `pyproject.toml` and `uv.lock` audited
+- [x] Python compatibility checked: uv-managed CPython 3.15.1 is blocked by Windows Smart App
+      Control; backend moved to the signed python.org Python 3.12.10 (TD-014)
+- [x] Dependencies slimmed to what Phase 1 uses (TD-015)
 
-- [x] Project folder created and initialised as a Git repository (now `C:\dev\knowrix`)
-- [x] Python pinned to 3.12 (`.python-version`)
-- [x] `.gitignore`, `.gitattributes`, `.vscode/settings.json` created
-- [x] README and project-management docs created
-- [x] First commit (`fb448ed`)
-- [x] Public GitHub repository created and pushed:
-      https://github.com/karthikeya0407/knowrix
+### Application foundation
 
-### Learning (concept lessons)
+- [x] Configuration with Pydantic Settings, `KNOWRIX_` prefix, `.env` + `.env.example`
+- [x] Structured logging (JSON or console) with a request ID on every line
+- [x] Centralized exception handling with one error format
+- [x] Request middleware: request ID + access log
+- [x] API versioning under `/api/v1`
+- [x] Health endpoints: `GET /api/v1/health`, `GET /api/v1/health/ready`
+- [x] CORS restricted to configured origins
+- [x] Application factory (`create_app`) and lifespan (startup / shutdown)
+- [x] Initial database integration interface (`app/db/interface.py`)
 
-- [x] Lesson 1: Traditional (keyword) search
-- [x] Lesson 2: How LLMs work
-- [ ] Lessons 3–7: deferred, taught just-in-time in the phase that builds each component
-      (see TECHNICAL_DECISIONS TD-011)
+### Quality
 
-| Deferred lesson | Taught in |
-|---|---|
-| 3: Embeddings and semantic search | Phase 4 |
-| 4: Vector databases | Phase 4 |
-| 5: Hybrid search and reranking | Phases 7–8 |
-| 6: Evaluation | Phase 5 (retrieval metrics), Phase 11 (full framework) |
-| 7: The full RAG picture and production readiness | Phase 1 (architecture), Phase 19 |
+- [x] Dev tools: pytest, httpx2, Ruff
+- [x] 15 automated tests passing
+- [x] Ruff lint and format checks passing
+- [x] Server run manually; `/docs` opened in the browser; endpoints called from Swagger UI
 
-### Gate
+### Documentation and gate
 
-- [x] Phase 0 verification run (2026-11-30)
-- [x] Phase 0 completion report
+- [x] Phase 1 documentation written
+- [x] Phase 1 completion report
+- [ ] Documentation committed and pushed
 - [ ] Approval: "PHASE COMPLETED — START NEXT PHASE"
+
+## Running the backend
+
+All commands run from `C:\dev\knowrix\backend`.
+
+| Task | Command |
+|---|---|
+| Start the server | `uv run python -m uvicorn app.main:app --reload` |
+| Run the tests | `uv run python -m pytest -v` |
+| Lint | `uv run ruff check .` |
+| Format | `uv run ruff format .` |
+
+Use `python -m` for uvicorn and pytest: their `.exe` launchers are blocked by Smart App Control
+(KNOWN_ISSUES KI-005).
 
 ## Development environment
 
-Verified 2026-11-30.
+Verified 2026-11-30; backend Python re-verified 2026-12-05.
 
 | Item | Value |
 |---|---|
@@ -64,17 +74,22 @@ Verified 2026-11-30.
 | Free disk | C: 33.2 GB, D: 99.9 GB, E: 99.9 GB (see KNOWN_ISSUES KI-001) |
 | Shell | PowerShell 7.7.0 (Windows Terminal default profile) |
 | Git | 2.56.1.windows.1 |
-| Python | 3.12.10 (pinned via `.python-version`) |
+| Backend Python | 3.12.10 (python.org build, pinned via `.python-version`) |
 | uv | 0.13.5 |
 | GitHub CLI | 2.106.0 |
 | Docker | Client 29.9.2, Compose v5.6.0, on WSL 2 (engine verified with `hello-world`) |
-| WSL | Version 2, default distribution Ubuntu |
 | VS Code | 1.143.0 |
-| Node.js | v26.13.1 (needed in Phase 17) |
+| Node.js | v26.13.1 (needed for the frontend) |
 
 ## Next milestone
 
-Phase 1: System Architecture & Project Foundation, starting after gate approval.
+**Backend Phase 2: Database Architecture and Persistence** (PostgreSQL in Docker, SQLAlchemy 2.0,
+Alembic), starting after gate approval.
 
-**Resume point:** waiting for "PHASE COMPLETED — START NEXT PHASE". Uncommitted doc updates from
-the Phase 0 report should be committed first.
+Before Phase 2:
+
+- Docker Desktop must be running.
+- Resolve or accept the disk-space risk on C: (KI-001).
+
+**Resume point:** commit and push the Phase 1 documentation, then wait for
+"PHASE COMPLETED — START NEXT PHASE".
