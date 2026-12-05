@@ -12,6 +12,8 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.db.interface import Database, attach_database
+from app.db.postgres import PostgresDatabase
 
 logger = logging.getLogger("knowrix")
 
@@ -25,17 +27,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.app_name,
         extra={"version": settings.app_version, "environment": settings.environment},
     )
-    # Later phases open database and Redis connections here.
     yield
-    # ...and close them here.
+    # Close the database connection pool so PostgreSQL is not left with open connections.
     database = getattr(app.state, "database", None)
     if database is not None:
         await database.close()
     logger.info("Shutting down %s", settings.app_name)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build a new app. Tests can pass their own settings."""
+def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
+    """Build a new app. Tests can pass their own settings and a fake database."""
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_format)
 
@@ -52,8 +53,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=f"{settings.api_v1_prefix}/openapi.json" if show_docs else None,
     )
     app.state.settings = settings
-    # Readiness checks register themselves here (the database check arrives in Step 8).
     app.state.readiness_checks = {}
+
+    # The real PostgreSQL by default. This also registers the "database" readiness check.
+    # Creating it does not connect yet, so the app still starts if the database is down.
+    attach_database(app, database or PostgresDatabase(settings))
 
     # Middleware added last runs first, so the request ID is set before CORS runs.
     app.add_middleware(

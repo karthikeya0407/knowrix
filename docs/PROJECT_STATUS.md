@@ -81,15 +81,18 @@ Verified 2026-11-30; backend Python re-verified 2026-12-05.
 | VS Code | 1.143.0 |
 | Node.js | v26.13.1 (needed for the frontend) |
 
-## Next milestone
+## Backend Phase 2: in progress (approved 2026-12-05)
 
-**Backend Phase 2: Database Architecture and Persistence** (PostgreSQL in Docker, SQLAlchemy 2.0,
-Alembic), starting after gate approval.
+- [x] PostgreSQL 18.7 + pgvector 0.8.7 in Docker (`docker-compose.yml`, root `.env.example`)
+- [x] SQLAlchemy 2.0.59, psycopg 3.3.9, Alembic 1.20.1 installed (2.1 and asyncpg are blocked
+      by Smart App Control)
+- [x] Database settings in `config.py` and `backend/.env.example`; app logs in successfully
+- [x] `app/db/postgres.py` (`PostgresDatabase`) plugged into `create_app`
+- [ ] Tests: move `FakeDatabase` to `tests/fakes.py`, update `conftest.py` and `test_health.py`
+      (1 test currently fails because the test app uses the real database)
+- [ ] Windows event loop for async psycopg in tests and the server
+- [ ] Models, Alembic migrations, repositories, transactions, database tests
+- [ ] Docs, Phase 2 report, gate
 
-Before Phase 2:
-
-- Docker Desktop must be running.
-- Resolve or accept the disk-space risk on C: (KI-001).
-
-**Resume point:** commit and push the Phase 1 documentation, then wait for
-"PHASE COMPLETED — START NEXT PHASE".
+**Resume point:** create `backend/tests/fakes.py` (the `FakeDatabase` class), then update
+`conftest.py`. Docker Desktop must be running.

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings, get_settings
 from app.main import create_app
+from tests.fakes import FakeDatabase
 
 
 @pytest.fixture
@@ -22,9 +23,15 @@ def settings() -> Settings:
 
 
 @pytest.fixture
-def app(settings: Settings) -> FastAPI:
+def database() -> FakeDatabase:
+    """A fresh fake database for every test. A test can change it, e.g. make ping() fail."""
+    return FakeDatabase()
+
+
+@pytest.fixture
+def app(settings: Settings, database: FakeDatabase) -> FastAPI:
     """A fresh app for every test, so one test can never affect another."""
-    application = create_app(settings)
+    application = create_app(settings, database=database)
     # Endpoints that ask for get_settings() receive the test settings instead.
     application.dependency_overrides[get_settings] = lambda: settings
     return application

@@ -1,0 +1,29 @@
+# Local development services for Knowrix.
+# Start:  docker compose up -d      Stop:  docker compose down
+# Values like ${POSTGRES_PASSWORD} come from the .env file next to this file (never committed).
+name: knowrix
+
+services:
+  postgres:
+    # Official PostgreSQL 18 with the pgvector extension pre-installed.
+    image: pgvector/pgvector:pg18
+    container_name: knowrix-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-knowrix}
+      POSTGRES_USER: ${POSTGRES_USER:-knowrix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the .env file next to docker-compose.yml}
+    ports:
+      # 127.0.0.1 = reachable only from this computer, not from other devices on your network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Keeps the data when the container is stopped or recreated.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

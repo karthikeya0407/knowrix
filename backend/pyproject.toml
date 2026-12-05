@@ -3,8 +3,11 @@ name = "knowrix-backend"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.20",
     "fastapi>=0.165.0",
+    "psycopg[binary]>=3.3",
     "pydantic-settings>=2.16.3",
+    "sqlalchemy[asyncio]>=2.0.59,<2.1",
     "uvicorn[standard]>=0.55.0",
 ]
 
