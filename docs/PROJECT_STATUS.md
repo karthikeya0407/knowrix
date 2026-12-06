@@ -88,11 +88,18 @@ Verified 2026-11-30; backend Python re-verified 2026-12-05.
       by Smart App Control)
 - [x] Database settings in `config.py` and `backend/.env.example`; app logs in successfully
 - [x] `app/db/postgres.py` (`PostgresDatabase`) plugged into `create_app`
-- [ ] Tests: move `FakeDatabase` to `tests/fakes.py`, update `conftest.py` and `test_health.py`
-      (1 test currently fails because the test app uses the real database)
-- [ ] Windows event loop for async psycopg in tests and the server
-- [ ] Models, Alembic migrations, repositories, transactions, database tests
+- [x] Tests use `FakeDatabase` (`tests/fakes.py`, `conftest.py`); 16 tests pass (commit `1f0790d`)
+- [x] pgvector Python package 0.5.1 added (`pyproject.toml`/`uv.lock`, not committed yet)
+- [x] Models: 13 tables in `backend/app/models/` (base, users, documents, chat, evaluation,
+      audit, `__init__`); verified against a throwaway database (not committed yet)
+- [x] Alembic set up: `alembic init -t async`, then `env.py` (URL from settings, Windows
+      SelectorEventLoop), `script.py.mako` (modern types, pgvector import), `alembic.ini`
+      (no `sqlalchemy.url`, Ruff post-write hooks). Run it as `uv run python -m alembic`.
+- [x] First migration `5d4173b6cd21` (create initial schema, plus `CREATE EXTENSION vector`)
+      applied to the real database; `alembic check` reports no drift
+- [ ] Windows event loop for async psycopg in real-database tests and the server without `--reload`
+- [ ] Repositories, transactions, database error handling, database tests
 - [ ] Docs, Phase 2 report, gate
 
-**Resume point:** create `backend/tests/fakes.py` (the `FakeDatabase` class), then update
-`conftest.py`. Docker Desktop must be running.
+**Resume point (Step 11):** commit the models and migrations. After that: a session
+dependency, repositories and database error handling. Docker Desktop must be running.
