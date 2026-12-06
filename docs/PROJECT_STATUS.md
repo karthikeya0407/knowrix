@@ -101,5 +101,13 @@ Verified 2026-11-30; backend Python re-verified 2026-12-05.
 - [ ] Repositories, transactions, database error handling, database tests
 - [ ] Docs, Phase 2 report, gate
 
-**Resume point (Step 11):** commit the models and migrations. After that: a session
-dependency, repositories and database error handling. Docker Desktop must be running.
+Models and migration committed and pushed (`02f730f`).
+
+**Resume point (Step 12):** session dependency (`app/db/session.py`), repositories
+(`app/repositories/`), database error handling (409 / 503), `passive_deletes="all"` on the
+one-to-many relationships, real-database tests in `tests/integration/` (database
+`knowrix_test`). The server can run without `--reload` using
+`--loop asyncio:SelectorEventLoop`. Docker Desktop must be running.
+
+Step 12 is complete: 26 tests pass (16 old + 2 database-error tests + 8 real-database
+tests), and Ruff is clean. **Next: commit Step 12**, then the Phase 2 docs and report, then the gate.

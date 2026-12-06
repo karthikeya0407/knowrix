@@ -36,6 +36,8 @@ class PostgresDatabase:
             # Test each pooled connection before reuse, so a restarted database
             # does not cause errors on the first requests afterwards.
             pool_pre_ping=True,
+            # Keep query values (emails, document text, ...) out of error messages and logs.
+            hide_parameters=True,
             echo=settings.database_echo,
         )
         # Creates sessions: one session = one unit of work (usually one request).

@@ -64,8 +64,9 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         server_default=DocumentStatus.UPLOADED.value,
     )
 
+    # passive_deletes="all": the database's CASCADE rule deletes the versions.
     versions: Mapped[list["DocumentVersion"]] = relationship(
-        back_populates="document", lazy="raise"
+        back_populates="document", lazy="raise", passive_deletes="all"
     )
 
 

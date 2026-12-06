@@ -17,7 +17,11 @@ class Role(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(50), unique=True)
     description: Mapped[str | None] = mapped_column(String(255))
 
-    users: Mapped[list["User"]] = relationship(back_populates="role", lazy="raise")
+    # passive_deletes="all": deleting a role never touches its users in Python; the
+    # database's RESTRICT rule decides (it refuses while users still have the role).
+    users: Mapped[list["User"]] = relationship(
+        back_populates="role", lazy="raise", passive_deletes="all"
+    )
 
 
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):

@@ -11,6 +11,8 @@ from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging_config import request_id_var
@@ -113,6 +115,20 @@ async def _handle_http_exception(request: Request, exc: StarletteHTTPException) 
     return response
 
 
+async def _handle_database_unavailable(request: Request, exc: Exception) -> JSONResponse:
+    # The database is down, unreachable or overloaded. Only the error type is logged:
+    # the message can contain connection details.
+    logger.error(
+        "database unavailable",
+        extra={"path": request.url.path, "error_type": type(exc).__name__},
+    )
+    return error_response(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "service_unavailable",
+        "The database is temporarily unavailable. Please try again shortly.",
+    )
+
+
 async def _handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
     # The full stack trace goes to the logs; the client only gets a generic message.
     logger.exception("unhandled error", extra={"path": request.url.path})
@@ -128,4 +144,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _handle_app_error)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
+    # Connection lost or refused (OperationalError, InterfaceError), or no free
+    # connection in the pool in time (PoolTimeoutError): all mean "try again later".
+    for database_error in (OperationalError, InterfaceError, PoolTimeoutError):
+        app.add_exception_handler(database_error, _handle_database_unavailable)
     app.add_exception_handler(Exception, _handle_unexpected_error)

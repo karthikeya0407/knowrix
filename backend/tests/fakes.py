@@ -13,6 +13,8 @@ class FakeDatabase:
         self.fail_with = fail_with
         self.delay = delay
         self.closed = False
+        # The health tests never open a session, so there is nothing to hand out.
+        self.session_factory = None
 
     async def ping(self) -> None:
         await asyncio.sleep(self.delay)

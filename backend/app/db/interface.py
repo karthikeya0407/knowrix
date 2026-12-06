@@ -3,13 +3,17 @@
 from typing import Protocol
 
 from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
 class Database(Protocol):
-    """Anything with these two async methods counts as a database to the rest of the app.
+    """Anything with these members counts as a database to the rest of the app.
 
-    Phase 2 adds the real PostgreSQL implementation; tests use a small fake one.
+    PostgresDatabase is the real one; tests use a small fake one.
     """
+
+    # Opens sessions. One session = one unit of work (usually one request).
+    session_factory: async_sessionmaker[AsyncSession]
 
     async def ping(self) -> None:
         """Return normally if the database is reachable; raise an exception if it is not."""

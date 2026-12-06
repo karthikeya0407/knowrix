@@ -4,11 +4,11 @@ import asyncio
 import sys
 from logging.config import fileConfig
 
+from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from alembic import context
 from app.core.config import Settings
 from app.db.postgres import build_database_url
 from app.models import Base  # importing app.models registers all 13 tables
