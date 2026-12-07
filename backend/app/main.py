@@ -11,11 +11,19 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import configure_logging
-from app.core.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.core.middleware import (
+    REQUEST_ID_HEADER,
+    BodySizeLimitMiddleware,
+    RequestContextMiddleware,
+)
+from app.core.storage import FileStorage, LocalFileStorage
 from app.db.interface import Database, attach_database
 from app.db.postgres import PostgresDatabase
 
 logger = logging.getLogger("knowrix")
+
+# Room in a request for the multipart wrapping around an uploaded file (boundaries, the title).
+MULTIPART_OVERHEAD_BYTES = 64 * 1024
 
 
 @asynccontextmanager
@@ -35,8 +43,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("Shutting down %s", settings.app_name)
 
 
-def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
-    """Build a new app. Tests can pass their own settings and a fake database."""
+def create_app(
+    settings: Settings | None = None,
+    database: Database | None = None,
+    storage: FileStorage | None = None,
+) -> FastAPI:
+    """Build a new app. Tests can pass their own settings, a fake database and a storage folder."""
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_format)
     if not settings.jwt_secret_key.get_secret_value():
@@ -61,8 +73,15 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     # The real PostgreSQL by default. This also registers the "database" readiness check.
     # Creating it does not connect yet, so the app still starts if the database is down.
     attach_database(app, database or PostgresDatabase(settings))
+    # Uploaded files go to the local upload folder unless a test passes its own storage.
+    app.state.storage = storage or LocalFileStorage(settings.upload_dir)
 
-    # Middleware added last runs first, so the request ID is set before CORS runs.
+    # Middleware added last runs first: request ID, then CORS, then the size limit.
+    # Bigger request bodies are refused with 413 while they arrive, before they fill the disk.
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_body_bytes=settings.max_upload_bytes + MULTIPART_OVERHEAD_BYTES,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

@@ -61,6 +61,21 @@ class ServiceUnavailableError(AppError):
     code = "service_unavailable"
 
 
+class InvalidFileError(AppError):
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    code = "invalid_file"
+
+
+class UnsupportedFileTypeError(AppError):
+    status_code = status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
+    code = "unsupported_file_type"
+
+
+class PayloadTooLargeError(AppError):
+    status_code = status.HTTP_413_CONTENT_TOO_LARGE
+    code = "payload_too_large"
+
+
 def error_response(
     status_code: int,
     code: str,
@@ -112,6 +127,8 @@ async def _handle_http_exception(request: Request, exc: StarletteHTTPException) 
     codes = {
         status.HTTP_404_NOT_FOUND: "not_found",
         status.HTTP_405_METHOD_NOT_ALLOWED: "method_not_allowed",
+        # The request body is bigger than the app accepts (BodySizeLimitMiddleware).
+        status.HTTP_413_CONTENT_TOO_LARGE: "payload_too_large",
     }
     response = error_response(
         exc.status_code, codes.get(exc.status_code, "http_error"), str(exc.detail)

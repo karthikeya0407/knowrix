@@ -1,4 +1,4 @@
-"""Request middleware: a request ID for every request, plus one access-log line per request."""
+"""Request middleware: a request ID and an access-log line per request; a request size limit."""
 
 import logging
 import re
@@ -6,8 +6,10 @@ import time
 import uuid
 
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.exceptions import error_response
 from app.core.logging_config import request_id_var
 
 logger = logging.getLogger("knowrix.access")
@@ -66,3 +68,42 @@ class RequestContextMiddleware:
                     "duration_ms": duration_ms,
                 },
             )
+
+
+REQUEST_TOO_LARGE = "The request is too large."
+
+
+class BodySizeLimitMiddleware:
+    """Refuses request bodies bigger than a limit with 413, before they are fully received."""
+
+    def __init__(self, app: ASGIApp, max_body_bytes: int) -> None:
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        # If the client announces a size over the limit, refuse at once without reading the body.
+        declared = Headers(scope=scope).get("content-length", "")
+        if declared.isdigit() and int(declared) > self.max_body_bytes:
+            response = error_response(413, "payload_too_large", REQUEST_TOO_LARGE)
+            await response(scope, receive, send)
+            return
+
+        # Otherwise count the bytes as they arrive (the announced size could be missing or false).
+        received = 0
+
+        async def receive_with_limit() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_body_bytes:
+                    # FastAPI passes Starlette's HTTPException through unchanged, so the normal
+                    # error handler turns it into a 413 in the standard error format.
+                    raise StarletteHTTPException(status_code=413, detail=REQUEST_TOO_LARGE)
+            return message
+
+        await self.app(scope, receive_with_limit, send)

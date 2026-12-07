@@ -1,6 +1,7 @@
 """Application configuration, loaded from environment variables and an optional .env file."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
@@ -55,6 +56,11 @@ class Settings(BaseSettings):
     # Access tokens are short-lived; refresh tokens last longer and can be revoked.
     access_token_expire_minutes: int = Field(default=15, ge=1, le=60)
     refresh_token_expire_days: int = Field(default=7, ge=1, le=30)
+
+    # Uploaded files. A relative folder is inside backend/; it is created on the first upload.
+    upload_dir: Path = Path("uploads")
+    # The largest file accepted, in bytes (25 MB). Bigger uploads are refused with 413.
+    max_upload_bytes: int = Field(default=25 * 1024 * 1024, ge=1, le=1024 * 1024 * 1024)
 
     @field_validator("jwt_secret_key")
     @classmethod
