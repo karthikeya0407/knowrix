@@ -1,0 +1,51 @@
+"""Endpoint guards: who is calling, and are they allowed to?"""
+
+from collections.abc import Awaitable, Callable
+from typing import Annotated
+
+from fastapi import Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core.config import Settings, get_settings
+from app.core.exceptions import AuthenticationError, PermissionDeniedError
+from app.core.security import decode_access_token
+from app.db.session import SessionDep
+from app.models import User
+from app.repositories.users import UserRepository
+
+# Reads "Authorization: Bearer <token>". auto_error=False lets us return our own 401 format.
+# It also adds the "Authorize" button to /docs.
+_bearer = HTTPBearer(auto_error=False)
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+async def get_current_user(
+    session: SessionDep,
+    settings: SettingsDep,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> User:
+    """The logged-in user, or 401. The user is re-read from the database on every request,
+    so a disabled account or a changed role takes effect immediately."""
+    if credentials is None:
+        raise AuthenticationError("Not authenticated.")
+    user_id = decode_access_token(credentials.credentials, settings)
+    user = await UserRepository(session).get_with_role(user_id)
+    if user is None or not user.is_active:
+        raise AuthenticationError("Invalid or expired token.")
+    return user
+
+
+# Use in an endpoint's parameters: `user: CurrentUser`.
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def require_role(*role_names: str) -> Callable[..., Awaitable[User]]:
+    """A guard that lets only these roles through, e.g. require_role("administrator")."""
+
+    async def check_role(user: CurrentUser) -> User:
+        if user.role.name not in role_names:
+            raise PermissionDeniedError("You do not have permission to do this.")
+        return user
+
+    return check_role

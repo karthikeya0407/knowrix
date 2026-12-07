@@ -1,0 +1,135 @@
+"""Registration, login, token refresh and logout."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import NoReturn
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.exceptions import AuthenticationError, ConflictError
+from app.core.security import (
+    burn_password_check_time,
+    create_access_token,
+    hash_password,
+    hash_refresh_token,
+    new_refresh_token,
+    password_needs_rehash,
+    verify_password,
+)
+from app.models import RefreshToken, User
+from app.repositories.audit import AuditEventRepository
+from app.repositories.tokens import RefreshTokenRepository
+from app.repositories.users import RoleRepository, UserRepository
+from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
+
+# Every new account gets this role. Roles are created by the database migrations.
+DEFAULT_ROLE = "user"
+
+# One message for every login failure, so attackers cannot learn which emails exist.
+LOGIN_FAILED = "Incorrect email or password."
+SESSION_INVALID = "Your session is no longer valid. Please log in again."
+
+
+class AuthService:
+    def __init__(self, session: AsyncSession, settings: Settings) -> None:
+        self.session = session
+        self.settings = settings
+        self.users = UserRepository(session)
+        self.roles = RoleRepository(session)
+        self.tokens = RefreshTokenRepository(session)
+        self.audit = AuditEventRepository(session)
+
+    async def register(self, data: RegisterRequest) -> User:
+        if await self.users.get_by_email(data.email) is not None:
+            raise ConflictError("An account with this email already exists.")
+        role = await self.roles.get_by_name(DEFAULT_ROLE)
+        if role is None:
+            raise RuntimeError(f"Role {DEFAULT_ROLE!r} is missing: run the database migrations")
+
+        user = await self.users.add(
+            User(
+                email=data.email,
+                password_hash=hash_password(data.password),
+                full_name=data.full_name,
+                role=role,
+            )
+        )
+        await self.audit.record("auth.registered", actor_id=user.id)
+        await self.session.commit()
+        return user
+
+    async def login(self, data: LoginRequest) -> TokenResponse:
+        user = await self.users.get_by_email(data.email)
+        if user is None:
+            burn_password_check_time(data.password)
+            await self._fail("auth.login_failed", None, "unknown_email")
+        if not verify_password(user.password_hash, data.password):
+            await self._fail("auth.login_failed", user.id, "wrong_password")
+        # Checked after the password, so a disabled account looks like any other failure.
+        if not user.is_active:
+            await self._fail("auth.login_failed", user.id, "inactive_account")
+
+        if password_needs_rehash(user.password_hash):
+            user.password_hash = hash_password(data.password)
+        user.last_login_at = datetime.now(UTC)
+        tokens = await self._issue_tokens(user.id, family_id=uuid.uuid4())
+        await self.audit.record("auth.login_succeeded", actor_id=user.id)
+        await self.session.commit()
+        return tokens
+
+    async def refresh(self, refresh_token: str) -> TokenResponse:
+        """Swap a valid refresh token for a new pair (rotation). Each token works only once."""
+        now = datetime.now(UTC)
+        stored = await self.tokens.get_by_hash_for_update(hash_refresh_token(refresh_token))
+        if stored is None:
+            raise AuthenticationError(SESSION_INVALID)
+        if stored.revoked_at is not None:
+            # A token that was already used or logged out is being used again: assume it
+            # was stolen and end the whole session for everyone holding it.
+            await self.tokens.revoke_family(stored.family_id, now)
+            await self._fail(
+                "auth.refresh_token_reused", stored.user_id, "token_reused", SESSION_INVALID
+            )
+        user = await self.users.get(stored.user_id)
+        if stored.expires_at <= now or user is None or not user.is_active:
+            raise AuthenticationError(SESSION_INVALID)
+
+        stored.revoked_at = now
+        tokens = await self._issue_tokens(user.id, family_id=stored.family_id)
+        await self.session.commit()
+        return tokens
+
+    async def logout(self, refresh_token: str) -> None:
+        """End the session the refresh token belongs to. Unknown tokens are ignored."""
+        stored = await self.tokens.get_by_hash_for_update(hash_refresh_token(refresh_token))
+        if stored is None or stored.revoked_at is not None:
+            return
+        await self.tokens.revoke_family(stored.family_id, datetime.now(UTC))
+        await self.audit.record("auth.logout", actor_id=stored.user_id)
+        await self.session.commit()
+
+    async def _issue_tokens(self, user_id: uuid.UUID, family_id: uuid.UUID) -> TokenResponse:
+        refresh_token = new_refresh_token()
+        await self.tokens.add(
+            RefreshToken(
+                user_id=user_id,
+                token_hash=hash_refresh_token(refresh_token),
+                family_id=family_id,
+                expires_at=datetime.now(UTC)
+                + timedelta(days=self.settings.refresh_token_expire_days),
+            )
+        )
+        return TokenResponse(
+            access_token=create_access_token(user_id, self.settings),
+            refresh_token=refresh_token,
+            expires_in=self.settings.access_token_expire_minutes * 60,
+        )
+
+    async def _fail(
+        self, action: str, actor_id: uuid.UUID | None, reason: str, message: str = LOGIN_FAILED
+    ) -> NoReturn:
+        """Record a failed attempt (saved even though the request fails), then refuse it."""
+        await self.audit.record(action, actor_id=actor_id, details={"reason": reason})
+        await self.session.commit()
+        raise AuthenticationError(message)

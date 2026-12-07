@@ -1,6 +1,9 @@
 """Database access for users and roles."""
 
+import uuid
+
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.models import Role, User
 from app.repositories.base import Repository
@@ -19,3 +22,9 @@ class UserRepository(Repository[User]):
     async def get_by_email(self, email: str) -> User | None:
         """Emails are stored in lowercase, so the search is lowercased too."""
         return await self.session.scalar(select(User).where(User.email == email.lower()))
+
+    async def get_with_role(self, user_id: uuid.UUID) -> User | None:
+        """Find a user and load their role in the same step (relationships are never lazy)."""
+        return await self.session.scalar(
+            select(User).where(User.id == user_id).options(selectinload(User.role))
+        )

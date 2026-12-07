@@ -19,8 +19,15 @@ from app.repositories.users import RoleRepository, UserRepository
 pytestmark = pytest.mark.integration
 
 
+async def _user_role(session: AsyncSession) -> Role:
+    """The "user" role, created by the migrations."""
+    role = await RoleRepository(session).get_by_name("user")
+    assert role is not None
+    return role
+
+
 async def _make_user(session: AsyncSession, email: str = "ada@example.com") -> User:
-    role = await RoleRepository(session).add(Role(name="user"))
+    role = await _user_role(session)
     return await UserRepository(session).add(
         User(email=email, password_hash="not-a-real-hash", role_id=role.id)
     )
@@ -69,12 +76,20 @@ async def test_duplicate_email_raises_conflict(session: AsyncSession) -> None:
 
 @pytest.mark.anyio
 async def test_uppercase_email_is_rejected_by_the_database(session: AsyncSession) -> None:
-    role = await RoleRepository(session).add(Role(name="user"))
+    role = await _user_role(session)
 
     with pytest.raises(ConflictError, match="database rule"):
         await UserRepository(session).add(
             User(email="Ada@Example.com", password_hash="x", role_id=role.id)
         )
+
+
+@pytest.mark.anyio
+async def test_migrations_create_the_default_roles(session: AsyncSession) -> None:
+    roles = RoleRepository(session)
+
+    assert await roles.get_by_name("user") is not None
+    assert await roles.get_by_name("administrator") is not None
 
 
 @pytest.mark.anyio

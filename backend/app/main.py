@@ -39,6 +39,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     """Build a new app. Tests can pass their own settings and a fake database."""
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_format)
+    if not settings.jwt_secret_key.get_secret_value():
+        # Fail at startup with a clear message instead of on the first login.
+        raise RuntimeError("Set KNOWRIX_JWT_SECRET_KEY (at least 32 characters) in backend/.env")
 
     # Interactive docs are useful while developing but reveal the API's layout,
     # so they are switched off in production.

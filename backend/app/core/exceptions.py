@@ -25,6 +25,8 @@ class AppError(Exception):
 
     status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR
     code: str = "internal_error"
+    # Extra response headers this error needs (for example WWW-Authenticate on 401).
+    headers: dict[str, str] = {}
 
     def __init__(self, message: str, details: list[dict[str, Any]] | None = None) -> None:
         super().__init__(message)
@@ -45,6 +47,8 @@ class ConflictError(AppError):
 class AuthenticationError(AppError):
     status_code = status.HTTP_401_UNAUTHORIZED
     code = "authentication_failed"
+    # Tells the client which kind of credentials to send (HTTP standard for 401).
+    headers = {"WWW-Authenticate": "Bearer"}
 
 
 class PermissionDeniedError(AppError):
@@ -84,7 +88,9 @@ async def _handle_app_error(request: Request, exc: AppError) -> JSONResponse:
             "path": request.url.path,
         },
     )
-    return error_response(exc.status_code, exc.code, exc.message, exc.details)
+    response = error_response(exc.status_code, exc.code, exc.message, exc.details)
+    response.headers.update(exc.headers)
+    return response
 
 
 async def _handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

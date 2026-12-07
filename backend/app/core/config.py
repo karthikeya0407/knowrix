@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -47,6 +47,22 @@ class Settings(BaseSettings):
     database_pool_timeout: float = Field(default=30.0, gt=0)
     # Log every SQL statement (useful for learning; keep off in production).
     database_echo: bool = False
+
+    # Authentication. The secret key signs access tokens: anyone who knows it can create valid
+    # tokens, so it lives only in .env (or a real secret store) and must be long and random.
+    jwt_secret_key: SecretStr = SecretStr("")
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    # Access tokens are short-lived; refresh tokens last longer and can be revoked.
+    access_token_expire_minutes: int = Field(default=15, ge=1, le=60)
+    refresh_token_expire_days: int = Field(default=7, ge=1, le=30)
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def _secret_key_is_long_enough(cls, value: SecretStr) -> SecretStr:
+        """An empty key is allowed (tools such as Alembic need no tokens); a short one is not."""
+        if 0 < len(value.get_secret_value()) < 32:
+            raise ValueError("must be at least 32 characters long")
+        return value
 
 
 @lru_cache

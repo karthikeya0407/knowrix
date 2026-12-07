@@ -19,6 +19,7 @@ def settings() -> Settings:
         environment="test",
         log_level="WARNING",
         log_format="console",
+        jwt_secret_key="test-secret-key-only-for-automated-tests",
     )
 
 

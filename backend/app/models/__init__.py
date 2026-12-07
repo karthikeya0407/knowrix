@@ -14,6 +14,7 @@ from app.models.documents import (
     ProcessingJob,
 )
 from app.models.evaluation import EvaluationDataset, EvaluationRun, EvaluationRunStatus
+from app.models.tokens import RefreshToken
 from app.models.users import Role, User
 
 __all__ = [
@@ -34,6 +35,7 @@ __all__ = [
     "Message",
     "MessageRole",
     "ProcessingJob",
+    "RefreshToken",
     "Role",
     "User",
 ]
