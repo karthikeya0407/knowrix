@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 3.0, end of Backend Phase 3 (2026-12-07). The system-wide target design is in
+_Version 4.0, end of Backend Phase 4 (2026-12-07). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -12,7 +12,7 @@ repositories talk to the database.
   HTTP request
       │
 ┌─────▼──────────────────────────────────────────────────────────────┐
-│ Middleware      RequestContextMiddleware → CORSMiddleware          │  app/core/middleware.py
+│ Middleware      RequestContext → CORS → BodySizeLimit              │  app/core/middleware.py
 ├────────────────────────────────────────────────────────────────────┤
 │ API             routers + endpoints, schemas, guards               │  app/api/, app/schemas/
 ├────────────────────────────────────────────────────────────────────┤
@@ -24,7 +24,8 @@ repositories talk to the database.
 └────────────────────────────────────────────────────────────────────┘
         │
   PostgreSQL 18 + pgvector (Docker), schema managed by Alembic         backend/alembic/
-  Cross-cutting: app/core/ (config, logging, errors, middleware)
+  Uploaded files: FileStorage → local upload folder                    app/core/storage.py
+  Cross-cutting: app/core/ (config, logging, errors, middleware, file checks, storage)
 ```
 
 ## Folder structure (as built)
@@ -32,25 +33,30 @@ repositories talk to the database.
 ```
 backend/
 ├── app/
-│   ├── main.py                     # create_app() factory, lifespan, CORS, router mounting
+│   ├── main.py                     # create_app() factory, lifespan, middleware, storage, routers
 │   ├── core/
 │   │   ├── config.py               # Settings (Pydantic Settings, KNOWRIX_ prefix)
 │   │   ├── logging_config.py       # JSON / console logging, request_id context variable
 │   │   ├── exceptions.py           # AppError hierarchy (+ response headers) + exception handlers
-│   │   ├── middleware.py           # request ID + access log (plain ASGI)
-│   │   └── security.py             # Argon2id passwords, JWT access tokens, refresh-token hashes
+│   │   ├── middleware.py           # request ID + access log; request size limit (plain ASGI)
+│   │   ├── security.py             # Argon2id passwords, JWT access tokens, refresh-token hashes
+│   │   ├── files.py                # upload checks: clean name, type by content, size, SHA-256
+│   │   └── storage.py              # FileStorage Protocol, LocalFileStorage, StorageDep
 │   ├── api/
-│   │   ├── dependencies.py         # get_current_user / CurrentUser, require_role(...)
+│   │   ├── dependencies.py         # SettingsDep (app's settings), CurrentUser, require_role(...)
 │   │   └── v1/
 │   │       ├── router.py           # combines every v1 endpoint group
 │   │       └── endpoints/
 │   │           ├── health.py       # /health, /health/ready
-│   │           └── auth.py         # /auth/register, /login, /refresh, /logout, /me
+│   │           ├── auth.py         # /auth/register, /login, /refresh, /logout, /me
+│   │           └── documents.py    # /documents: upload, versions, list, get, status, delete
 │   ├── schemas/
 │   │   ├── health.py               # HealthResponse, CheckResult, ReadinessResponse
-│   │   └── auth.py                 # Register/Login/Refresh requests, TokenResponse, UserResponse
+│   │   ├── auth.py                 # Register/Login/Refresh requests, TokenResponse, UserResponse
+│   │   └── documents.py            # Document(Detail|List|Status)Response, DocumentVersionResponse
 │   ├── services/
-│   │   └── auth.py                 # AuthService: register, login, refresh, logout
+│   │   ├── auth.py                 # AuthService: register, login, refresh, logout
+│   │   └── documents.py            # DocumentService: upload, add_version, get, list, delete
 │   ├── db/
 │   │   ├── interface.py            # Database Protocol (ping, close, session_factory) + attach_database()
 │   │   ├── postgres.py             # PostgresDatabase: async engine, pool, session factory
@@ -68,7 +74,8 @@ backend/
 │       ├── base.py                 # Repository[Model]: get, add, delete, flush; IntegrityError → 409
 │       ├── users.py                # RoleRepository, UserRepository (get_by_email, get_with_role)
 │       ├── tokens.py               # RefreshTokenRepository (locked lookup, revoke a family)
-│       └── audit.py                # AuditEventRepository.record
+│       ├── audit.py                # AuditEventRepository.record (with target type and ID)
+│       └── documents.py            # DocumentRepository, DocumentVersionRepository (owner-limited)
 ├── alembic/
 │   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows
 │   ├── script.py.mako              # template for new migrations
@@ -81,12 +88,16 @@ backend/
 │   ├── test_errors.py              # 9 tests
 │   ├── test_database_errors.py     # 2 tests
 │   ├── test_security.py            # 12 tests
+│   ├── test_files.py               # 23 tests
+│   ├── test_storage.py             # 6 tests
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 9 tests
-│       └── test_auth.py            # 15 tests
+│       ├── test_auth.py            # 15 tests
+│       └── test_documents.py       # 17 tests
 ├── .env.example                    # documented configuration template (committed)
 ├── .env                            # local configuration (ignored by Git)
+├── uploads/                        # uploaded files, created on the first upload (ignored by Git)
 ├── .python-version                 # 3.12
 ├── pyproject.toml                  # dependencies, pytest and Ruff settings
 └── uv.lock                         # exact dependency versions
@@ -104,22 +115,25 @@ Planned additions follow the modules in the master instruction: `ingestion/` (5)
    UUID4 hex), stores it in the `request_id_var` context variable and starts a timer.
 3. **CORSMiddleware** answers browser preflight requests and adds CORS headers for allowed
    origins.
-4. **FastAPI** matches the route under `/api/v1`, validates input, injects dependencies
-   (`Depends(get_settings)`) and calls the endpoint.
-5. The endpoint returns a **Pydantic schema**, which FastAPI serializes to JSON.
-6. On an error, an **exception handler** builds the standard error body (see
+4. **BodySizeLimitMiddleware** refuses a body over `KNOWRIX_MAX_UPLOAD_BYTES` + 64 KiB with
+   413, from `Content-Length` or while the bytes arrive (TD-044).
+5. **FastAPI** matches the route under `/api/v1`, validates input, injects dependencies
+   (`SettingsDep`, `SessionDep`, `CurrentUser`, `StorageDep`) and calls the endpoint.
+6. The endpoint returns a **Pydantic schema**, which FastAPI serializes to JSON.
+7. On an error, an **exception handler** builds the standard error body (see
    [API_DOCUMENTATION.md](API_DOCUMENTATION.md#error-format)).
-7. The middleware adds the `X-Request-ID` response header and writes one access-log line.
+8. The middleware adds the `X-Request-ID` response header and writes one access-log line.
 
 Every log line written during the request carries the same `request_id`, because
 `RequestIdFilter` reads it from the context variable.
 
 ## Application lifecycle
 
-- **`create_app(settings, database=None)`:** configures logging, builds the FastAPI app, stores
-  settings on `app.state.settings`, creates `app.state.readiness_checks`, attaches the database
-  (`PostgresDatabase` unless a test passes a fake), adds middleware, registers exception
-  handlers and mounts the v1 router.
+- **`create_app(settings, database=None, storage=None)`:** configures logging, builds the
+  FastAPI app, stores settings on `app.state.settings` (read by `SettingsDep`, TD-048), creates
+  `app.state.readiness_checks`, attaches the database (`PostgresDatabase` unless a test passes
+  a fake) and the file storage (`LocalFileStorage(settings.upload_dir)` unless a test passes
+  its own), adds middleware, registers exception handlers and mounts the v1 router.
 - **Connections are lazy:** creating the engine does not connect. The first query opens a
   pooled connection, so the app starts even while the database is down (readiness then
   reports 503 until it is back).
@@ -167,6 +181,30 @@ Protect a future endpoint with `user: CurrentUser` (login required) or
 `Depends(require_role("administrator"))` (role required). Decisions: TECHNICAL_DECISIONS
 TD-034 to TD-040.
 
+## Document management (Phase 4)
+
+```
+POST /documents/upload ─► BodySizeLimitMiddleware ─► endpoint (CurrentUser, UploadFile)
+   ─► DocumentService.upload
+        ├─► check_file in a worker thread: clean name, type by extension + content, size, SHA-256
+        ├─► DocumentRepository.add ─► FileStorage.save("<document id>/<random id>.<ext>")
+        └─► DocumentVersionRepository.add + AuditEventRepository.record ─► commit
+            (on any failure after the save: the saved file is deleted again)
+
+DELETE /documents/{id} ─► DocumentService.delete
+   ─► get_visible(for_update) ─► delete rows + audit ─► commit ─► FileStorage.delete each file
+```
+
+| Piece | Role |
+|---|---|
+| `app/core/files.py` | The only code that decides whether an upload is acceptable (TD-043) |
+| `app/core/storage.py` | The only code that reads or writes the upload folder; `FileStorage` lets a cloud store replace it (TD-042) |
+| `DocumentService` | Ownership filter (`None` for administrators, TD-045), versions (TD-046), commit order (TD-047), audit events |
+| `DocumentRepository` | Every query takes `owner_id`; `get_visible` can lock the row and load versions |
+| `BodySizeLimitMiddleware` | Stops oversized requests before they are read (TD-044) |
+
+Uploaded file contents are never logged or written to the audit log.
+
 ## Configuration
 
 `Settings` in `app/core/config.py` reads, in priority order: values passed in code (tests),
@@ -193,6 +231,8 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_JWT_ALGORITHM` | `HS256` | only `HS256` |
 | `KNOWRIX_ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | 1–60 |
 | `KNOWRIX_REFRESH_TOKEN_EXPIRE_DAYS` | `7` | 1–30 |
+| `KNOWRIX_UPLOAD_DIR` | `uploads` | folder for uploaded files; relative paths are inside `backend/` |
+| `KNOWRIX_MAX_UPLOAD_BYTES` | `26214400` (25 MB) | 1 byte – 1 GiB |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -214,7 +254,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 3
+## Design principles applied in Phases 1 to 4
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.
@@ -227,3 +267,5 @@ to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers th
   sizes and delete behaviour are constraints, so they hold even for code that has bugs.
 - **Explicit over implicit:** no lazy loading, no auto-commit; every schema change is a
   reviewed migration.
+- **Never trust the client:** file types are proven by content, file names never reach the
+  disk, and another user's document looks the same as one that does not exist.

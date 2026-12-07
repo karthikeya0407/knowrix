@@ -1,7 +1,7 @@
 # API Documentation
 
-_Version 0.1.0, end of Backend Phase 3. Phase 3 added the five authentication endpoints under
-`/api/v1/auth`._
+_Version 0.1.0, end of Backend Phase 4. Phase 3 added the five authentication endpoints under
+`/api/v1/auth`; Phase 4 added the six document endpoints under `/api/v1/documents`._
 
 - **Base path:** `/api/v1`
 - **Interactive docs (non-production only):** `http://127.0.0.1:8001/docs` on this machine
@@ -9,7 +9,8 @@ _Version 0.1.0, end of Backend Phase 3. Phase 3 added the five authentication en
 - **OpenAPI schema (non-production only):** `http://127.0.0.1:8001/api/v1/openapi.json`
 - **Format:** JSON (UTF-8)
 - **Authentication:** Bearer access token (see [Authentication](#authentication)). Health
-  endpoints and `register`, `login`, `refresh`, `logout` need no token; `GET /auth/me` does.
+  endpoints and `register`, `login`, `refresh`, `logout` need no token; `GET /auth/me` and
+  every `/documents` endpoint do.
 
 ## Common response headers
 
@@ -129,6 +130,121 @@ Header: `Authorization: Bearer <access_token>`.
 |---|---|---|
 | 401 | `authentication_failed` | "Not authenticated." (no token) or "Invalid or expired token." (bad, expired or wrong-type token; user missing or disabled) |
 
+## Document endpoints
+
+All six need `Authorization: Bearer <access_token>`; without it they answer 401.
+
+**Who sees what:** a user sees only their own documents. Another user's document answers
+**404**, exactly like a document that does not exist (TECHNICAL_DECISIONS TD-045). Users with
+the `administrator` role see and may delete every document.
+
+**Accepted files:**
+
+| Type | Extensions | Content must… | Stored `content_type` |
+|---|---|---|---|
+| PDF | `.pdf` | start with `%PDF-` | `application/pdf` |
+| Word | `.docx` | be a ZIP archive containing `word/document.xml` | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` |
+| Text | `.txt` | be UTF-8 without NUL bytes | `text/plain` |
+| Markdown | `.md`, `.markdown` | be UTF-8 without NUL bytes | `text/markdown` |
+| HTML | `.html`, `.htm` | be UTF-8 without NUL bytes | `text/html` |
+
+Extensions are not case-sensitive. The `Content-Type` the client sends with the file is
+ignored. Files may be at most `KNOWRIX_MAX_UPLOAD_BYTES` (default 26,214,400 bytes = 25 MB).
+The file name is cleaned (folder parts and control characters removed, at most 255
+characters); the file is stored under a generated name.
+
+### `POST /api/v1/documents/upload`: upload a new document
+
+Request: `multipart/form-data` with
+
+| Field | Rules |
+|---|---|
+| `file` | Required. One file of an accepted type |
+| `title` | Optional, 1–255 characters. Default: the file name without its extension |
+
+**201 Created**: the new document with version 1.
+
+```json
+{
+  "id": "019b0f6a-2c4d-7e8f-9a0b-1c2d3e4f5a6b",
+  "owner_id": "019b0f3e-7c1a-7d2e-9a4b-5c6d7e8f9a0b",
+  "title": "Annual Report",
+  "original_filename": "Annual Report.pdf",
+  "content_type": "application/pdf",
+  "status": "uploaded",
+  "created_at": "2026-12-07T16:43:00.123456Z",
+  "updated_at": "2026-12-07T16:43:00.123456Z",
+  "versions": [
+    {
+      "id": "019b0f6a-2c4e-7a1b-8c2d-3e4f5a6b7c8d",
+      "version_number": 1,
+      "content_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "file_size_bytes": 482113,
+      "created_at": "2026-12-07T16:43:00.123456Z"
+    }
+  ]
+}
+```
+
+`content_hash` is the file's SHA-256, so a client can confirm the upload arrived unchanged.
+Where the file is stored is never returned.
+
+| Status | `code` | When |
+|---|---|---|
+| 413 | `payload_too_large` | "The file is larger than the limit of … bytes.", or "The request is too large." when the whole request is over the limit + 64 KiB (stopped while it arrives) |
+| 415 | `unsupported_file_type` | "Only PDF, DOCX, TXT, Markdown and HTML files can be uploaded." or "The file's content does not match its file type." |
+| 422 | `invalid_file` | "The file is empty." |
+| 422 | `validation_error` | No `file` field, or `title` too long or empty |
+
+### `POST /api/v1/documents/{document_id}/versions`: add a newer file
+
+Request: `multipart/form-data` with `file`. **201 Created**: the document with all its
+versions, oldest first. The new version gets the next number; `original_filename` becomes the
+new file's name and `status` returns to `uploaded`.
+
+| Status | `code` | When |
+|---|---|---|
+| 404 | `not_found` | "Document not found." (missing, or someone else's) |
+| 409 | `conflict` | "This file is already stored for this document." (same SHA-256) |
+| 422 | `invalid_file` | "A new version must be the same type of file as the document." |
+| 413, 415, 422 | | Same file checks as upload |
+
+### `GET /api/v1/documents`: list your documents
+
+Query: `limit` 1–100 (default 20), `offset` ≥ 0 (default 0). Newest first. **200 OK**:
+
+```json
+{
+  "items": [ { "id": "…", "owner_id": "…", "title": "…", "original_filename": "…",
+               "content_type": "…", "status": "uploaded",
+               "created_at": "…", "updated_at": "…" } ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+`items` have no `versions`; `total` counts all visible documents, for paging. Administrators
+get every user's documents.
+
+### `GET /api/v1/documents/{document_id}`: one document
+
+**200 OK**: the same shape as the upload response, with all versions oldest first.
+**404** `not_found` if missing or someone else's.
+
+### `GET /api/v1/documents/{document_id}/status`: processing status
+
+**200 OK**: `{"id": "…", "status": "uploaded", "updated_at": "…"}`. Statuses: `uploaded`,
+`processing`, `ready`, `failed`. Until processing exists (Phase 5), every document stays
+`uploaded`. **404** as above.
+
+### `DELETE /api/v1/documents/{document_id}`: delete a document
+
+**204 No Content**. Deletes the document, all its versions and their files (and, in later
+phases, its chunks and embeddings). **404** as above. It cannot be undone.
+
+An invalid ID (not a UUID) in any of these URLs answers 422 `validation_error`.
+
 ## Endpoints
 
 ### `GET /api/v1/health`: liveness
@@ -212,6 +328,9 @@ Every error response has the same shape:
 | 404 | `not_found` | Unknown URL, or a resource that does not exist |
 | 405 | `method_not_allowed` | Wrong HTTP method for the URL |
 | 409 | `conflict` | The request conflicts with stored data, e.g. a duplicate email or deleting something still in use |
+| 413 | `payload_too_large` | The uploaded file or the whole request is too large |
+| 415 | `unsupported_file_type` | The file is not an accepted type, or its content does not match its extension |
+| 422 | `invalid_file` | The file is empty, or a new version is a different type of file |
 | 422 | `validation_error` | Request data failed validation |
 | 500 | `internal_error` | Unexpected server error; message is always generic |
 | 503 | `service_unavailable` | A required dependency is unavailable, e.g. the database is down or every pooled connection is busy |
@@ -257,11 +376,11 @@ back, because it might be a password or token.
 ## Planned endpoints
 
 From the master instruction. Each is designed and documented in the phase that builds it.
-The auth group (Phase 3) is built and documented above.
+The auth group (Phase 3) and the documents group (Phase 4) are built and documented above;
+Phase 5 makes the document status change as files are processed.
 
 | Group | Endpoints | Phase |
 |---|---|---|
-| Documents | `POST /documents/upload`, `GET /documents`, `GET /documents/{document_id}`, `DELETE /documents/{document_id}`, `GET /documents/{document_id}/status` | 4–5 |
 | Search | `POST /search`, `POST /search/hybrid`, `POST /search/retrieve` | 8–11 |
 | Chat | `POST /chat`, `GET /chat/conversations`, `GET /chat/conversations/{conversation_id}`, `GET /chat/conversations/{conversation_id}/messages` | 12–13 |
 | Evaluation | `POST /evaluation/run`, `GET /evaluation/runs`, `GET /evaluation/runs/{run_id}` | 14 |

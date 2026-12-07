@@ -51,6 +51,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-07: 28 new tests (54 in total).
 - 2026-12-07: Phase 3 documentation: TD-034 to TD-040, KI-014 to KI-020; Backend Phase 3
   report.
+- 2026-12-07: Dependency python-multipart 0.0.34.
+- 2026-12-07: Upload settings `KNOWRIX_UPLOAD_DIR` and `KNOWRIX_MAX_UPLOAD_BYTES` and their
+  `.env.example` entries.
+- 2026-12-07: Errors `InvalidFileError` (422), `UnsupportedFileTypeError` (415),
+  `PayloadTooLargeError` (413).
+- 2026-12-07: Upload checks (`app/core/files.py`) and local file storage
+  (`app/core/storage.py`).
+- 2026-12-07: `BodySizeLimitMiddleware`: oversized requests get 413 in the JSON error format.
+- 2026-12-07: Document repositories, schemas and `DocumentService`.
+- 2026-12-07: Endpoints `POST /api/v1/documents/upload`, `POST /api/v1/documents/{id}/versions`,
+  `GET /api/v1/documents`, `GET /api/v1/documents/{id}`, `GET /api/v1/documents/{id}/status`,
+  `DELETE /api/v1/documents/{id}`.
+- 2026-12-07: Audit events `document.uploaded`, `document.version_added`, `document.deleted`.
+- 2026-12-07: 46 new tests (100 in total).
+- 2026-12-07: Phase 4 documentation: TD-041 to TD-048, KI-021 to KI-024; Backend Phase 4
+  report.
 
 ### Changed
 
@@ -69,8 +85,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-07: Errors can carry response headers; 401 responses send `WWW-Authenticate: Bearer`.
 - 2026-12-07: Database tests use the `user` role created by the migration instead of creating
   their own.
+- 2026-12-07: `create_app` accepts a `storage`; `AuditEventRepository.record` accepts
+  `target_type` and `target_id`.
+- 2026-12-07: Ruff rule `ASYNC240` ignored in `tests/` only.
 
 ### Fixed
 
 - 2026-12-06: Deleting a role still in use now returns a clean 409 instead of a NOT NULL
   error (`passive_deletes="all"`).
+- 2026-12-07: Endpoints read the settings the app was created with instead of the cached
+  `.env` settings (`get_app_settings`, TD-048).

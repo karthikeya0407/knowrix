@@ -1,8 +1,8 @@
 # Database Schema
 
 _Status: **built, migrated and tested** in Backend Phase 2; extended in Backend Phase 3
-(`refresh_tokens`, default roles), 2026-12-07. Every change goes through an Alembic migration
-(master instruction, rule 4)._
+(`refresh_tokens`, default roles), 2026-12-07; first used for documents in Backend Phase 4 (no
+schema change). Every change goes through an Alembic migration (master instruction, rule 4)._
 
 ## Engine and access
 
@@ -79,11 +79,11 @@ user still has one of them.
 
 | Column | Type | Notes |
 |---|---|---|
-| `owner_id` | uuid → `users` | **CASCADE**; indexed. Ownership is checked in every query (Phase 4) |
-| `title` | varchar(255) | |
-| `original_filename` | varchar(255) | |
-| `content_type` | varchar(100) | |
-| `status` | enum | `uploaded` (default), `processing`, `ready`, `failed` |
+| `owner_id` | uuid → `users` | **CASCADE**; indexed. Every query is limited to the caller's documents, except for administrators (TD-045) |
+| `title` | varchar(255) | default: the file name without its extension |
+| `original_filename` | varchar(255) | the cleaned name of the latest version's file; shown to users, never used on disk |
+| `content_type` | varchar(100) | one of five types, decided from the extension and proven by the content (TD-043); every version has this type |
+| `status` | enum | `uploaded` (default), `processing`, `ready`, `failed`. Set back to `uploaded` when a new version is added |
 
 ### `document_versions`
 
@@ -91,10 +91,10 @@ user still has one of them.
 |---|---|---|
 | `document_id` | uuid → `documents` | **CASCADE**; indexed |
 | `version_number` | integer | `>= 1`; unique per document |
-| `content_hash` | varchar(64) | SHA-256 hex; unique per document (no duplicate uploads) |
-| `file_size_bytes` | bigint | `>= 0` |
-| `storage_path` | varchar(500) | where the file is stored (decided in Phase 4) |
-| `page_count` | integer | optional |
+| `content_hash` | varchar(64) | SHA-256 hex; unique per document (no duplicate uploads; the service answers 409 before the constraint is reached) |
+| `file_size_bytes` | bigint | `>= 0` (empty files are refused, so ≥ 1 in practice) |
+| `storage_path` | varchar(500) | storage key inside the upload folder: `<document id>/<random id><extension>` (TD-042); never returned by the API |
+| `page_count` | integer | optional; not filled yet (parsing is Phase 5) |
 
 `created_at` only: versions never change.
 
@@ -204,6 +204,10 @@ Actions written since Phase 3: `auth.registered`, `auth.login_succeeded`, `auth.
 (`details.reason`: `unknown_email`, `wrong_password` or `inactive_account`),
 `auth.refresh_token_reused`, `auth.logout`.
 
+Since Phase 4, with `target_type = "document"` and `target_id` = the document's ID:
+`document.uploaded` and `document.version_added` (`details.version`), `document.deleted`
+(`details.versions`: how many versions were deleted).
+
 ### `refresh_tokens` (Phase 3)
 
 | Column | Type | Notes |
@@ -238,6 +242,7 @@ role and email rules are covered by tests in `tests/integration/test_database.py
 | Repositories | `app/repositories/` | the only place queries are written; they `flush`, never `commit` |
 | Errors | `app/repositories/base.py`, `app/core/exceptions.py` | rule violations → 409; connection problems → 503 |
 | Repositories added in Phase 3 | `app/repositories/tokens.py`, `audit.py` | `RefreshTokenRepository` (lookup with row lock, revoke a family), `AuditEventRepository.record`, `UserRepository.get_with_role` |
+| Repositories added in Phase 4 | `app/repositories/documents.py` | `DocumentRepository` (`get_visible` with optional versions and row lock, `list_visible`, `count_visible`, all limited by owner); `DocumentVersionRepository` (`latest_number`, `get_by_hash`, `storage_paths`). `AuditEventRepository.record` gained `target_type` and `target_id` |
 
 **Transaction rule:** nothing is saved until the caller (a service, since Phase 3) calls
 `await session.commit()`. Repositories only flush, so several repository calls form one unit
@@ -264,8 +269,12 @@ also never sees **data**: the default roles in the second migration were added b
 | Revision | Date | Change |
 |---|---|---|
 | `5d4173b6cd21` | 2026-12-06 | Initial schema: 13 tables, `vector` extension |
-| `839f67df9b62` | 2026-12-07 | `refresh_tokens` table; roles `user` and `administrator` | New
-migration files are formatted and linted by Ruff automatically (`alembic.ini` post-write hooks).
+| `839f67df9b62` | 2026-12-07 | `refresh_tokens` table; roles `user` and `administrator` |
+
+Phase 4 needed **no migration**: the document tables already existed (`alembic check` clean on
+2026-12-07).
+
+New migration files are formatted and linted by Ruff automatically (`alembic.ini` post-write hooks).
 The test `test_migrations_match_the_models` fails if a model changes without a migration.
 
 ## Added in later phases
@@ -274,4 +283,4 @@ The test `test_migrations_match_the_models` fails if a model changes without a m
 |---|---|
 | Vector index (HNSW / IVFFlat) and fixed vector size | 7 |
 | Full-text search column (`tsvector`) and GIN index | 9 |
-| Repositories for documents, chunks, conversations, evaluation | 4, 6, 12, 14 |
+| Repositories for chunks, processing jobs, conversations, evaluation | 5–6, 12, 14 |

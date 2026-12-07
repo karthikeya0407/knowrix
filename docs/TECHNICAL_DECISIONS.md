@@ -393,11 +393,111 @@ only with a new entry that explains the reason and the migration impact.
 - **Accepted gap:** registration returns 409 for an email that already has an account, which
   reveals that the account exists (KNOWN_ISSUES KI-020).
 
+## TD-041: python-multipart for file uploads
+
+- **Date:** 2026-12-07 (Backend Phase 4)
+- **Decision:** `python-multipart` 0.0.34. FastAPI needs it to read `multipart/form-data`
+  requests (`File(...)`, `Form(...)`); without it, file upload endpoints cannot be declared.
+- **Smart App Control:** pure Python; installed and imported in a throwaway environment first.
+- **Alternatives:** none; FastAPI depends on this package for form data.
+
+## TD-042: Uploaded files on local disk, behind a storage interface
+
+- **Date:** 2026-12-07 (Backend Phase 4). Resolves the pending "file storage location for
+  uploads".
+- **Decision:** `FileStorage` is a Protocol with `save(key, file)` and `delete(key)`.
+  `LocalFileStorage` keeps files in `KNOWRIX_UPLOAD_DIR` (default `backend/uploads`, ignored by
+  Git) and is attached as `app.state.storage`; tests pass their own temporary folder to
+  `create_app(storage=...)`.
+- **Storage keys** are made by the app: `"<document id>/<random 32-hex id><extension>"`. The
+  extension comes from the checked file type, never from the client. The key is saved in
+  `document_versions.storage_path` and never returned by the API.
+- **Defence in depth:** `LocalFileStorage` resolves every key and refuses one that would point
+  outside the folder (or at the folder itself), even though keys never come from clients.
+- **Whole or nothing:** a file is written under a temporary `.part` name and renamed only when
+  complete; on any error the partial file is removed. Disk work runs in a worker thread.
+- **Alternatives:** storing files in PostgreSQL (rejected: bloats the database and its
+  backups); S3-compatible object storage (deferred to deployment, Phase 20; it only needs a
+  second `FileStorage` class).
+
+## TD-043: File type proven by content; the client's Content-Type is ignored
+
+- **Date:** 2026-12-07 (Backend Phase 4)
+- **Decision:** Allowed: PDF, DOCX, TXT, Markdown (`.md`, `.markdown`) and HTML (`.html`,
+  `.htm`). The type comes from the cleaned file name's extension, and the content must match:
+  PDF starts with `%PDF-`; DOCX is a ZIP archive containing `word/document.xml` (only the
+  file list is read, nothing is extracted); text types must be valid UTF-8 without NUL bytes.
+  A mismatch is 415 `unsupported_file_type`; an empty file is 422 `invalid_file`.
+- **File names** are cleaned before use: folder parts removed (`/` and `\`), Unicode NFC,
+  control characters removed, at most 255 characters with the extension kept; nothing left
+  becomes `upload`. The cleaned name is shown to users but never used on disk (TD-042).
+- **Also measured during the check:** size and SHA-256, read in 1 MiB pieces in a worker thread.
+- **Alternatives:** trusting the `Content-Type` header (rejected: the client sets it);
+  `python-magic` / libmagic (rejected: a native library, a Smart App Control risk, and more
+  than five formats need).
+
+## TD-044: Own request size limit, instead of FastAPI's
+
+- **Date:** 2026-12-07 (Backend Phase 4)
+- **Decision:** `BodySizeLimitMiddleware` (plain ASGI) refuses any request body larger than
+  `KNOWRIX_MAX_UPLOAD_BYTES` + 64 KiB (room for the multipart wrapping). A declared
+  `Content-Length` over the limit is refused before anything is read; otherwise bytes are
+  counted as they arrive and the request stops at the limit. Both give 413
+  `payload_too_large` in the standard error format. A file that fits in the request but is
+  over `KNOWRIX_MAX_UPLOAD_BYTES` itself is refused by the file check (also 413).
+- **Why not FastAPI's `max_body_size`:** tried in the Phase 4 draft. In FastAPI 0.165 it
+  answers with a plain-text "Content Too Large" body, which breaks the rule that every error
+  uses the JSON error format.
+- **Order:** request ID → CORS → size limit, so even a 413 carries an `X-Request-ID`.
+
+## TD-045: Documents are visible only to their owner; administrators see all
+
+- **Date:** 2026-12-07 (Backend Phase 4)
+- **Decision:** Every repository query that finds documents takes `owner_id`.
+  `DocumentService` passes the caller's ID, or `None` (any owner) for the `administrator`
+  role. Someone else's document answers **404**, the same as a document that does not exist,
+  so IDs cannot be used to discover other users' documents.
+- **Alternative:** 403 for other users' documents (rejected: it confirms the document exists).
+- **Audit:** `document.uploaded`, `document.version_added` (details: version number) and
+  `document.deleted` (details: number of versions), each with `target_type = "document"` and
+  `target_id`. File names and contents are never written to the audit log.
+
+## TD-046: Versions keep the file type and refuse duplicates
+
+- **Date:** 2026-12-07 (Backend Phase 4)
+- **Decision:** `POST /documents/{id}/versions` adds the next version number. The new file must
+  have the same type as the document (422 `invalid_file` otherwise), and a file whose SHA-256
+  is already stored for that document is 409 `conflict` (the database's unique constraint is
+  the last line of defence). The document row is locked (`SELECT … FOR UPDATE`) while the
+  number is chosen, so two uploads cannot get the same number. A new version updates
+  `original_filename` and sets the status back to `uploaded`.
+- **Not done:** duplicates across different documents are allowed on purpose; two users may
+  upload the same file.
+
+## TD-047: Database first, files second
+
+- **Date:** 2026-12-07 (Backend Phase 4)
+- **Upload:** the file is saved, then the version row and audit event are committed. If
+  anything fails after the save, the file is deleted again.
+- **Delete:** the rows are deleted and the audit event committed first; the files are removed
+  after the commit. A failed file removal is logged as a warning (with the storage key, never
+  the file name).
+- **Reason:** whatever fails, the worst case is an unused file on disk, never a document whose
+  file is missing. Unused files are not cleaned up yet (KNOWN_ISSUES KI-021).
+
+## TD-048: Endpoints read the settings the app was created with
+
+- **Date:** 2026-12-07 (Backend Phase 4)
+- **Decision:** `SettingsDep` now uses `get_app_settings(request)`, which returns
+  `request.app.state.settings`, instead of the cached global `get_settings()`.
+- **Reason:** found by the Phase 4 draft tests: a test app created with a 50 KB upload limit
+  still accepted a larger file, because endpoints read `.env` instead of the app's own
+  settings. For the real server both are the same object, so nothing changes in production.
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |
 |---|---|
-| File storage location for uploads | 4 |
 | CPU vs GPU for embeddings and reranking | 7 |
 | Sparse retrieval implementation (PostgreSQL FTS vs true BM25) | 9 |
 | LLM provider and model | 12 |
@@ -406,4 +506,5 @@ only with a new entry that explains the reason and the migration impact.
 
 Decided: repository visibility is **public** (Phase 0); async SQLAlchemy with psycopg 3
 (TD-025) and UUID v7 primary keys (TD-027) (Phase 2); token storage and revocation (TD-036)
-and the password-hashing library (TD-034) (Phase 3).
+and the password-hashing library (TD-034) (Phase 3); file storage for uploads (TD-042)
+(Phase 4).

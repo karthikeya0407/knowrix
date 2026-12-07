@@ -50,6 +50,26 @@ time spent on hashing is an estimate, not measured.
 Every authenticated request also makes one primary-key lookup of the user and role
 (TD-039). Not measured separately.
 
+## Backend Phase 4
+
+**No load benchmarks were run.** Single measurements on the development laptop, 2026-12-07,
+5 runs each in one process with `time.perf_counter`, data in memory:
+
+| Observation | Value | How |
+|---|---|---|
+| `check_file` on a 25 MB text file (size, SHA-256, UTF-8 check) | median 60.3 ms (min 58.7, max 64.2) | 26,214,395 bytes of repeated ASCII lines |
+| `check_file` on a 25 MB "PDF" (size, SHA-256, first 5 bytes) | median 38.0 ms (min 34.6, max 39.2) | `%PDF-1.7` followed by filler bytes |
+| `LocalFileStorage.save` of 25 MB to a temporary folder on C: | median 32.1 ms (min 29.1, max 71.4) | Includes the worker-thread hand-off and the rename |
+| Full test suite (100 tests, 41 against PostgreSQL) | 14.22 s (user's run); 12.55 s and 13.02 s (draft runs) | `pytest` summaries |
+| Fast tests only (59) | 1.56 s | `pytest -m "not integration"` |
+
+**What this means:** checking and saving the largest allowed file costs well under 0.1 s of
+work on this machine, and both run in worker threads, so the event loop stays free. These
+numbers do not include receiving the upload over the network, or Starlette writing it to a
+temporary file first (uploads over 1 MB are spooled to disk). Most of the longer test time
+probably comes from the new integration tests registering and logging in users (two Argon2id
+operations each); not measured.
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`
@@ -61,6 +81,11 @@ Every authenticated request also makes one primary-key lookup of the user and ro
 - **`lazy="raise"`** makes accidental N+1 query patterns fail loudly instead of running slowly.
 - **SQLAlchemy 2.0 runs without its compiled extensions** on this machine (KI-010). Not
   measured; revisit in the Linux containers.
+- **Uploads:** files are read in 1 MiB pieces for hashing and checking, copied with a 1 MiB
+  buffer, and both run in worker threads (`run_in_threadpool`). Oversized requests are refused
+  from `Content-Length` before the body is read (TD-044).
+- **Document lists** are paged (at most 100 per page) and do not load versions; one document's
+  versions are loaded with one extra query (`selectinload`).
 
 - Readiness checks run concurrently (`asyncio.gather`), so total time is the slowest check,
   not the sum.
@@ -80,6 +105,7 @@ Every authenticated request also makes one primary-key lookup of the user and ro
 | LLM latency, token usage, cost per query | 12 |
 | p50 / p95 latency, throughput, error rate, resource usage | 16 |
 | Login throughput with hashing moved off the event loop (KI-014) | 16 |
+| Upload throughput and latency for large files over HTTP | 16 |
 
 Method for Phase 16: a load-testing tool against the API running in Docker, with the
 machine, data set, concurrency and duration recorded next to every result.

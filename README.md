@@ -4,9 +4,10 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 3 (Authentication and Authorization) is complete: a tested
-> FastAPI backend on PostgreSQL + pgvector with registration, login, rotating refresh tokens
-> and roles. No RAG features yet. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> **Status:** Backend Phase 4 (Document Management API) is complete, awaiting approval: a
+> tested FastAPI backend on PostgreSQL + pgvector with registration, login, roles, and
+> document upload, versioning, listing and deletion with ownership checks. Documents are not
+> read or searched yet. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
 
@@ -85,7 +86,10 @@ PowerShell.
    driver (or add `--loop asyncio:SelectorEventLoop`); see
    [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) KI-011.
 
-3. Run the tests and checks (the 24 integration tests need the database; without it they are
+   Uploaded files are saved in `backend/uploads/` (ignored by Git). To keep them elsewhere,
+   set `KNOWRIX_UPLOAD_DIR` in `backend/.env`.
+
+3. Run the tests and checks (the 41 integration tests need the database; without it they are
    skipped):
 
    ```powershell

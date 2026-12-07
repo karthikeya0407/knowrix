@@ -1,6 +1,6 @@
 # Security
 
-_Updated at the end of every backend phase. Last update: Backend Phase 3 (2026-12-07)._
+_Updated at the end of every backend phase. Last update: Backend Phase 4 (2026-12-07)._
 
 ## Security controls in place
 
@@ -49,14 +49,32 @@ _Updated at the end of every backend phase. Last update: Backend Phase 3 (2026-1
 | Authorization | `require_role(...)` guard: other roles get 403 `permission_denied` | `app/api/dependencies.py` | `test_role_guard_allows_administrators_only` |
 | Audit | `auth.registered`, `auth.login_succeeded`, `auth.login_failed` (with reason), `auth.refresh_token_reused`, `auth.logout`, each with the request ID; never passwords or tokens | `AuditEventRepository`, `AuthService` | `test_logins_are_recorded_in_the_audit_log`; manual check in the development database |
 
+### Added in Backend Phase 4 (documents and uploads)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Authentication | Every document endpoint requires a login | `app/api/v1/endpoints/documents.py` | `test_upload_needs_a_login` |
+| Ownership | Every document query is limited to the caller's documents; someone else's document answers 404 (not 403), so its existence is not revealed; administrators see all | `DocumentRepository`, `DocumentService` (TD-045) | `test_users_only_see_their_own_documents`, `test_someone_elses_document_looks_like_it_does_not_exist` (get, status, new version, delete), `test_administrators_can_see_every_document` |
+| Upload size | Request bodies over the limit + 64 KiB are stopped while they arrive (413, JSON format); files over `KNOWRIX_MAX_UPLOAD_BYTES` (25 MB) are refused (413) | `BodySizeLimitMiddleware` (TD-044), `check_file` | `test_huge_request_is_stopped_while_it_arrives`, `test_bad_uploads_are_refused_and_nothing_is_stored`, `test_file_over_the_limit_is_refused` |
+| File type | Only PDF, DOCX, TXT, Markdown, HTML; the content must match the extension; the client's `Content-Type` is ignored | `app/core/files.py` (TD-043) | `test_wrong_types_and_disguised_files_are_refused` (7 cases); manual: a picture was refused with 415 on the live server |
+| Path traversal | File names lose folder parts and control characters; files are stored under generated names; the storage refuses any key outside the upload folder | `clean_filename`, `LocalFileStorage._path` (TD-042) | `test_file_names_lose_folders_and_control_characters` (8 cases), `test_keys_cannot_leave_the_upload_folder` (3 cases), `test_path_in_the_file_name_cannot_escape_the_upload_folder` |
+| Information exposure | The storage location (`storage_path`) is never returned | `app/schemas/documents.py` | `test_upload_creates_a_document_with_its_first_version` |
+| Integrity | SHA-256 of every file is stored and returned, so a client can check its upload; duplicate files for one document → 409 | `DocumentService.add_version`, unique constraint | `test_new_versions_are_numbered_and_duplicates_refused` |
+| Consistency | Half-written files never get their real name; failed uploads leave no file; delete commits before removing files | `LocalFileStorage._save`, `DocumentService` (TD-047) | `test_failed_save_leaves_no_file_behind`, `test_delete_removes_the_document_and_its_files` |
+| Audit | `document.uploaded`, `document.version_added`, `document.deleted`, with the document as target; never file names or contents | `DocumentService` | `test_document_actions_are_recorded_in_the_audit_log`; manual check in the development database |
+| Uploads in Git | `uploads/` is ignored | `.gitignore` | `git check-ignore backend/uploads/x` |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
 
 | Control | Phase |
 |---|---|
-| Document ownership checks in every query | 4 |
-| Audit events for documents and other actions beyond authentication | 4, 18 |
+| Audit events beyond authentication and documents | 18 |
+| Per-user storage quotas (KNOWN_ISSUES KI-022) | 16 |
+| Clean-up of unused uploaded files (KI-021) | 15 |
+| Malware scanning of uploads; safe download headers before any download endpoint (KI-023) | 18 / with a download endpoint |
+| Limits on DOCX decompression when parsing (KI-024) | 5 |
 | Rate limiting on login and registration (KNOWN_ISSUES KI-015) | 16 |
 | Password hashing off the event loop (KI-014) | 16 |
 | A way to create administrators (KI-016) | With the first admin feature |
@@ -64,14 +82,13 @@ These are planned and **must not** be assumed to exist:
 | Refresh token in an `HttpOnly` cookie instead of the JSON body | With the frontend |
 | A least-privilege database user for the app (today it uses the owner account) | 20 |
 | Database backups and encrypted connections (TLS) for a hosted database | 20 |
-| Upload validation: size limits, type verification, safe file names | 4 |
 | Security headers (HSTS, etc.) and HTTPS termination | 20 |
 | Dependency vulnerability scanning in CI | 19 |
 | Security and reliability test campaign | 18 |
 
-Authentication exists since Phase 3, but there is **no rate limiting** yet and the only
-protected endpoint is `/auth/me`. The API must still only run on a developer machine
-(Uvicorn binds to `127.0.0.1` by default).
+Authentication exists since Phase 3 and protects `/auth/me` and every document endpoint, but
+there is **no rate limiting** and **no storage quota** yet. The API must still only run on a
+developer machine (Uvicorn binds to `127.0.0.1` by default).
 
 **Known limits** (details in KNOWN_ISSUES): access tokens stay valid until they expire, at
 most 15 minutes (KI-017); registration reveals whether an email already has an account

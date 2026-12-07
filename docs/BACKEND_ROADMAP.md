@@ -10,8 +10,8 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 |---|---|---|---|
 | 1 | Backend Architecture and Foundation | Working FastAPI app: config, logging, errors, health, tests | Complete (approved 2026-12-05) |
 | 2 | Database Architecture and Persistence | Migrated, tested PostgreSQL schema (SQLAlchemy 2.0, Alembic) | Complete (approved 2026-12-07) |
-| 3 | Authentication and Authorization | Registration, login, access/refresh tokens, roles | **Complete, awaiting approval** |
-| 4 | Document Management API | Upload, list, get, delete, versioning, ownership checks | Not started |
+| 3 | Authentication and Authorization | Registration, login, access/refresh tokens, roles | Complete (approved 2026-12-07) |
+| 4 | Document Management API | Upload, list, get, delete, versioning, ownership checks | **Complete, awaiting approval** |
 | 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | Not started |
 | 6 | Intelligent Chunking Engine | Configurable, measured chunking strategies | Not started |
 | 7 | Embedding Engine and Vector Storage | Versioned embeddings in pgvector | Not started |
@@ -55,17 +55,30 @@ and me endpoints; the first service layer; login and role guards; audit events f
 authentication; 28 new tests (54 in total); documentation.
 Report: [phase-reports/BACKEND_PHASE_3_REPORT.md](phase-reports/BACKEND_PHASE_3_REPORT.md).
 
-## Phase 4 preview
+## Phase 4 scope (delivered)
 
-- **Builds on Phase 3:** `CurrentUser` and `require_role` protect every document endpoint;
-  `AuditEventRepository` records document actions.
-- **Builds on Phase 2:** the `documents` and `document_versions` tables, with `owner_id` and a
-  unique `content_hash` per document.
-- **New:** upload, list, get, delete and versioning endpoints; ownership checked in every
-  query; upload validation (size limit, file type, safe names).
-- **Decisions to make:** where uploaded files are stored. FastAPI needs `python-multipart` to
-  receive file uploads; it is justified, and tested against Smart App Control, when the phase
-  starts.
+Six document endpoints under `/api/v1/documents` (upload, add a version, list, get, status,
+delete), all requiring a login; ownership limited in every query, with 404 for other users'
+documents and full access for administrators; uploads checked by extension and content (PDF,
+DOCX, TXT, Markdown, HTML), size-limited while they arrive (413), stored on local disk under
+generated names behind a `FileStorage` interface; versions with duplicate detection; audit
+events for document actions; endpoints now read the app's own settings; python-multipart;
+46 new tests (100 in total); no migration needed; documentation.
+Report: [phase-reports/BACKEND_PHASE_4_REPORT.md](phase-reports/BACKEND_PHASE_4_REPORT.md).
+
+## Phase 5 preview
+
+- **Builds on Phase 4:** stored files (`FileStorage`), `document_versions`, and the document
+  `status` (`uploaded` → `processing` → `ready` / `failed`).
+- **Builds on Phase 2:** the `processing_jobs` table.
+- **New:** reading text out of PDF, DOCX, TXT, Markdown and HTML files; cleaning and
+  normalising the text; recording where each piece of text came from (provenance);
+  deduplication.
+- **Must handle:** limits on DOCX decompression (KNOWN_ISSUES KI-024), damaged or
+  password-protected files, and files with no extractable text.
+- **Decisions to make:** which parsing libraries to use (each justified and tested against
+  Smart App Control in a throwaway environment first), and whether processing runs inside the
+  request for now or waits for background jobs (Phase 15).
 
 ## Required experiments
 

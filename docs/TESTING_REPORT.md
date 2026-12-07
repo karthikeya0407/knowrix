@@ -15,7 +15,7 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 24 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 41 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `C:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
@@ -212,16 +212,91 @@ formatted. `alembic check`: no new upgrade operations.
 | Staged diff before the commit: no `.env` file, neither real secret, no key-like strings | ✅ 2026-12-07 |
 | After the test run, `knowrix_test` is gone; the development database is unchanged by tests | ✅ 2026-12-07 |
 
+## Backend Phase 4 results
+
+Windows 11, Python 3.12.10, pytest 9.2.0, PostgreSQL 18.7 in Docker, python-multipart 0.0.34.
+
+| Run | Result |
+|---|---|
+| 2026-12-07, draft of the whole phase on a throwaway copy | Earlier draft runs **failed** twice for real reasons: FastAPI's own size limit answered a huge request with plain text instead of the JSON format (replaced, TD-044), and a file 1 byte over a test app's 50 KB limit was accepted (201) because endpoints read `.env` settings instead of the app's own (fixed, TD-048). Then 100 passed in 13.02 s; 100 passed in 12.55 s after two lint fixes |
+| 2026-12-07, after the user's Steps 4.4 and 4.8 (existing tests only) | 54 passed in 5.85 s and 6.70 s: nothing broke |
+| 2026-12-07, `tests/test_files.py` and `tests/test_storage.py` alone | 23 passed in 0.07 s; 6 passed in 0.14 s |
+| 2026-12-07, final (user's run) | **100 passed, 0 failed, 0 skipped, 0 warnings** in 14.22 s |
+| 2026-12-07, fast tests only (`-m "not integration"`) | 59 passed, 41 deselected in 1.56 s |
+
+### Test design added in Phase 4
+
+- `tests/test_files.py` and `tests/test_storage.py` need no database or server; storage tests
+  use pytest's `tmp_path`, never the real upload folder. A `BrokenFile` imitates a connection
+  that drops while the file is read.
+- `tests/integration/test_documents.py` drives the real endpoints against `knowrix_test`, with
+  a test app that has a **50 KB** upload limit and a temporary upload folder. Two test-only
+  routes make a user an administrator and list audit actions.
+- Ruff rule `ASYNC240` (blocking file checks in async code) is ignored in `tests/` only; it
+  still applies to `app/`.
+
+### New tests
+
+| File | Test | Checks | Result |
+|---|---|---|---|
+| test_files.py | `test_file_names_lose_folders_and_control_characters` (8 cases) | `../../etc/passwd.txt` → `passwd.txt`; Windows paths; NUL and line breaks removed; `..`, empty and missing → `upload` | ✅ × 8 |
+| test_files.py | `test_very_long_file_names_are_shortened_but_keep_their_extension` | 404 characters → 255, still `.pdf` | ✅ |
+| test_files.py | `test_allowed_files_are_accepted` (4 cases) | `.PDF`, a real DOCX built in memory, UTF-8 text with non-English characters, Markdown; size and SHA-256 correct | ✅ × 4 |
+| test_files.py | `test_wrong_types_and_disguised_files_are_refused` (7 cases) | `.exe`; no extension; program renamed `.pdf`; ZIP without `word/document.xml`; non-ZIP `.docx`; text with NUL; Latin-1 text | ✅ × 7 |
+| test_files.py | `test_empty_file_is_refused` | `InvalidFileError` | ✅ |
+| test_files.py | `test_file_over_the_limit_is_refused` | limit + 1 byte → `PayloadTooLargeError` | ✅ |
+| test_files.py | `test_file_is_rewound_after_checking` | position 0 afterwards | ✅ |
+| test_storage.py | `test_saved_file_can_be_found_under_its_key` | bytes read back unchanged | ✅ |
+| test_storage.py | `test_delete_removes_the_file_and_its_empty_folder` | file and folder gone; a second delete is not an error; root kept | ✅ |
+| test_storage.py | `test_keys_cannot_leave_the_upload_folder` (3 cases) | `../outside.pdf`, `doc/../../outside.pdf`, empty key → `ValueError`; nothing written outside | ✅ × 3 |
+| test_storage.py | `test_failed_save_leaves_no_file_behind` | read error mid-save → folder empty, no `.part` file | ✅ |
+| integration/test_documents.py | `test_upload_creates_a_document_with_its_first_version` | 201; title from the file name; version 1 with SHA-256 and size; no `storage_path` in the response; stored under a generated name in the document's folder | ✅ |
+| integration/test_documents.py | `test_upload_needs_a_login` | 401 | ✅ |
+| integration/test_documents.py | `test_upload_uses_the_given_title` | `title` form field used | ✅ |
+| integration/test_documents.py | `test_bad_uploads_are_refused_and_nothing_is_stored` (4 cases) | `.exe` 415, disguised PDF 415, empty 422 `invalid_file`, limit + 1 byte 413; no file stored, no document created | ✅ × 4 |
+| integration/test_documents.py | `test_huge_request_is_stopped_while_it_arrives` | request over limit + 64 KiB → 413 `payload_too_large` in the JSON format | ✅ |
+| integration/test_documents.py | `test_path_in_the_file_name_cannot_escape_the_upload_folder` | `../../outside.pdf` → stored inside the folder, name shown as `outside.pdf` | ✅ |
+| integration/test_documents.py | `test_users_only_see_their_own_documents` | the other user's list is empty | ✅ |
+| integration/test_documents.py | `test_someone_elses_document_looks_like_it_does_not_exist` | get, status, new version and delete all 404; the owner still has it | ✅ |
+| integration/test_documents.py | `test_administrators_can_see_every_document` | 200 for an administrator | ✅ |
+| integration/test_documents.py | `test_list_is_paged_newest_first` | `limit=2&offset=1` → 2nd and 3rd newest; `total` 3 | ✅ |
+| integration/test_documents.py | `test_new_versions_are_numbered_and_duplicates_refused` | version 2; same file again 409; `.txt` for a PDF 422 `invalid_file` | ✅ |
+| integration/test_documents.py | `test_status_of_a_new_document_is_uploaded` | 200 `uploaded` | ✅ |
+| integration/test_documents.py | `test_delete_removes_the_document_and_its_files` | 204; then 404; both version files gone | ✅ |
+| integration/test_documents.py | `test_document_actions_are_recorded_in_the_audit_log` | the three `document.*` actions recorded | ✅ |
+
+All 54 earlier tests still pass.
+
+**Static checks:** `ruff check .`: all checks passed. `ruff format --check .`: 58 files
+formatted. `alembic check`: no new upgrade operations (no migration was needed).
+
+### Manual verification (Backend Phase 4)
+
+| Check | Result |
+|---|---|
+| Every file the user wrote compared with the tested draft | ✅ all identical (two files needed `ruff format` to remove a trailing line of spaces) |
+| `uv lock --check` after the `pyproject.toml` change | ✅ in sync |
+| Live server on port 8001: the six document routes appear in the OpenAPI schema | ✅ 2026-12-07 |
+| `/docs` with a new made-up test account: register 201, login 200 | ✅ 2026-12-07 (first attempts: 422 for a password under 12 characters; 401 "Not authenticated." until the token was entered with **Authorize**) |
+| Upload of a small `.txt` file through `/docs` | ✅ 201. Database: 1 document (`text/plain`, `uploaded`), version 1 of 8 bytes with a 64-character hash, storage key inside the document's folder; audit `document.uploaded` with target and `{"version": 1}`; on disk `uploads/<document id>/<random id>.txt` |
+| Upload of a picture through `/docs` | ✅ 415 `unsupported_file_type`; nothing stored |
+| `GET /documents` through `/docs` | Not reported separately; covered by `test_users_only_see_their_own_documents` and `test_list_is_paged_newest_first` |
+| Staged diff before the commit: no `.env`, `uploads` or `.vscode`; neither real secret; no tokens; no private email | ✅ 2026-12-07 |
+
 ## Gaps
 
+- Not tested automatically in Phase 4: two versions uploaded at the same moment (the row lock),
+  a failed file removal after a delete (the warning path), removal of the saved file when the
+  commit fails, and DOCX and HTML uploads through HTTP (both are checked at the
+  `check_file` level; HTML only through the shared UTF-8 rule). Each was reviewed in code.
 - No coverage measurement yet (add `pytest-cov` in Phase 19 if needed).
 - No CI: tests run locally only until Phase 19. CI will need a PostgreSQL service for the
   integration tests and the JWT secret (KI-019).
 - Not tested automatically: an expired refresh token (needs a controllable clock), two
   requests using one refresh token at the same moment (the row lock), and the timing of
   unknown-email logins. Each was reviewed in code.
-- Only the users and roles repositories exist; tests for the other tables' repositories come
-  with the phases that add them (4, 6, 7, 12, 14).
+- Repositories exist for users, roles, refresh tokens, audit events, documents and versions;
+  tests for the other tables' repositories come with the phases that add them (5–7, 12, 14).
 - Enum `CHECK`s, the vector-size `CHECK` and `SET NULL` rules were verified on a throwaway
   database but have no permanent automated test yet. Add them with the repositories that write
   those tables.

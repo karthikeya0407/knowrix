@@ -7,11 +7,12 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 ### KI-001: Low free disk space
 
 - **Status:** Open, getting worse
-- **Detail:** 33.2 GB free on C: on 2026-11-30, **23.7 GB on 2026-12-07** after Docker and the
+- **Detail:** 33.2 GB free on C: on 2026-11-30, 23.7 GB on 2026-12-07 after Docker and the
   PostgreSQL image (Docker now uses about 4 GB: images 2.2 GB, volumes 1.1 GB, build cache
-  0.4 GB, stopped containers 0.3 GB). PyTorch and ML models (Phase 7) will need roughly
-  10–20 GB more, and Docker's disk does not shrink automatically. Drives D: and E: each have
-  99.9 GB free.
+  0.4 GB, stopped containers 0.3 GB), and **23.0 GB at the end of Phase 4** (same day).
+  Uploaded files also go to C: by default (KI-022). PyTorch and ML models (Phase 7) will need
+  roughly 10–20 GB more, and Docker's disk does not shrink automatically. Drives D: and E:
+  each have 99.9 GB free.
 - **Action:** Before Phase 7, either free C: to ~50 GB or move Docker Desktop's disk image to D:
   (Docker Desktop → Settings → Resources → Advanced → Disk image location).
 
@@ -162,9 +163,53 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Fix:** Revisit if email verification is added: then registration can always answer the
   same way and send an email instead.
 
+## Documents and uploads (Backend Phase 4)
+
+### KI-021: Unused files are never cleaned up
+
+- **Status:** Open
+- **Detail:** By design (TD-047), failures leave an unused file rather than a missing one:
+  a file whose removal fails after a delete, or a file saved just before the process crashed
+  and before its row was committed, stays in the upload folder with no row pointing to it.
+- **Fix:** A periodic job that compares the folder with `document_versions.storage_path`
+  (background jobs arrive in Phase 15).
+
+### KI-022: No storage quota per user
+
+- **Status:** Open
+- **Detail:** Each file is limited to 25 MB, but nothing limits how many files a user uploads.
+  The default upload folder is on C:, which has little free space (KI-001: 23.0 GB on
+  2026-12-07).
+- **Fix:** Per-user quotas with the rate limits in Phase 16. Locally, `KNOWRIX_UPLOAD_DIR` can
+  point to another drive (for example `D:\knowrix-uploads`).
+
+### KI-023: Uploaded files are type-checked, not scanned
+
+- **Status:** Open (accepted for now)
+- **Detail:** The content check proves the type (TD-043), not that a file is harmless: a PDF can
+  still contain malicious content, and an HTML file can contain scripts. Today no endpoint
+  sends a stored file back, so nothing is opened or shown in a browser.
+- **Fix:** Before any download endpoint exists, serve files with
+  `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Malware scanning is
+  considered in Phase 18 (security testing).
+
+### KI-024: DOCX files are ZIP archives that could expand enormously
+
+- **Status:** Open, must be handled in Phase 5
+- **Detail:** Phase 4 only reads a DOCX file's list of contents, never extracts it, so a
+  "ZIP bomb" (a small file that expands to gigabytes) is harmless today.
+- **Fix:** The Phase 5 parser must limit the total extracted size and the number of entries,
+  and refuse files over the limit.
+
 ## Bugs
 
 None open.
+
+Fixed in Phase 4: endpoints read the settings from `.env` (the cached `get_settings()`) instead
+of the settings the app was created with, so a test app with a 50 KB upload limit still
+accepted a bigger file. Found by the Phase 4 draft tests before any code was committed; fixed
+with `get_app_settings` (TD-048) and covered by
+`test_bad_uploads_are_refused_and_nothing_is_stored`.
 
 Fixed in Phase 2: deleting a role still in use produced a NOT NULL error instead of a clean
 409, because the ORM tried to clear the users' `role_id` itself. Fixed with
