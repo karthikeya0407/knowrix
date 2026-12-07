@@ -306,11 +306,97 @@ only with a new entry that explains the reason and the migration impact.
 - **Reason:** Development data is never touched; the migrations themselves are tested;
   tests cannot affect each other; the fast tests still run without Docker.
 
+## TD-034: Argon2id password hashing with argon2-cffi
+
+- **Date:** 2026-12-07 (Backend Phase 3)
+- **Decision:** `argon2-cffi` 25.1.0 with its default `PasswordHasher`: Argon2id, 3 passes,
+  64 MiB memory, 4 lanes (the RFC 9106 low-memory profile). Every hash carries its own random
+  salt. `check_needs_rehash` upgrades old hashes at the next successful login. A cached dummy
+  hash is verified when the email is unknown, so response time does not reveal which emails
+  have accounts.
+- **Alternatives:** bcrypt (rejected: silently uses only the first 72 bytes of a password);
+  passlib (rejected: unmaintained); pwdlib (rejected: an extra wrapper around the same library).
+- **Measured:** about 80 ms per hash and per check on this laptop (PERFORMANCE_REPORT).
+- **Smart App Control:** the compiled `argon2-cffi-bindings` and `cffi` modules were imported
+  in a throwaway environment before they were added; both load.
+
+## TD-035: JWT access tokens with PyJWT, HS256, 15 minutes
+
+- **Date:** 2026-12-07 (Backend Phase 3)
+- **Decision:** PyJWT 2.15.1. Access tokens are signed with HS256 using
+  `KNOWRIX_JWT_SECRET_KEY` and carry `sub` (user ID), `type` (`access`), `iat` and `exp`.
+  Decoding accepts **only** the configured algorithm (this blocks `"alg": "none"` tokens),
+  requires all four claims and checks the type. Every failure becomes the same 401.
+- **Alternatives:** python-jose (rejected: unmaintained); Authlib (rejected: much larger than
+  needed); RS256 (not needed while one service both signs and checks tokens; revisit if
+  another service must verify them without being able to sign).
+- **Reason:** Short-lived tokens can be checked without a database lookup for the signature,
+  and a stolen one stops working within 15 minutes.
+
+## TD-036: Rotating refresh tokens stored as hashes, revoked by family
+
+- **Date:** 2026-12-07 (Backend Phase 3). Resolves the pending "token storage and revocation
+  strategy".
+- **Decision:** Refresh tokens are random opaque strings (`secrets.token_urlsafe(32)`, 256
+  bits), valid 7 days. Only their SHA-256 hash is stored, in `refresh_tokens`. Each use
+  revokes the token and issues a new pair in the same **family** (rotation). If a revoked token
+  is presented again, it is treated as stolen: the whole family is revoked and the event
+  `auth.refresh_token_reused` is recorded. Logout revokes the family. The row is locked
+  (`SELECT … FOR UPDATE`) while it is checked, so two requests cannot use one token at once.
+- **Alternatives:** JWT refresh tokens (rejected: they cannot be revoked without a database
+  table anyway); server-side sessions with cookies (deferred: the frontend is built later;
+  moving the refresh token into an `HttpOnly` cookie is decided then).
+- **Why a plain SHA-256 hash is enough here:** the tokens are 256-bit random values, so they
+  cannot be guessed or brute-forced the way passwords can; a slow hash adds nothing.
+- **Limit:** access tokens are not revoked; they expire within 15 minutes (KNOWN_ISSUES KI-017).
+
+## TD-037: The JWT secret is required at startup, not by Settings
+
+- **Date:** 2026-12-07 (Backend Phase 3)
+- **Decision:** `jwt_secret_key` is a `SecretStr` that may be empty, but if set it must be at
+  least 32 characters (validator). `create_app` refuses to start while it is empty, with a
+  message naming the variable. The local key was generated on this machine with
+  `RandomNumberGenerator.GetHexString(64)` and written straight into `backend/.env`; it was
+  checked by length only and never displayed.
+- **Reason:** Alembic also builds `Settings()` and needs no tokens, so the setting itself
+  cannot be mandatory; the app still fails fast instead of on the first login.
+
+## TD-038: A service layer between endpoints and repositories
+
+- **Date:** 2026-12-07 (Backend Phase 3)
+- **Decision:** `app/services/` holds business logic. Endpoints validate input, call one
+  service method and return a schema; services decide, call repositories and **commit**;
+  repositories only run queries. `AuthService` is the first service.
+- **Detail:** a failed login is recorded in the audit log and committed **before** the 401 is
+  raised; otherwise the request's rollback would erase the record of the failure.
+- **Reason:** Master instruction rule: no business logic in routes, queries only in
+  repositories.
+
+## TD-039: Roles seeded by migration, checked on every request
+
+- **Date:** 2026-12-07 (Backend Phase 3)
+- **Decision:** Migration `839f67df9b62` inserts the roles `user` and `administrator`. New
+  accounts get `user`. `get_current_user` re-reads the user and role from the database on
+  every request; `require_role(...)` returns 403 for other roles. 401 responses carry
+  `WWW-Authenticate: Bearer`.
+- **Reason:** A disabled account or a changed role takes effect on the next request, not when
+  the token expires. The extra query is a primary-key lookup.
+- **Not yet:** no endpoint or command creates an administrator (KNOWN_ISSUES KI-016).
+
+## TD-040: Login failures look identical to the client
+
+- **Date:** 2026-12-07 (Backend Phase 3)
+- **Decision:** Unknown email, wrong password and disabled account all return 401
+  "Incorrect email or password." The account status is checked only after the password, and
+  unknown emails still spend the time of one password check. The real reason
+  (`unknown_email`, `wrong_password`, `inactive_account`) goes only into the audit log.
+- **Accepted gap:** registration returns 409 for an email that already has an account, which
+  reveals that the account exists (KNOWN_ISSUES KI-020).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |
 |---|---|
-| Token storage and revocation strategy | 3 |
 | File storage location for uploads | 4 |
 | CPU vs GPU for embeddings and reranking | 7 |
 | Sparse retrieval implementation (PostgreSQL FTS vs true BM25) | 9 |
@@ -319,4 +405,5 @@ only with a new entry that explains the reason and the migration impact.
 | Hosting provider | 20 |
 
 Decided: repository visibility is **public** (Phase 0); async SQLAlchemy with psycopg 3
-(TD-025) and UUID v7 primary keys (TD-027) (Phase 2).
+(TD-025) and UUID v7 primary keys (TD-027) (Phase 2); token storage and revocation (TD-036)
+and the password-hashing library (TD-034) (Phase 3).

@@ -4,9 +4,9 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 2 (Database Architecture and Persistence) is complete: a tested
-> FastAPI foundation on PostgreSQL + pgvector with a fully migrated 13-table schema. No RAG
-> features yet. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> **Status:** Backend Phase 3 (Authentication and Authorization) is complete: a tested
+> FastAPI backend on PostgreSQL + pgvector with registration, login, rotating refresh tokens
+> and roles. No RAG features yet. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
 
@@ -72,6 +72,9 @@ PowerShell.
    ```powershell
    cd backend
    Copy-Item .env.example .env       # set KNOWRIX_DATABASE_PASSWORD to the same password
+   # Generate a random secret for signing tokens and add it to .env (never share it):
+   $key = [System.Security.Cryptography.RandomNumberGenerator]::GetHexString(64, $true)
+   (Get-Content .env) -replace '^KNOWRIX_JWT_SECRET_KEY=.*', "KNOWRIX_JWT_SECRET_KEY=$key" | Set-Content .env
    uv sync                           # install dependencies from uv.lock
    uv run python -m alembic upgrade head
    uv run python -m uvicorn app.main:app --reload
@@ -82,7 +85,7 @@ PowerShell.
    driver (or add `--loop asyncio:SelectorEventLoop`); see
    [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) KI-011.
 
-3. Run the tests and checks (the 8 integration tests need the database; without it they are
+3. Run the tests and checks (the 24 integration tests need the database; without it they are
    skipped):
 
    ```powershell

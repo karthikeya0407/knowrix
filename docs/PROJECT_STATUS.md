@@ -4,8 +4,12 @@ _Last updated: 2026-12-07_
 
 ## Current phase
 
-**Backend Phase 2: Database Architecture and Persistence**: complete, awaiting gate approval.
-Completion report: [phase-reports/BACKEND_PHASE_2_REPORT.md](phase-reports/BACKEND_PHASE_2_REPORT.md).
+**Backend Phase 3: Authentication and Authorization**: complete, **awaiting gate approval**
+(2026-12-07). Report:
+[phase-reports/BACKEND_PHASE_3_REPORT.md](phase-reports/BACKEND_PHASE_3_REPORT.md).
+
+Backend Phase 4 (Document Management API) starts only after the approval
+"PHASE COMPLETED — START NEXT PHASE".
 
 The project follows the backend track in [BACKEND_ROADMAP.md](BACKEND_ROADMAP.md)
 (20 backend phases). Phase 0 of the original [ROADMAP.md](ROADMAP.md) (environment setup) is
@@ -16,40 +20,41 @@ complete; the frontend and the remaining concept lessons follow after the backen
 |---|---|
 | Phase 0: Environment setup | Complete |
 | Backend Phase 1: Architecture and Foundation | Complete (approved 2026-12-05) |
-| Backend Phase 2: Database Architecture and Persistence | **Complete, awaiting approval** |
-| Backend Phase 3: Authentication and Authorization | Not started |
+| Backend Phase 2: Database Architecture and Persistence | Complete (approved 2026-12-07) |
+| Backend Phase 3: Authentication and Authorization | **Complete, awaiting approval** |
 
-## Backend Phase 2 checklist
+## Backend Phase 3 checklist
 
-### Infrastructure and configuration
+Started 2026-12-07, after the Phase 2 approval. The whole phase was drafted and tested on a
+throwaway copy first (54 tests passed), then written by the user one file at a time and
+compared by hash with the drafts.
 
-- [x] PostgreSQL 18.7 + pgvector 0.8.7 in Docker (`docker-compose.yml`, root `.env.example`)
-- [x] SQLAlchemy 2.0.59 (async), psycopg 3.3.9, Alembic 1.20.1, pgvector 0.5.1 (TD-025)
-- [x] Database settings in `config.py` and `backend/.env.example`; the user's own password,
-      stored only in the ignored `.env` files
-- [x] `PostgresDatabase` with a connection pool, attached to readiness
+### Libraries and configuration
 
-### Schema
+- [x] argon2-cffi 25.1.0, PyJWT 2.15.1, email-validator 2.4.0 (tested first against Smart App
+      Control in a throwaway environment)
+- [x] JWT settings and `.env.example` entries; a 64-character secret generated into
+      `backend/.env` (checked by length only); the app refuses to start without it
 
-- [x] 13 models in `app/models/` with UUID v7 keys, constraints, indexes and timestamps
-- [x] Alembic configured; migration `5d4173b6cd21` applied; `alembic check` clean
+### Code
 
-### Data access
-
-- [x] One session per request with rollback on failure (`app/db/session.py`)
-- [x] Repositories (`app/repositories/`)
-- [x] Database errors: 409 for rule violations, 503 for outages
-- [x] Windows event loop handled (TD-029)
+- [x] Security helpers (`app/core/security.py`); 401 responses send `WWW-Authenticate: Bearer`
+- [x] `refresh_tokens` table and roles `user` / `administrator` (migration `839f67df9b62`,
+      applied; `alembic check` clean)
+- [x] Repositories: refresh tokens, audit events, user with role
+- [x] Schemas, `AuthService`, guards (`CurrentUser`, `require_role`)
+- [x] Endpoints under `/api/v1/auth`: register, login, refresh, logout, me
 
 ### Quality
 
-- [x] 26 tests pass (8 against a separate migrated database)
-- [x] Ruff lint and format clean
-- [x] Live checks: readiness against PostgreSQL, outage and recovery
+- [x] 54 tests pass (30 without the database); Ruff lint and format clean
+- [x] Manual check in `/docs`: register and login worked; audit events and a hashed refresh
+      token appeared in the development database
+- [x] Code committed and pushed (`a9956a1`, 23 files)
 
 ### Documentation and gate
 
-- [x] Phase 2 documentation and completion report
+- [x] Phase 3 documentation and completion report
 - [ ] Documentation committed and pushed
 - [ ] Approval: "PHASE COMPLETED — START NEXT PHASE"
 
@@ -71,6 +76,8 @@ Start **Docker Desktop** first. Then:
   App Control (KNOWN_ISSUES KI-005).
 - Port 8001 because another local project uses 8000 (KI-012).
 - Without `--reload`, add `--loop asyncio:SelectorEventLoop` (KI-011).
+- `backend/.env` must contain `KNOWRIX_JWT_SECRET_KEY` (at least 32 characters), or the app
+  will not start (TD-037).
 
 ## Development environment
 
@@ -95,9 +102,11 @@ Verified 2026-11-30; backend Python re-verified 2026-12-05; disk re-checked 2026
 
 ## Resume point
 
-Phase 2 is complete. **Next:** commit and push the Phase 2 documentation (from
-`C:\dev\knowrix`: `git add docs README.md`, commit, push), then wait for the approval
-"PHASE COMPLETED — START NEXT PHASE" before starting Phase 3.
+**Commit and push the Phase 3 documentation** (from `C:\dev\knowrix`, leaving out
+`.vscode/settings.json`), then approve the gate.
+
+Open items carried forward: KNOWN_ISSUES KI-014 to KI-020 (authentication limits), free space
+on C: before Phase 7 (KI-001), delete `C:\dev\rag-platform` (KI-006).
 
 `.vscode/settings.json` has an uncommitted change made by VS Code itself
 (`"python.terminal.useEnvFile": true`); it is deliberately left out of commits.

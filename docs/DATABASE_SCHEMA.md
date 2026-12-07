@@ -1,7 +1,8 @@
 # Database Schema
 
-_Status: **built, migrated and tested** in Backend Phase 2 (2026-12-07). Every change from now
-on goes through an Alembic migration (master instruction, rule 4)._
+_Status: **built, migrated and tested** in Backend Phase 2; extended in Backend Phase 3
+(`refresh_tokens`, default roles), 2026-12-07. Every change goes through an Alembic migration
+(master instruction, rule 4)._
 
 ## Engine and access
 
@@ -13,7 +14,8 @@ on goes through an Alembic migration (master instruction, rule 4)._
 | ORM | SQLAlchemy 2.0.59, async (`AsyncEngine`, `AsyncSession`) |
 | Driver | psycopg 3.3.9 (`postgresql+psycopg`) |
 | Migrations | Alembic 1.20.1, run as `uv run python -m alembic ...` from `backend/` |
-| Current revision | `5d4173b6cd21` (create initial schema) |
+| Current revision | `839f67df9b62` (add refresh tokens and default roles) |
+| Tables | 14 (plus Alembic's `alembic_version`) |
 
 Source: models in `backend/app/models/`, migrations in `backend/alembic/versions/`.
 
@@ -40,7 +42,8 @@ roles ──< users ──< documents ──< document_versions ──< chunks �
             ├──< conversations ──< messages ──< citations >┘ (chunk, SET NULL)
             │
             ├──< evaluation_datasets ──< evaluation_runs
-            └──< audit_events
+            ├──< audit_events
+            └──< refresh_tokens
 ```
 
 `A ──< B` means one A has many B.
@@ -56,12 +59,17 @@ roles ──< users ──< documents ──< document_versions ──< chunks �
 
 Plus `id`, `created_at`, `updated_at`.
 
+**Seeded rows** (migration `839f67df9b62`): `user` ("Can manage their own documents and
+chats"), given to every new account, and `administrator` ("Can manage users and all
+documents"). Downgrading that migration deletes them, which the database refuses while any
+user still has one of them.
+
 ### `users`
 
 | Column | Type | Notes |
 |---|---|---|
 | `email` | varchar(320) | **unique**; `CHECK (email = lower(email))` |
-| `password_hash` | varchar(255) | only a hash is ever stored (hashing arrives in Phase 3) |
+| `password_hash` | varchar(255) | Argon2id hash with its own salt (TD-034); never the password |
 | `full_name` | varchar(200) | optional |
 | `is_active` | boolean | default `true` |
 | `last_login_at` | timestamptz | optional |
@@ -192,11 +200,28 @@ IVFFlat) arrives in Phase 7, once the size is fixed.
 | `details` | jsonb | default `{}`. Never passwords, tokens or document text |
 | `created_at` | timestamptz | indexed. No `updated_at`: audit rows are append-only |
 
+Actions written since Phase 3: `auth.registered`, `auth.login_succeeded`, `auth.login_failed`
+(`details.reason`: `unknown_email`, `wrong_password` or `inactive_account`),
+`auth.refresh_token_reused`, `auth.logout`.
+
+### `refresh_tokens` (Phase 3)
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | uuid → `users` | **CASCADE**: deleting a user deletes their tokens; indexed |
+| `token_hash` | varchar(64) | SHA-256 hex of the token; **unique**. The token itself is never stored |
+| `family_id` | uuid | shared by every token from one login; indexed, so a whole session can be revoked at once |
+| `expires_at` | timestamptz | 7 days after issue |
+| `revoked_at` | timestamptz | `NULL` while usable; set when the token is used (rotated), logged out or revoked |
+
+Plus `id`, `created_at`. How the tokens are used: TECHNICAL_DECISIONS TD-036. Old rows are
+not cleaned up yet (KNOWN_ISSUES KI-018).
+
 ## Delete behaviour
 
 | Deleting… | Effect |
 |---|---|
-| a user | deletes their documents (and versions, jobs, chunks, embeddings) and conversations (and messages, citations); audit events, datasets and runs keep a `NULL` actor/creator |
+| a user | deletes their documents (and versions, jobs, chunks, embeddings), conversations (and messages, citations) and refresh tokens; audit events, datasets and runs keep a `NULL` actor/creator |
 | a role still used by a user | **refused** (409 Conflict) |
 | a document | deletes its versions, jobs, chunks and embeddings; citations keep their quote with `chunk_id = NULL` |
 | an evaluation dataset with runs | **refused** (409 Conflict) |
@@ -212,8 +237,9 @@ role and email rules are covered by tests in `tests/integration/test_database.py
 | Session per request | `app/db/session.py` | `SessionDep`; rolled back automatically if the request fails |
 | Repositories | `app/repositories/` | the only place queries are written; they `flush`, never `commit` |
 | Errors | `app/repositories/base.py`, `app/core/exceptions.py` | rule violations → 409; connection problems → 503 |
+| Repositories added in Phase 3 | `app/repositories/tokens.py`, `audit.py` | `RefreshTokenRepository` (lookup with row lock, revoke a family), `AuditEventRepository.record`, `UserRepository.get_with_role` |
 
-**Transaction rule:** nothing is saved until the caller (a service, from Phase 3) calls
+**Transaction rule:** nothing is saved until the caller (a service, since Phase 3) calls
 `await session.commit()`. Repositories only flush, so several repository calls form one unit
 of work that is saved or undone together.
 
@@ -231,7 +257,14 @@ All commands run from `C:\dev\knowrix\backend`, with Docker running.
 | Undo the last migration | `uv run python -m alembic downgrade -1` |
 
 Always read an autogenerated migration before applying it: Alembic cannot detect everything
-(the first migration needed `CREATE EXTENSION IF NOT EXISTS vector` added by hand). New
+(the first migration needed `CREATE EXTENSION IF NOT EXISTS vector` added by hand). Alembic
+also never sees **data**: the default roles in the second migration were added by hand
+(`op.bulk_insert`, and a matching `DELETE` in `downgrade()`).
+
+| Revision | Date | Change |
+|---|---|---|
+| `5d4173b6cd21` | 2026-12-06 | Initial schema: 13 tables, `vector` extension |
+| `839f67df9b62` | 2026-12-07 | `refresh_tokens` table; roles `user` and `administrator` | New
 migration files are formatted and linted by Ruff automatically (`alembic.ini` post-write hooks).
 The test `test_migrations_match_the_models` fails if a model changes without a migration.
 

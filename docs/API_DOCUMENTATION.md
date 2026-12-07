@@ -1,20 +1,133 @@
 # API Documentation
 
-_Version 0.1.0, end of Backend Phase 2. Phase 2 added no endpoints; it connected the
-readiness check to PostgreSQL and added the 409 and 503 database errors._
+_Version 0.1.0, end of Backend Phase 3. Phase 3 added the five authentication endpoints under
+`/api/v1/auth`._
 
 - **Base path:** `/api/v1`
 - **Interactive docs (non-production only):** `http://127.0.0.1:8001/docs` on this machine
   (Uvicorn's default port is 8000, which another local project uses; KNOWN_ISSUES KI-012)
 - **OpenAPI schema (non-production only):** `http://127.0.0.1:8001/api/v1/openapi.json`
 - **Format:** JSON (UTF-8)
-- **Authentication:** none yet (Phase 3)
+- **Authentication:** Bearer access token (see [Authentication](#authentication)). Health
+  endpoints and `register`, `login`, `refresh`, `logout` need no token; `GET /auth/me` does.
 
 ## Common response headers
 
 | Header | Meaning |
 |---|---|
 | `X-Request-ID` | ID of this request. Quote it when reporting a problem. A client may send its own (1–64 characters from `A-Z a-z 0-9 . _ -`); anything else is replaced by a generated 32-character hex ID. Not yet present on 500 responses (KNOWN_ISSUES KI-007). |
+| `WWW-Authenticate` | `Bearer` on every 401 response: the client must send an access token. |
+
+## Authentication
+
+1. **Register** once: `POST /api/v1/auth/register`.
+2. **Log in**: `POST /api/v1/auth/login` returns an `access_token` and a `refresh_token`.
+3. **Call protected endpoints** with the header `Authorization: Bearer <access_token>`.
+4. The access token expires after **15 minutes** (`expires_in` = 900 seconds). Before or after
+   that, call `POST /api/v1/auth/refresh` with the refresh token to get a **new pair**. Each
+   refresh token works **once**; always keep the newest one.
+5. **Log out**: `POST /api/v1/auth/logout` with the refresh token.
+
+| Token | Format | Lifetime | Where it is stored on the server |
+|---|---|---|---|
+| Access token | JWT, HS256; claims `sub` (user ID), `type`, `iat`, `exp` | 15 min (`KNOWRIX_ACCESS_TOKEN_EXPIRE_MINUTES`) | Not stored; checked by signature |
+| Refresh token | Random 43-character string | 7 days (`KNOWRIX_REFRESH_TOKEN_EXPIRE_DAYS`) | Only its SHA-256 hash, in `refresh_tokens` |
+
+**Security behaviour clients should expect:**
+
+- If an **old** refresh token is used again (for example, it was copied by someone else), the
+  whole session ends: that token **and** the newer ones from the same login stop working, and
+  the user must log in again.
+- Logout ends the session's refresh tokens. An access token already issued keeps working until
+  it expires (at most 15 minutes; KNOWN_ISSUES KI-017).
+- A disabled account or a changed role takes effect on the very next request.
+- In `/docs`, click **Authorize** and paste the access token to try protected endpoints.
+
+## Auth endpoints
+
+### `POST /api/v1/auth/register`: create an account
+
+Request:
+
+```json
+{
+  "email": "ada@example.com",
+  "password": "at least twelve characters",
+  "full_name": "Ada Lovelace"
+}
+```
+
+| Field | Rules |
+|---|---|
+| `email` | Valid email address, at most 320 characters; stored in lowercase |
+| `password` | 12–128 characters |
+| `full_name` | Optional, at most 200 characters |
+
+**201 Created**: the new user (never the password or its hash). New accounts get the role
+`user`.
+
+```json
+{
+  "id": "019b0f3e-7c1a-7d2e-9a4b-5c6d7e8f9a0b",
+  "email": "ada@example.com",
+  "full_name": "Ada Lovelace",
+  "role": "user",
+  "is_active": true,
+  "created_at": "2026-12-07T11:30:00.123456Z"
+}
+```
+
+| Status | `code` | When |
+|---|---|---|
+| 409 | `conflict` | "An account with this email already exists." |
+| 422 | `validation_error` | Invalid email, password too short or too long, name too long |
+
+### `POST /api/v1/auth/login`: get tokens
+
+Request: `{"email": "ada@example.com", "password": "…"}`. The email is not case-sensitive.
+
+**200 OK**
+
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
+  "refresh_token": "kq3V…43 characters…",
+  "token_type": "bearer",
+  "expires_in": 900
+}
+```
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `authentication_failed` | "Incorrect email or password." The same answer for an unknown email, a wrong password and a disabled account (TECHNICAL_DECISIONS TD-040) |
+| 422 | `validation_error` | Missing or malformed fields |
+
+### `POST /api/v1/auth/refresh`: exchange a refresh token for a new pair
+
+Request: `{"refresh_token": "…"}`.
+
+**200 OK**: the same shape as login. The refresh token sent in is no longer valid.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `authentication_failed` | "Your session is no longer valid. Please log in again." Unknown, expired, already used or logged-out token, or the account is disabled |
+
+### `POST /api/v1/auth/logout`: end the session
+
+Request: `{"refresh_token": "…"}`.
+
+**204 No Content**, also for an unknown or already revoked token, so logout never fails for
+the client.
+
+### `GET /api/v1/auth/me`: the logged-in user
+
+Header: `Authorization: Bearer <access_token>`.
+
+**200 OK**: the same user shape as register.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `authentication_failed` | "Not authenticated." (no token) or "Invalid or expired token." (bad, expired or wrong-type token; user missing or disabled) |
 
 ## Endpoints
 
@@ -94,8 +207,8 @@ Every error response has the same shape:
 
 | HTTP | `code` | When |
 |---|---|---|
-| 401 | `authentication_failed` | Missing or invalid credentials (from Phase 3) |
-| 403 | `permission_denied` | Authenticated but not allowed (from Phase 3) |
+| 401 | `authentication_failed` | Missing or invalid credentials; always with `WWW-Authenticate: Bearer` |
+| 403 | `permission_denied` | Logged in, but the role is not allowed ("You do not have permission to do this.") |
 | 404 | `not_found` | Unknown URL, or a resource that does not exist |
 | 405 | `method_not_allowed` | Wrong HTTP method for the URL |
 | 409 | `conflict` | The request conflicts with stored data, e.g. a duplicate email or deleting something still in use |
@@ -144,10 +257,10 @@ back, because it might be a password or token.
 ## Planned endpoints
 
 From the master instruction. Each is designed and documented in the phase that builds it.
+The auth group (Phase 3) is built and documented above.
 
 | Group | Endpoints | Phase |
 |---|---|---|
-| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me` | 3 |
 | Documents | `POST /documents/upload`, `GET /documents`, `GET /documents/{document_id}`, `DELETE /documents/{document_id}`, `GET /documents/{document_id}/status` | 4–5 |
 | Search | `POST /search`, `POST /search/hybrid`, `POST /search/retrieve` | 8–11 |
 | Chat | `POST /chat`, `GET /chat/conversations`, `GET /chat/conversations/{conversation_id}`, `GET /chat/conversations/{conversation_id}/messages` | 12–13 |

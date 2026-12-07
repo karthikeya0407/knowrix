@@ -103,6 +103,65 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **How to check:** `Get-WinEvent -LogName "Microsoft-Windows-CodeIntegrity/Operational"` and
   look for event 3077 naming a file in `.venv`.
 
+## Authentication (Backend Phase 3)
+
+### KI-014: Password hashing blocks the event loop
+
+- **Status:** Open
+- **Detail:** Argon2id takes about 80 ms per hash or check on this laptop (measured
+  2026-12-07). Register and login run it directly inside `async` code, so while one password
+  is checked, the server cannot handle any other request.
+- **Fix:** Run hashing in a worker thread (`anyio.to_thread.run_sync`). Do it in Phase 16
+  (performance), or earlier if logins become frequent.
+
+### KI-015: No rate limiting on login and registration
+
+- **Status:** Open
+- **Detail:** Nothing limits how many passwords one client can try. The slow hash (KI-014)
+  and the audit log of failures (`auth.login_failed`) make attacks slower and visible, but do
+  not stop them.
+- **Fix:** Per-IP and per-account limits, planned with Redis in Phase 16. Until then the API
+  must only run on a developer machine.
+
+### KI-016: No way to create an administrator through the app
+
+- **Status:** Open
+- **Detail:** Every new account gets the `user` role. The `administrator` role exists, and
+  `require_role("administrator")` works (tested), but only SQL can give it to someone.
+- **Fix:** A small management command or an admin-only endpoint when the first
+  administrator feature is built.
+
+### KI-017: Access tokens stay valid until they expire
+
+- **Status:** Mitigated (by design)
+- **Detail:** Logout and refresh-token reuse revoke refresh tokens only. An access token that
+  was already issued keeps working until it expires, at most 15 minutes later.
+- **Mitigation:** The short lifetime; and disabled accounts are refused immediately, because
+  the user is re-read on every request (TD-039).
+
+### KI-018: Old refresh tokens are never deleted
+
+- **Status:** Open
+- **Detail:** Every login and refresh adds a row to `refresh_tokens`; used, revoked and expired
+  rows stay forever.
+- **Fix:** A periodic clean-up job (background jobs arrive in Phase 15).
+
+### KI-019: Integration tests need the JWT secret from `backend/.env`
+
+- **Status:** Open
+- **Detail:** The integration tests read `backend/.env` (for the database password, and now
+  the JWT secret). Without `KNOWRIX_JWT_SECRET_KEY`, `create_app` refuses to start, so those
+  tests error instead of running. The fast tests use their own fake key and are not affected.
+- **Fix:** CI (Phase 19) must provide both values as secrets.
+
+### KI-020: Registration reveals whether an email has an account
+
+- **Status:** Open (accepted for now)
+- **Detail:** Registering an email that is already taken returns 409 "An account with this
+  email already exists." Login does not leak this (TD-040), but registration does.
+- **Fix:** Revisit if email verification is added: then registration can always answer the
+  same way and send an email instead.
+
 ## Bugs
 
 None open.

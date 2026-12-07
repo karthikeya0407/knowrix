@@ -1,6 +1,6 @@
 # Security
 
-_Updated at the end of every backend phase. Last update: Backend Phase 2 (2026-12-07)._
+_Updated at the end of every backend phase. Last update: Backend Phase 3 (2026-12-07)._
 
 ## Security controls in place
 
@@ -32,25 +32,50 @@ _Updated at the end of every backend phase. Last update: Backend Phase 2 (2026-1
 | Unguessable IDs | UUID v7 primary keys instead of counting integers | TD-027 | `test_user_is_saved_with_database_defaults` |
 | Test isolation | Tests use a separate `knowrix_test` database, never development data | `tests/integration/conftest.py` | Checked after the run: only `knowrix` remains, with 0 roles |
 
+### Added in Backend Phase 3 (authentication and authorization)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Passwords | Argon2id (64 MiB, 3 passes), random salt per hash; old hashes upgraded at login | `app/core/security.py` (TD-034) | `test_password_hash_is_argon2id_and_never_the_password`, `test_same_password_gets_a_different_hash_each_time` |
+| Passwords | 12–128 characters; the length limit stops huge inputs from overloading the hash | `app/schemas/auth.py` | `test_register_rejects_invalid_input` |
+| Passwords | Never returned, logged or echoed: responses use `UserResponse` (no hash field); 422 errors do not repeat input | `app/schemas/auth.py`, `_handle_validation_error` | `test_register_creates_a_user_without_exposing_the_password`, `test_register_rejects_invalid_input` |
+| Account discovery | Unknown email, wrong password and disabled account give the same 401 message; unknown emails spend the time of one password check | `AuthService.login` (TD-040) | `test_wrong_password_and_unknown_email_get_the_same_answer` |
+| Access tokens | HS256 with a 32+ character secret; only HS256 accepted (no `alg: none`); `sub`, `type`, `iat`, `exp` required; 15-minute lifetime | `app/core/security.py` (TD-035) | 7 tests in `tests/test_security.py` (expired, other key, unsigned, wrong type, garbage, short secret, round trip) |
+| Signing secret | Only in the ignored `backend/.env`; generated locally, checked by length only; `.env.example` leaves it empty; the app refuses to start without it | `config.py`, `main.py` (TD-037) | Manual: empty key → startup refused with the variable's name (2026-12-07); staged diff scanned for the real value before the commit |
+| Refresh tokens | 256-bit random, stored only as SHA-256; rotated on every use; reuse of an old token revokes the whole session; logout revokes it | `AuthService`, `refresh_tokens` table (TD-036) | `test_refresh_rotates_the_refresh_token`, `test_reusing_an_old_refresh_token_ends_the_session`, `test_logout_revokes_the_refresh_token` |
+| Refresh tokens | Row locked while checked, so one token cannot be used twice at the same moment | `RefreshTokenRepository.get_by_hash_for_update` | Code review |
+| Authentication | Protected endpoints require `Authorization: Bearer`; 401 with `WWW-Authenticate: Bearer` | `app/api/dependencies.py` | `test_me_requires_a_valid_token` |
+| Authorization | User and role re-read on every request: disabling an account or changing a role works at once | `get_current_user` (TD-039) | `test_disabled_account_is_refused_even_with_a_valid_token`, `test_role_guard_allows_administrators_only` |
+| Authorization | `require_role(...)` guard: other roles get 403 `permission_denied` | `app/api/dependencies.py` | `test_role_guard_allows_administrators_only` |
+| Audit | `auth.registered`, `auth.login_succeeded`, `auth.login_failed` (with reason), `auth.refresh_token_reused`, `auth.logout`, each with the request ID; never passwords or tokens | `AuditEventRepository`, `AuthService` | `test_logins_are_recorded_in_the_audit_log`; manual check in the development database |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
 
 | Control | Phase |
 |---|---|
-| Authentication (JWT access and refresh tokens), password hashing | 3 |
-| Role-based access control, document ownership checks in every query | 3–4 |
-| Writing audit events (the `audit_events` table exists since Phase 2) | 3, 18 |
+| Document ownership checks in every query | 4 |
+| Audit events for documents and other actions beyond authentication | 4, 18 |
+| Rate limiting on login and registration (KNOWN_ISSUES KI-015) | 16 |
+| Password hashing off the event loop (KI-014) | 16 |
+| A way to create administrators (KI-016) | With the first admin feature |
+| Clean-up of old refresh tokens (KI-018) | 15 |
+| Refresh token in an `HttpOnly` cookie instead of the JSON body | With the frontend |
 | A least-privilege database user for the app (today it uses the owner account) | 20 |
 | Database backups and encrypted connections (TLS) for a hosted database | 20 |
-| Rate limiting on sensitive endpoints | 3, 16 |
 | Upload validation: size limits, type verification, safe file names | 4 |
 | Security headers (HSTS, etc.) and HTTPS termination | 20 |
 | Dependency vulnerability scanning in CI | 19 |
 | Security and reliability test campaign | 18 |
 
-Until Phase 3, the API has **no authentication**. It must only run on a developer machine
+Authentication exists since Phase 3, but there is **no rate limiting** yet and the only
+protected endpoint is `/auth/me`. The API must still only run on a developer machine
 (Uvicorn binds to `127.0.0.1` by default).
+
+**Known limits** (details in KNOWN_ISSUES): access tokens stay valid until they expire, at
+most 15 minutes (KI-017); registration reveals whether an email already has an account
+(KI-020).
 
 ## Rules for all phases
 

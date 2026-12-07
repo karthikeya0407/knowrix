@@ -15,8 +15,9 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 8 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 24 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `C:\dev\knowrix`). Without it they are **skipped**, not failed.
+Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
 
 ## Configuration (`pyproject.toml`)
@@ -133,11 +134,92 @@ The 15 Phase 1 tests still pass.
 | After the test run, `knowrix_test` is gone and `knowrix` still has 0 roles | ✅ 2026-12-06 |
 | Server without `--reload`, using `--loop asyncio:SelectorEventLoop`: `/health/ready` 200 | ✅ 2026-12-06 |
 
+## Backend Phase 3 results
+
+Windows 11, Python 3.12.10, pytest 9.2.0, PostgreSQL 18.7 in Docker, argon2-cffi 25.1.0,
+PyJWT 2.15.1, email-validator 2.4.0.
+
+| Run | Result |
+|---|---|
+| 2026-12-07, draft of the whole phase on a throwaway copy | 54 passed in 5.50 s |
+| 2026-12-07, after each settings, security and repository step | 26 passed, then 27 (see below) |
+| 2026-12-07, right after migration `839f67df9b62` | **20 passed, 6 failed**: the Phase 2 database tests created a role named `user` themselves, which now already exists (`uq_roles_name`). The tests were changed to use the seeded role; no app code changed |
+| 2026-12-07, after that change | 27 passed in 2.20 s |
+| 2026-12-07, with `test_security.py` | 39 passed in 2.32 s |
+| 2026-12-07, final | **54 passed, 0 failed, 0 skipped, 0 warnings** in 5.46 s |
+| 2026-12-07, fast tests only (`-m "not integration"`) | 30 passed, 24 deselected in 1.09 s |
+
+### Test design added in Phase 3
+
+- `tests/conftest.py`: the `settings` fixture sets a fake 40-character JWT secret, so the fast
+  tests never read the real one.
+- `tests/integration/test_auth.py` drives the real endpoints through HTTP against
+  `knowrix_test`. These tests **commit** (the endpoints do), so each test uses a new random
+  email; `knowrix_test` is deleted at the end of the run anyway.
+- Three **test-only routes** exist only inside that test app: one guarded by
+  `require_role("administrator")`, one that disables a user or changes their role, and one that
+  lists audit actions.
+
+### New tests
+
+| File | Test | Checks | Result |
+|---|---|---|---|
+| test_security.py | `test_password_hash_is_argon2id_and_never_the_password` | Hash starts with `$argon2id$`; password text not in it | ✅ |
+| test_security.py | `test_same_password_gets_a_different_hash_each_time` | Random salt | ✅ |
+| test_security.py | `test_correct_password_is_accepted_and_wrong_one_rejected` | One changed capital letter is rejected | ✅ |
+| test_security.py | `test_broken_hash_is_rejected_without_crashing` | Invalid stored hash → `False` | ✅ |
+| test_security.py | `test_access_token_round_trip` | Token decodes to the same user ID | ✅ |
+| test_security.py | `test_expired_access_token_is_rejected` | `AuthenticationError` | ✅ |
+| test_security.py | `test_token_signed_with_another_key_is_rejected` | `AuthenticationError` | ✅ |
+| test_security.py | `test_unsigned_token_is_rejected` | `alg: none` token → `AuthenticationError` | ✅ |
+| test_security.py | `test_token_of_another_type_is_rejected` | `type: refresh` → `AuthenticationError` | ✅ |
+| test_security.py | `test_garbage_token_is_rejected` | `not.a.token` → `AuthenticationError` | ✅ |
+| test_security.py | `test_refresh_tokens_are_random_and_stored_as_hashes` | Two tokens differ; 64-character hash, stable, token not inside | ✅ |
+| test_security.py | `test_short_secret_key_is_refused` | 9-character secret → `ValidationError` | ✅ |
+| integration/test_database.py | `test_migrations_create_the_default_roles` | `user` and `administrator` exist after migrating | ✅ |
+| integration/test_auth.py | `test_register_creates_a_user_without_exposing_the_password` | 201; email lowercased; role `user`; no "password" or "hash" in the response | ✅ |
+| integration/test_auth.py | `test_register_twice_with_the_same_email_is_a_conflict` | 409 `conflict` | ✅ |
+| integration/test_auth.py | `test_register_rejects_invalid_input` (2 cases) | Bad email, 10-character password → 422; password not echoed | ✅ ✅ |
+| integration/test_auth.py | `test_login_returns_tokens_that_identify_the_user` | Uppercase email logs in; `bearer`, `expires_in` 900; `/me` returns the user | ✅ |
+| integration/test_auth.py | `test_wrong_password_and_unknown_email_get_the_same_answer` | Both 401 with the same message; `WWW-Authenticate: Bearer` | ✅ |
+| integration/test_auth.py | `test_disabled_account_cannot_log_in` | 401 | ✅ |
+| integration/test_auth.py | `test_me_requires_a_valid_token` | No token and bad token → 401 | ✅ |
+| integration/test_auth.py | `test_disabled_account_is_refused_even_with_a_valid_token` | 401 straight after disabling | ✅ |
+| integration/test_auth.py | `test_refresh_rotates_the_refresh_token` | New refresh token; new access token works | ✅ |
+| integration/test_auth.py | `test_reusing_an_old_refresh_token_ends_the_session` | Reused token 401; the newer token is revoked too | ✅ |
+| integration/test_auth.py | `test_logout_revokes_the_refresh_token` | 204, then refresh → 401 | ✅ |
+| integration/test_auth.py | `test_logout_with_an_unknown_token_still_succeeds` | 204 | ✅ |
+| integration/test_auth.py | `test_role_guard_allows_administrators_only` | `user` → 403 `permission_denied`; after promotion → 200 | ✅ |
+| integration/test_auth.py | `test_logins_are_recorded_in_the_audit_log` | `auth.registered`, `auth.login_failed`, `auth.login_succeeded` recorded | ✅ |
+
+Changed: `_make_user` and `test_uppercase_email_is_rejected_by_the_database` use the seeded
+`user` role. All 26 earlier tests still pass.
+
+**Static checks:** `ruff check .`: all checks passed. `ruff format --check .`: 49 files
+formatted. `alembic check`: no new upgrade operations.
+
+### Manual verification (Backend Phase 3)
+
+| Check | Result |
+|---|---|
+| Draft migration on a throwaway database: upgrade, `check` clean, downgrade, upgrade again | ✅ 2026-12-07 |
+| Every file the user wrote compared by hash with the tested draft | ✅ all identical (after small paste fixes) |
+| Secret in `backend/.env`: exactly one line, 64 hex characters, loaded by `Settings`; file ignored by Git (checked by length only) | ✅ 2026-12-07 |
+| App starts with the secret; with the secret set to empty, startup stops with "Set KNOWRIX_JWT_SECRET_KEY (at least 32 characters) in backend/.env" | ✅ 2026-12-07 |
+| `alembic upgrade head` on `knowrix`: `5d4173b6cd21 → 839f67df9b62`; roles `administrator` and `user` present; `refresh_tokens` empty | ✅ 2026-12-07 |
+| Live server on port 8001, `/docs`: the user registered and logged in with a made-up test account. The development database then held 1 user, the events `auth.registered` and `auth.login_succeeded`, and 1 refresh token (hash only) | ✅ 2026-12-07 |
+| `/me` through **Authorize** in `/docs` | Not confirmed separately (no status codes were reported); covered by `test_login_returns_tokens_that_identify_the_user` |
+| Staged diff before the commit: no `.env` file, neither real secret, no key-like strings | ✅ 2026-12-07 |
+| After the test run, `knowrix_test` is gone; the development database is unchanged by tests | ✅ 2026-12-07 |
+
 ## Gaps
 
 - No coverage measurement yet (add `pytest-cov` in Phase 19 if needed).
 - No CI: tests run locally only until Phase 19. CI will need a PostgreSQL service for the
-  integration tests.
+  integration tests and the JWT secret (KI-019).
+- Not tested automatically: an expired refresh token (needs a controllable clock), two
+  requests using one refresh token at the same moment (the row lock), and the timing of
+  unknown-email logins. Each was reviewed in code.
 - Only the users and roles repositories exist; tests for the other tables' repositories come
   with the phases that add them (4, 6, 7, 12, 14).
 - Enum `CHECK`s, the vector-size `CHECK` and `SET NULL` rules were verified on a throwaway

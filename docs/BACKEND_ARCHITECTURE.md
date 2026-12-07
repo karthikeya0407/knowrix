@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 2.0, end of Backend Phase 2 (2026-12-07). The system-wide target design is in
+_Version 3.0, end of Backend Phase 3 (2026-12-07). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -14,9 +14,9 @@ repositories talk to the database.
 ┌─────▼──────────────────────────────────────────────────────────────┐
 │ Middleware      RequestContextMiddleware → CORSMiddleware          │  app/core/middleware.py
 ├────────────────────────────────────────────────────────────────────┤
-│ API             routers + endpoints, request/response schemas      │  app/api/v1/, app/schemas/
+│ API             routers + endpoints, schemas, guards               │  app/api/, app/schemas/
 ├────────────────────────────────────────────────────────────────────┤
-│ Services        business logic                    (from Phase 3)   │  app/services/
+│ Services        business logic; commit units of work               │  app/services/
 ├────────────────────────────────────────────────────────────────────┤
 │ Repositories    database queries; flush, never commit              │  app/repositories/
 ├────────────────────────────────────────────────────────────────────┤
@@ -36,34 +36,43 @@ backend/
 │   ├── core/
 │   │   ├── config.py               # Settings (Pydantic Settings, KNOWRIX_ prefix)
 │   │   ├── logging_config.py       # JSON / console logging, request_id context variable
-│   │   ├── exceptions.py           # AppError hierarchy + exception handlers
-│   │   └── middleware.py           # request ID + access log (plain ASGI)
+│   │   ├── exceptions.py           # AppError hierarchy (+ response headers) + exception handlers
+│   │   ├── middleware.py           # request ID + access log (plain ASGI)
+│   │   └── security.py             # Argon2id passwords, JWT access tokens, refresh-token hashes
 │   ├── api/
+│   │   ├── dependencies.py         # get_current_user / CurrentUser, require_role(...)
 │   │   └── v1/
 │   │       ├── router.py           # combines every v1 endpoint group
 │   │       └── endpoints/
-│   │           └── health.py       # /health, /health/ready
+│   │           ├── health.py       # /health, /health/ready
+│   │           └── auth.py         # /auth/register, /login, /refresh, /logout, /me
 │   ├── schemas/
-│   │   └── health.py               # HealthResponse, CheckResult, ReadinessResponse
+│   │   ├── health.py               # HealthResponse, CheckResult, ReadinessResponse
+│   │   └── auth.py                 # Register/Login/Refresh requests, TokenResponse, UserResponse
+│   ├── services/
+│   │   └── auth.py                 # AuthService: register, login, refresh, logout
 │   ├── db/
 │   │   ├── interface.py            # Database Protocol (ping, close, session_factory) + attach_database()
 │   │   ├── postgres.py             # PostgresDatabase: async engine, pool, session factory
 │   │   └── session.py              # get_session / SessionDep: one session per request
-│   ├── models/                     # 13 tables (see DATABASE_SCHEMA.md)
+│   ├── models/                     # 14 tables (see DATABASE_SCHEMA.md)
 │   │   ├── base.py                 # Base, naming convention, ID and timestamp mixins, enum_type()
 │   │   ├── users.py                # Role, User
 │   │   ├── documents.py            # Document, DocumentVersion, ProcessingJob, Chunk, Embedding
 │   │   ├── chat.py                 # Conversation, Message, Citation
 │   │   ├── evaluation.py           # EvaluationDataset, EvaluationRun
 │   │   ├── audit.py                # AuditEvent
+│   │   ├── tokens.py               # RefreshToken
 │   │   └── __init__.py             # imports every model so Base.metadata knows all tables
 │   └── repositories/
 │       ├── base.py                 # Repository[Model]: get, add, delete, flush; IntegrityError → 409
-│       └── users.py                # RoleRepository, UserRepository
+│       ├── users.py                # RoleRepository, UserRepository (get_by_email, get_with_role)
+│       ├── tokens.py               # RefreshTokenRepository (locked lookup, revoke a family)
+│       └── audit.py                # AuditEventRepository.record
 ├── alembic/
 │   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows
 │   ├── script.py.mako              # template for new migrations
-│   └── versions/                   # 5d4173b6cd21_create_initial_schema.py
+│   └── versions/                   # 5d4173b6cd21 (initial schema), 839f67df9b62 (refresh tokens, roles)
 ├── alembic.ini                     # Alembic settings (no database URL), Ruff post-write hooks
 ├── tests/
 │   ├── conftest.py                 # settings, database (fake), app, client fixtures
@@ -71,9 +80,11 @@ backend/
 │   ├── test_health.py              # 7 tests
 │   ├── test_errors.py              # 9 tests
 │   ├── test_database_errors.py     # 2 tests
+│   ├── test_security.py            # 12 tests
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
-│       └── test_database.py        # 8 tests
+│       ├── test_database.py        # 9 tests
+│       └── test_auth.py            # 15 tests
 ├── .env.example                    # documented configuration template (committed)
 ├── .env                            # local configuration (ignored by Git)
 ├── .python-version                 # 3.12
@@ -83,8 +94,7 @@ backend/
 Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: `services/` and `auth/` (3),
-`ingestion/` (5), `chunking/` (6), `embeddings/` (7), `retrieval/` (8–11), `generation/`
+Planned additions follow the modules in the master instruction: `ingestion/` (5), `chunking/` (6), `embeddings/` (7), `retrieval/` (8–11), `generation/`
 (12–13), `evaluation/` (14), `workers/` (15).
 
 ## Request lifecycle
@@ -120,7 +130,7 @@ Every log line written during the request carries the same `request_id`, because
 
 1. An endpoint asks for `session: SessionDep`.
 2. `get_session` opens an `AsyncSession` from `app.state.database.session_factory`.
-3. The endpoint (or, from Phase 3, a service) uses repositories, which run queries and
+3. A service (or, for simple reads, the endpoint) uses repositories, which run queries and
    `flush`, so database rules are checked immediately.
 4. The caller runs `await session.commit()` when the unit of work is complete.
 5. If anything raises before that, `get_session` rolls back; the session is always closed.
@@ -132,6 +142,30 @@ Every log line written during the request carries the same `request_id`, because
 
 On Windows the server needs the selector event loop for async psycopg: run with `--reload`, or
 add `--loop asyncio:SelectorEventLoop` (TD-029, KNOWN_ISSUES KI-011).
+
+## Authentication and authorization (Phase 3)
+
+```
+POST /auth/login ─► endpoint ─► AuthService.login ─► UserRepository / RefreshTokenRepository /
+                                     │                AuditEventRepository ─► commit
+                                     └─► security.py (verify Argon2id hash, sign JWT, new refresh token)
+
+GET /auth/me ─► get_current_user (Depends):
+                  Authorization: Bearer <jwt> ─► decode_access_token (signature, exp, type)
+                  ─► UserRepository.get_with_role ─► active? ─► endpoint receives the User
+```
+
+| Piece | Role |
+|---|---|
+| `app/core/security.py` | The only code that knows how passwords are hashed and tokens are made and checked |
+| `AuthService` | Registration, login, refresh (rotation, reuse detection), logout; writes audit events; commits |
+| `get_current_user` / `CurrentUser` | Turns the bearer token into a `User`, re-read from the database on every request |
+| `require_role(*names)` | Dependency factory: 403 unless the user's role is listed |
+| `AuthenticationError` | 401 with `WWW-Authenticate: Bearer`; `AppError.headers` lets any error add headers |
+
+Protect a future endpoint with `user: CurrentUser` (login required) or
+`Depends(require_role("administrator"))` (role required). Decisions: TECHNICAL_DECISIONS
+TD-034 to TD-040.
 
 ## Configuration
 
@@ -155,6 +189,10 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_DATABASE_MAX_OVERFLOW` | `10` | ≥ 0 |
 | `KNOWRIX_DATABASE_POOL_TIMEOUT` | `30.0` | seconds, > 0 |
 | `KNOWRIX_DATABASE_ECHO` | `false` | log every SQL statement (values stay hidden) |
+| `KNOWRIX_JWT_SECRET_KEY` | empty | secret, at least 32 characters; the app refuses to start without it |
+| `KNOWRIX_JWT_ALGORITHM` | `HS256` | only `HS256` |
+| `KNOWRIX_ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | 1–60 |
+| `KNOWRIX_REFRESH_TOKEN_EXPIRE_DAYS` | `7` | 1–30 |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -176,9 +214,11 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 and 2
+## Design principles applied in Phases 1 to 3
 
-- **Fail fast:** invalid configuration stops startup with a clear validation error.
+- **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
+  error.
+- **Thin endpoints:** endpoints call one service method; services hold the rules and commit.
 - **Testability:** the factory, dependency overrides and the Database Protocol let tests run
   with no server, no `.env` and no real database.
 - **Safe by default:** generic error messages, no echoed input, docs off in production,

@@ -9,8 +9,8 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | # | Phase | Deliverable | Status |
 |---|---|---|---|
 | 1 | Backend Architecture and Foundation | Working FastAPI app: config, logging, errors, health, tests | Complete (approved 2026-12-05) |
-| 2 | Database Architecture and Persistence | Migrated, tested PostgreSQL schema (SQLAlchemy 2.0, Alembic) | **Complete, awaiting approval** |
-| 3 | Authentication and Authorization | Registration, login, access/refresh tokens, roles | Not started |
+| 2 | Database Architecture and Persistence | Migrated, tested PostgreSQL schema (SQLAlchemy 2.0, Alembic) | Complete (approved 2026-12-07) |
+| 3 | Authentication and Authorization | Registration, login, access/refresh tokens, roles | **Complete, awaiting approval** |
 | 4 | Document Management API | Upload, list, get, delete, versioning, ownership checks | Not started |
 | 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | Not started |
 | 6 | Intelligent Chunking Engine | Configurable, measured chunking strategies | Not started |
@@ -46,14 +46,26 @@ tests against a separate migrated database; documentation.
 Report: [phase-reports/BACKEND_PHASE_2_REPORT.md](phase-reports/BACKEND_PHASE_2_REPORT.md).
 Schema: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
 
-## Phase 3 preview
+## Phase 3 scope (delivered)
 
-- **Builds on Phase 2:** the `users`, `roles` and `audit_events` tables and the
-  `UserRepository` / `RoleRepository` already exist.
-- **New:** password hashing, registration and login endpoints, access and refresh tokens,
-  role checks, the first service layer (`app/services/`), audit events for logins.
-- **Decisions to make:** token storage and revocation strategy; the password-hashing library.
-  New dependencies are justified when the phase starts.
+Argon2id password hashing; JWT access tokens (HS256, 15 minutes); rotating refresh tokens
+stored as hashes, with whole-session revocation on reuse; the `refresh_tokens` table and the
+`user` / `administrator` roles (migration `839f67df9b62`); register, login, refresh, logout
+and me endpoints; the first service layer; login and role guards; audit events for
+authentication; 28 new tests (54 in total); documentation.
+Report: [phase-reports/BACKEND_PHASE_3_REPORT.md](phase-reports/BACKEND_PHASE_3_REPORT.md).
+
+## Phase 4 preview
+
+- **Builds on Phase 3:** `CurrentUser` and `require_role` protect every document endpoint;
+  `AuditEventRepository` records document actions.
+- **Builds on Phase 2:** the `documents` and `document_versions` tables, with `owner_id` and a
+  unique `content_hash` per document.
+- **New:** upload, list, get, delete and versioning endpoints; ownership checked in every
+  query; upload validation (size limit, file type, safe names).
+- **Decisions to make:** where uploaded files are stored. FastAPI needs `python-multipart` to
+  receive file uploads; it is justified, and tested against Smart App Control, when the phase
+  starts.
 
 ## Required experiments
 

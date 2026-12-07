@@ -37,6 +37,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-06: Integration tests against a separate `knowrix_test` database (26 tests in total).
 - 2026-12-07: Phase 2 documentation: DATABASE_SCHEMA rewritten, TD-024 to TD-033, KI-010 to
   KI-013; Backend Phase 2 report.
+- 2026-12-07: Dependencies argon2-cffi 25.1.0, PyJWT 2.15.1, email-validator 2.4.0.
+- 2026-12-07: JWT settings (`KNOWRIX_JWT_SECRET_KEY`, token lifetimes) and their
+  `.env.example` entries; the app refuses to start without a secret.
+- 2026-12-07: Password hashing and token helpers (`app/core/security.py`).
+- 2026-12-07: Migration `839f67df9b62`: `refresh_tokens` table; roles `user` and
+  `administrator`.
+- 2026-12-07: Repositories for refresh tokens and audit events; `UserRepository.get_with_role`.
+- 2026-12-07: First service layer (`app/services/auth.py`), login and role guards
+  (`app/api/dependencies.py`).
+- 2026-12-07: Endpoints `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout` and
+  `GET /api/v1/auth/me`.
+- 2026-12-07: 28 new tests (54 in total).
+- 2026-12-07: Phase 3 documentation: TD-034 to TD-040, KI-014 to KI-020; Backend Phase 3
+  report.
 
 ### Changed
 
@@ -52,6 +66,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-06: `Database` Protocol extended with `session_factory`.
 - 2026-12-06: Ruff treats `alembic` as a third-party package when sorting imports; tests may
   contain fake passwords (S105, S106 ignored in `tests/`).
+- 2026-12-07: Errors can carry response headers; 401 responses send `WWW-Authenticate: Bearer`.
+- 2026-12-07: Database tests use the `user` role created by the migration instead of creating
+  their own.
 
 ### Fixed
 
