@@ -8,8 +8,8 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 
 | # | Phase | Deliverable | Status |
 |---|---|---|---|
-| 1 | Backend Architecture and Foundation | Working FastAPI app: config, logging, errors, health, tests | **Complete, awaiting approval** |
-| 2 | Database Architecture and Persistence | Migrated, tested PostgreSQL schema (SQLAlchemy 2.0, Alembic) | Not started |
+| 1 | Backend Architecture and Foundation | Working FastAPI app: config, logging, errors, health, tests | Complete (approved 2026-12-05) |
+| 2 | Database Architecture and Persistence | Migrated, tested PostgreSQL schema (SQLAlchemy 2.0, Alembic) | **Complete, awaiting approval** |
 | 3 | Authentication and Authorization | Registration, login, access/refresh tokens, roles | Not started |
 | 4 | Document Management API | Upload, list, get, delete, versioning, ownership checks | Not started |
 | 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | Not started |
@@ -36,16 +36,24 @@ variables, FastAPI application with lifespan, structured logging, centralized er
 API versioning, health endpoints, CORS, the initial database interface, tests and documentation.
 Report: [phase-reports/BACKEND_PHASE_1_REPORT.md](phase-reports/BACKEND_PHASE_1_REPORT.md).
 
-## Phase 2 preview
+## Phase 2 scope (delivered)
 
-- **New infrastructure:** PostgreSQL with pgvector in Docker Compose (TD-009).
-- **New dependencies:** SQLAlchemy 2.0, Alembic and a PostgreSQL driver. The driver choice
-  (asyncpg or psycopg 3) is pending (TECHNICAL_DECISIONS).
-- **Plugs into Phase 1:** the PostgreSQL class implements the `Database` Protocol, and
-  `attach_database()` adds it to `/health/ready` with no endpoint changes.
-- **Entities:** users, roles, documents, document versions, processing jobs, chunks,
-  embeddings, conversations, messages, citations, evaluation datasets, evaluation runs,
-  audit events. See [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+PostgreSQL 18 + pgvector in Docker Compose; async SQLAlchemy 2.0 with psycopg 3; connection
+pooling; 13 models with UUID v7 keys, foreign keys, unique and check constraints, indexes,
+timestamps and ownership columns; Alembic with the first migration; one session per request
+with rollback on failure; repositories; database error handling (409 / 503); integration
+tests against a separate migrated database; documentation.
+Report: [phase-reports/BACKEND_PHASE_2_REPORT.md](phase-reports/BACKEND_PHASE_2_REPORT.md).
+Schema: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+
+## Phase 3 preview
+
+- **Builds on Phase 2:** the `users`, `roles` and `audit_events` tables and the
+  `UserRepository` / `RoleRepository` already exist.
+- **New:** password hashing, registration and login endpoints, access and refresh tokens,
+  role checks, the first service layer (`app/services/`), audit events for logins.
+- **Decisions to make:** token storage and revocation strategy; the password-hashing library.
+  New dependencies are justified when the phase starts.
 
 ## Required experiments
 

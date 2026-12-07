@@ -4,9 +4,9 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 1 (Architecture and Foundation) is complete: a tested FastAPI
-> foundation with health endpoints. No RAG features yet. See
-> [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> **Status:** Backend Phase 2 (Database Architecture and Persistence) is complete: a tested
+> FastAPI foundation on PostgreSQL + pgvector with a fully migrated 13-table schema. No RAG
+> features yet. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
 
@@ -45,7 +45,7 @@ Every major component is justified by a measured experiment. See
 | [BACKEND_ARCHITECTURE](docs/BACKEND_ARCHITECTURE.md) | Backend design as built |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | Target system design |
 | [API_DOCUMENTATION](docs/API_DOCUMENTATION.md) | Endpoints and the error format |
-| [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Database design |
+| [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Tables, constraints, delete rules, migrations |
 | [SECURITY](docs/SECURITY.md) | Security controls, in place and planned |
 | [TECHNICAL_DECISIONS](docs/TECHNICAL_DECISIONS.md) | Decisions and the reasons behind them |
 | [TESTING_REPORT](docs/TESTING_REPORT.md) | Test results per phase |
@@ -57,20 +57,35 @@ Every major component is justified by a measured experiment. See
 
 ## Getting started (backend)
 
-Requirements: [uv](https://docs.astral.sh/uv/) and Python 3.12. Commands below are PowerShell.
+Requirements: [uv](https://docs.astral.sh/uv/), Python 3.12 and Docker. Commands below are
+PowerShell.
 
-```powershell
-cd backend
-Copy-Item .env.example .env       # then adjust values if needed
-uv sync                           # install dependencies from uv.lock
-uv run python -m uvicorn app.main:app --reload
-```
+1. Start the database (from the repository root):
 
-Open http://127.0.0.1:8000/docs for the interactive API docs.
+   ```powershell
+   Copy-Item .env.example .env       # then set your own POSTGRES_PASSWORD
+   docker compose up -d
+   ```
 
-Run the tests and checks:
+2. Set up and start the backend:
 
-```powershell
-uv run python -m pytest -v
-uv run ruff check .
-```
+   ```powershell
+   cd backend
+   Copy-Item .env.example .env       # set KNOWRIX_DATABASE_PASSWORD to the same password
+   uv sync                           # install dependencies from uv.lock
+   uv run python -m alembic upgrade head
+   uv run python -m uvicorn app.main:app --reload
+   ```
+
+   Open http://127.0.0.1:8000/docs for the interactive API docs. If port 8000 is taken, add
+   `--port 8001` and use that port instead. On Windows, `--reload` is needed for the database
+   driver (or add `--loop asyncio:SelectorEventLoop`); see
+   [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) KI-011.
+
+3. Run the tests and checks (the 8 integration tests need the database; without it they are
+   skipped):
+
+   ```powershell
+   uv run python -m pytest -v
+   uv run ruff check .
+   ```

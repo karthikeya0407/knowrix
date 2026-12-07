@@ -14,7 +14,34 @@ Observed incidentally (not benchmarks; single runs on a development laptop):
 | Full test suite (15 tests) | 0.32 s | `pytest` summary, 2026-12-05 |
 | Readiness check timeout | 2.0 s per check | Configured (`CHECK_TIMEOUT_SECONDS`); a hanging check was cut off after 2009 ms in a manual test |
 
+## Backend Phase 2
+
+**No performance benchmarks were run.** The schema has no data and no queries that matter for
+RAG performance yet; vector and full-text indexes arrive in Phases 7 and 9.
+
+Observed incidentally (not benchmarks; single runs on a development laptop, database in Docker
+Desktop on WSL 2):
+
+| Observation | Value | How |
+|---|---|---|
+| `/health/ready` with PostgreSQL, first request | 126.87 ms (`duration_ms`) | Live server, 2026-12-05; includes opening the first pooled connection |
+| `/health/ready`, following requests | about 6–8 ms | Same session; the pooled connection is reused |
+| `/health/ready` with the database stopped | 503 after ~1995 ms | The 2-second readiness timeout cut the connection attempt off |
+| `/health/ready`, server without `--reload` on the selector loop, first request | 54.04 ms | 2026-12-06, one request |
+| Full test suite (26 tests, 8 against PostgreSQL) | 2.39 s and 2.16 s | `pytest` summaries, 2026-12-06 and 2026-12-07; includes creating and migrating `knowrix_test` |
+| Fast tests only (18) | 0.67 s | `pytest -m "not integration"`, 2026-12-07 |
+
 ## Design choices that affect performance
+
+- **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`
+  (one cheap check per checkout, so a restarted database does not cause errors). Configurable
+  with `KNOWRIX_DATABASE_POOL_SIZE`, `..._MAX_OVERFLOW`, `..._POOL_TIMEOUT`.
+- **UUID v7 keys** are time-ordered, so inserts append to the primary-key index instead of
+  scattering like random UUIDs (TD-027).
+- **Every foreign key is indexed**, so joins and cascading deletes do not scan whole tables.
+- **`lazy="raise"`** makes accidental N+1 query patterns fail loudly instead of running slowly.
+- **SQLAlchemy 2.0 runs without its compiled extensions** on this machine (KI-010). Not
+  measured; revisit in the Linux containers.
 
 - Readiness checks run concurrently (`asyncio.gather`), so total time is the slowest check,
   not the sum.
@@ -29,6 +56,7 @@ Observed incidentally (not benchmarks; single runs on a development laptop):
 
 | Metric | Phase |
 |---|---|
+| Vector index build time and query latency (HNSW vs IVFFlat) | 7 |
 | Retrieval latency (dense, sparse, hybrid, reranking) | 8–11 |
 | LLM latency, token usage, cost per query | 12 |
 | p50 / p95 latency, throughput, error rate, resource usage | 16 |

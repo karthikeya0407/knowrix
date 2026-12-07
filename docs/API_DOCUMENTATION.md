@@ -1,10 +1,12 @@
 # API Documentation
 
-_Version 0.1.0, end of Backend Phase 1._
+_Version 0.1.0, end of Backend Phase 2. Phase 2 added no endpoints; it connected the
+readiness check to PostgreSQL and added the 409 and 503 database errors._
 
 - **Base path:** `/api/v1`
-- **Interactive docs (non-production only):** `http://127.0.0.1:8000/docs`
-- **OpenAPI schema (non-production only):** `http://127.0.0.1:8000/api/v1/openapi.json`
+- **Interactive docs (non-production only):** `http://127.0.0.1:8001/docs` on this machine
+  (Uvicorn's default port is 8000, which another local project uses; KNOWN_ISSUES KI-012)
+- **OpenAPI schema (non-production only):** `http://127.0.0.1:8001/api/v1/openapi.json`
 - **Format:** JSON (UTF-8)
 - **Authentication:** none yet (Phase 3)
 
@@ -62,8 +64,9 @@ timeout.
 `error` holds only the exception's type name. The message is logged on the server, never
 returned, because it can contain hostnames or connection details.
 
-In Phase 1 no checks are registered, so the live server answers
-`{"status": "ready", "checks": {}}`. The database check arrives in Phase 2.
+Since Phase 2 the `database` check runs `SELECT 1` on PostgreSQL. Observed on this machine:
+about 127 ms for the first request (opening the first pooled connection), then 6–8 ms; with
+the database stopped, 503 `TimeoutError` after ~2 s (PERFORMANCE_REPORT.md).
 
 ## Error format
 
@@ -95,11 +98,26 @@ Every error response has the same shape:
 | 403 | `permission_denied` | Authenticated but not allowed (from Phase 3) |
 | 404 | `not_found` | Unknown URL, or a resource that does not exist |
 | 405 | `method_not_allowed` | Wrong HTTP method for the URL |
-| 409 | `conflict` | The request conflicts with current state (from Phase 2) |
+| 409 | `conflict` | The request conflicts with stored data, e.g. a duplicate email or deleting something still in use |
 | 422 | `validation_error` | Request data failed validation |
 | 500 | `internal_error` | Unexpected server error; message is always generic |
-| 503 | `service_unavailable` | A required dependency is unavailable |
+| 503 | `service_unavailable` | A required dependency is unavailable, e.g. the database is down or every pooled connection is busy |
 | other | `http_error` | Any other HTTP error raised by the framework |
+
+### Database errors (409, 503)
+
+Database rule violations return 409 with one of these messages; SQL, values and constraint
+names are never returned:
+
+| Database rule | `message` |
+|---|---|
+| Unique value already exists | "A record with these details already exists." |
+| Reference to a missing row | "This record is linked to other records that are missing or still in use." |
+| Row still referenced (`RESTRICT`) | "This record is still in use by other records." |
+| `CHECK` rule broken | "The data breaks a database rule." |
+
+When the database cannot be reached, the response is 503 with the message "The database is
+temporarily unavailable. Please try again shortly." Clients may retry after a short delay.
 
 ### Validation errors (422)
 

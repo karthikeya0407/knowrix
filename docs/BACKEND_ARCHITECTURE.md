@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 1.0, end of Backend Phase 1 (2026-12-05). The system-wide target design is in
+_Version 2.0, end of Backend Phase 2 (2026-12-07). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -18,10 +18,12 @@ repositories talk to the database.
 ├────────────────────────────────────────────────────────────────────┤
 │ Services        business logic                    (from Phase 3)   │  app/services/
 ├────────────────────────────────────────────────────────────────────┤
-│ Repositories    database queries                  (from Phase 2)   │  app/repositories/
+│ Repositories    database queries; flush, never commit              │  app/repositories/
 ├────────────────────────────────────────────────────────────────────┤
-│ Database        connection, sessions, models      (interface now)  │  app/db/
+│ Database        engine + pool, session per request, models         │  app/db/, app/models/
 └────────────────────────────────────────────────────────────────────┘
+        │
+  PostgreSQL 18 + pgvector (Docker), schema managed by Alembic         backend/alembic/
   Cross-cutting: app/core/ (config, logging, errors, middleware)
 ```
 
@@ -43,22 +45,47 @@ backend/
 │   │           └── health.py       # /health, /health/ready
 │   ├── schemas/
 │   │   └── health.py               # HealthResponse, CheckResult, ReadinessResponse
-│   └── db/
-│       └── interface.py            # Database Protocol + attach_database()
+│   ├── db/
+│   │   ├── interface.py            # Database Protocol (ping, close, session_factory) + attach_database()
+│   │   ├── postgres.py             # PostgresDatabase: async engine, pool, session factory
+│   │   └── session.py              # get_session / SessionDep: one session per request
+│   ├── models/                     # 13 tables (see DATABASE_SCHEMA.md)
+│   │   ├── base.py                 # Base, naming convention, ID and timestamp mixins, enum_type()
+│   │   ├── users.py                # Role, User
+│   │   ├── documents.py            # Document, DocumentVersion, ProcessingJob, Chunk, Embedding
+│   │   ├── chat.py                 # Conversation, Message, Citation
+│   │   ├── evaluation.py           # EvaluationDataset, EvaluationRun
+│   │   ├── audit.py                # AuditEvent
+│   │   └── __init__.py             # imports every model so Base.metadata knows all tables
+│   └── repositories/
+│       ├── base.py                 # Repository[Model]: get, add, delete, flush; IntegrityError → 409
+│       └── users.py                # RoleRepository, UserRepository
+├── alembic/
+│   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows
+│   ├── script.py.mako              # template for new migrations
+│   └── versions/                   # 5d4173b6cd21_create_initial_schema.py
+├── alembic.ini                     # Alembic settings (no database URL), Ruff post-write hooks
 ├── tests/
-│   ├── conftest.py                 # settings, app, client fixtures
-│   ├── test_health.py              # 6 tests
-│   └── test_errors.py              # 9 tests
+│   ├── conftest.py                 # settings, database (fake), app, client fixtures
+│   ├── fakes.py                    # FakeDatabase
+│   ├── test_health.py              # 7 tests
+│   ├── test_errors.py              # 9 tests
+│   ├── test_database_errors.py     # 2 tests
+│   └── integration/                # need PostgreSQL; use the knowrix_test database
+│       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
+│       └── test_database.py        # 8 tests
 ├── .env.example                    # documented configuration template (committed)
 ├── .env                            # local configuration (ignored by Git)
 ├── .python-version                 # 3.12
 ├── pyproject.toml                  # dependencies, pytest and Ruff settings
 └── uv.lock                         # exact dependency versions
+
+Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: `services/`, `repositories/`,
-`models/` (Phase 2), `auth/` (3), `ingestion/` (5), `chunking/` (6), `embeddings/` (7),
-`retrieval/` (8–11), `generation/` (12–13), `evaluation/` (14), `workers/` (15).
+Planned additions follow the modules in the master instruction: `services/` and `auth/` (3),
+`ingestion/` (5), `chunking/` (6), `embeddings/` (7), `retrieval/` (8–11), `generation/`
+(12–13), `evaluation/` (14), `workers/` (15).
 
 ## Request lifecycle
 
@@ -79,12 +106,32 @@ Every log line written during the request carries the same `request_id`, because
 
 ## Application lifecycle
 
-- **`create_app(settings)`:** configures logging, builds the FastAPI app, stores settings on
-  `app.state.settings`, creates an empty `app.state.readiness_checks`, adds middleware,
-  registers exception handlers and mounts the v1 router.
-- **`lifespan` startup:** logs "Starting Knowrix" with version and environment. Database and
-  Redis connections will open here from Phase 2.
-- **`lifespan` shutdown:** closes the attached database (if any) and logs "Shutting down".
+- **`create_app(settings, database=None)`:** configures logging, builds the FastAPI app, stores
+  settings on `app.state.settings`, creates `app.state.readiness_checks`, attaches the database
+  (`PostgresDatabase` unless a test passes a fake), adds middleware, registers exception
+  handlers and mounts the v1 router.
+- **Connections are lazy:** creating the engine does not connect. The first query opens a
+  pooled connection, so the app starts even while the database is down (readiness then
+  reports 503 until it is back).
+- **`lifespan` startup:** logs "Starting Knowrix" with version and environment.
+- **`lifespan` shutdown:** closes the database's connection pool and logs "Shutting down".
+
+## Database access
+
+1. An endpoint asks for `session: SessionDep`.
+2. `get_session` opens an `AsyncSession` from `app.state.database.session_factory`.
+3. The endpoint (or, from Phase 3, a service) uses repositories, which run queries and
+   `flush`, so database rules are checked immediately.
+4. The caller runs `await session.commit()` when the unit of work is complete.
+5. If anything raises before that, `get_session` rolls back; the session is always closed.
+
+| Failure | Becomes |
+|---|---|
+| Unique / foreign-key / restrict / check violation (`IntegrityError`) | 409 `conflict` |
+| Connection refused or lost, pool exhausted | 503 `service_unavailable` |
+
+On Windows the server needs the selector event loop for async psycopg: run with `--reload`, or
+add `--loop asyncio:SelectorEventLoop` (TD-029, KNOWN_ISSUES KI-011).
 
 ## Configuration
 
@@ -99,6 +146,15 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_LOG_FORMAT` | `json` | `json`, `console` |
 | `KNOWRIX_CORS_ORIGINS` | `["http://localhost:5173"]` | JSON list of origins |
 | `KNOWRIX_API_V1_PREFIX` | `/api/v1` | string |
+| `KNOWRIX_DATABASE_HOST` | `127.0.0.1` | string |
+| `KNOWRIX_DATABASE_PORT` | `5432` | 1–65535 |
+| `KNOWRIX_DATABASE_NAME` | `knowrix` | string |
+| `KNOWRIX_DATABASE_USER` | `knowrix` | string |
+| `KNOWRIX_DATABASE_PASSWORD` | empty | secret; must match `POSTGRES_PASSWORD` in the root `.env` |
+| `KNOWRIX_DATABASE_POOL_SIZE` | `5` | ≥ 1 |
+| `KNOWRIX_DATABASE_MAX_OVERFLOW` | `10` | ≥ 0 |
+| `KNOWRIX_DATABASE_POOL_TIMEOUT` | `30.0` | seconds, > 0 |
+| `KNOWRIX_DATABASE_ECHO` | `false` | log every SQL statement (values stay hidden) |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -117,13 +173,17 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 
 A readiness check is an async function that raises if its dependency is unavailable. The
 readiness endpoint runs all registered checks concurrently (`asyncio.gather`), each limited
-to 2 seconds (`asyncio.wait_for`). Phase 2 registers the database with
-`attach_database(app, database)`; later phases add Redis and the workers the same way.
+to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
+`ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phase 1
+## Design principles applied in Phases 1 and 2
 
 - **Fail fast:** invalid configuration stops startup with a clear validation error.
 - **Testability:** the factory, dependency overrides and the Database Protocol let tests run
   with no server, no `.env` and no real database.
 - **Safe by default:** generic error messages, no echoed input, docs off in production,
   restricted CORS (see [SECURITY.md](SECURITY.md)).
+- **The database enforces the rules:** uniqueness, lowercase emails, valid statuses, vector
+  sizes and delete behaviour are constraints, so they hold even for code that has bugs.
+- **Explicit over implicit:** no lazy loading, no auto-commit; every schema change is a
+  reviewed migration.

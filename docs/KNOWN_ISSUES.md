@@ -6,11 +6,13 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-001: Low free disk space
 
-- **Status:** Open
-- **Detail:** 33.2 GB free on C: (2026-11-30). Docker images, PyTorch, ML models and Docker's
-  virtual disk will need roughly 15–25 GB over the project, and Docker's disk does not shrink
-  automatically. Drives D: and E: each have 99.9 GB free.
-- **Action:** Before backend Phase 2, either free C: to ~50 GB or move Docker Desktop's disk image to D:
+- **Status:** Open, getting worse
+- **Detail:** 33.2 GB free on C: on 2026-11-30, **23.7 GB on 2026-12-07** after Docker and the
+  PostgreSQL image (Docker now uses about 4 GB: images 2.2 GB, volumes 1.1 GB, build cache
+  0.4 GB, stopped containers 0.3 GB). PyTorch and ML models (Phase 7) will need roughly
+  10–20 GB more, and Docker's disk does not shrink automatically. Drives D: and E: each have
+  99.9 GB free.
+- **Action:** Before Phase 7, either free C: to ~50 GB or move Docker Desktop's disk image to D:
   (Docker Desktop → Settings → Resources → Advanced → Disk image location).
 
 ### KI-002: Several Python versions installed
@@ -42,9 +44,13 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   Control policy has blocked this file"). Seen twice:
   1. The uv-managed CPython 3.15.1 (its `_ctypes` extension), fixed by TD-014.
   2. The `uvicorn.exe` launcher in `.venv\Scripts`. `pytest.exe` is the same kind of launcher.
+  3. Phase 2: `alembic.exe` (launcher); SQLAlchemy 2.1's Cython module `_collections_cy`;
+     asyncpg's compiled `pgproto` module.
 - **Mitigation:** Run tools as `uv run python -m <tool>` (TD-016). `ruff.exe` is not blocked.
-- **Watch for:** New native packages in later phases (PyTorch, sentence-transformers,
-  psycopg). Test their import as soon as they are added.
+  SQLAlchemy is pinned below 2.1 and psycopg 3 is used instead of asyncpg (TD-025). psycopg's
+  binary package and pgvector import fine.
+- **Watch for:** New native packages in later phases (PyTorch, sentence-transformers). Test
+  their import as soon as they are added.
 
 ### KI-006: Old project folder still on disk
 
@@ -52,11 +58,58 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Detail:** `C:\dev\rag-platform` is the copy from before the rename to Knowrix. It could not be
   renamed while in use, so the repository was re-cloned into `C:\dev\knowrix`.
 - **Action:** Delete `C:\dev\rag-platform` once nothing has it open. All work is in
-  `C:\dev\knowrix` and on GitHub.
+  `C:\dev\knowrix` and on GitHub. Still present on 2026-12-07.
+
+### KI-010: SQLAlchemy held below 2.1
+
+- **Status:** Open (by design)
+- **Detail:** `sqlalchemy[asyncio]>=2.0.59,<2.1` because 2.1's compiled extension is blocked by
+  Smart App Control (KI-005). 2.0 runs in pure-Python mode (`has_compiled_ext()` is `False`),
+  which is slightly slower for large result sets. Not measured yet.
+- **Action:** Revisit for the Linux containers (Phase 20), where Smart App Control does not apply.
+
+### KI-011: Async psycopg needs the selector event loop on Windows
+
+- **Status:** Mitigated
+- **Detail:** On Windows, Python's default `ProactorEventLoop` cannot run async psycopg.
+  `uv run python -m uvicorn app.main:app` **without** `--reload` uses that loop, so every
+  database request would fail (readiness reports 503).
+- **Mitigation:** Develop with `--reload`, or add `--loop asyncio:SelectorEventLoop`
+  (verified 2026-12-06: readiness 200). Alembic and the integration tests select the loop
+  themselves (TD-029). Linux is not affected.
+
+### KI-012: Port 8000 is used by another local project
+
+- **Status:** Open (local only)
+- **Detail:** A container from another project on this machine publishes port 8000, so the
+  Knowrix development server runs on `--port 8001`. That container is not part of Knowrix and
+  is never touched.
+- **Action:** None for Knowrix. Use `--port 8001` locally.
+
+### KI-013: Smart App Control blocked psycopg's bundled OpenSSL DLL once
+
+- **Status:** Open, watching
+- **Detail:** On 2026-12-07 at 15:45, the first test run of the day failed to import psycopg:
+  "DLL load failed while importing pq: An Application Control policy has blocked this file".
+  The Windows Code Integrity log shows one enforced block (events 3077 and 3033) of
+  `libcrypto-3-x64-...dll`, which `psycopg-binary` bundles. The next full run passed (26 of 26),
+  and 8 further imports in fresh processes all loaded the binary implementation. No earlier
+  block of these files appears in the log.
+- **Likely cause:** Smart App Control decides from cloud reputation; a slow or failed lookup
+  can block an unsigned file that is normally allowed. Not confirmed.
+- **Workaround:** Run the command again. If it starts happening regularly, the options are a
+  signed system `libpq` (psycopg's pure-Python mode) or running the backend in Docker.
+  Linux containers are not affected.
+- **How to check:** `Get-WinEvent -LogName "Microsoft-Windows-CodeIntegrity/Operational"` and
+  look for event 3077 naming a file in `.venv`.
 
 ## Bugs
 
-None known.
+None open.
+
+Fixed in Phase 2: deleting a role still in use produced a NOT NULL error instead of a clean
+409, because the ORM tried to clear the users' `role_id` itself. Fixed with
+`passive_deletes="all"` (TD-028) and covered by `test_role_in_use_cannot_be_deleted`.
 
 ## Technical debt
 

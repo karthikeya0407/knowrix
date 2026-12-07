@@ -25,6 +25,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-05: Test suite (15 tests), pytest and Ruff configuration.
 - 2026-12-05: Backend docs: BACKEND_ROADMAP, BACKEND_ARCHITECTURE, DATABASE_SCHEMA,
   API_DOCUMENTATION, SECURITY, TESTING_REPORT, PERFORMANCE_REPORT; Backend Phase 1 report.
+- 2026-12-05: PostgreSQL 18 + pgvector in Docker Compose (`docker-compose.yml`, root
+  `.env.example`); database settings; `PostgresDatabase` with a connection pool, attached to
+  readiness.
+- 2026-12-05: Dependencies SQLAlchemy 2.0.59 (async), psycopg 3.3.9, Alembic 1.20.1;
+  2026-12-06: pgvector 0.5.1.
+- 2026-12-06: 13 database models (`app/models/`) and Alembic with the first migration
+  `5d4173b6cd21` (all tables, plus the `vector` extension).
+- 2026-12-06: Session per request (`app/db/session.py`), repositories (`app/repositories/`),
+  409 for database rule violations, 503 for database outages.
+- 2026-12-06: Integration tests against a separate `knowrix_test` database (26 tests in total).
+- 2026-12-07: Phase 2 documentation: DATABASE_SCHEMA rewritten, TD-024 to TD-033, KI-010 to
+  KI-013; Backend Phase 2 report.
 
 ### Changed
 
@@ -35,3 +47,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-11-30: Backend interpreter moved from CPython 3.15.1 to python.org 3.12.10 (TD-014).
 - 2026-11-30: `fastapi[standard]` replaced by `fastapi` + `uvicorn[standard]` (TD-015).
 - 2026-12-05: Dev HTTP client `httpx` replaced by `httpx2` (TD-022).
+- 2026-12-05: Tests use a `FakeDatabase` (`tests/fakes.py`); the app uses PostgreSQL by default.
+- 2026-12-06: Database engines hide query values in errors and logs (`hide_parameters`).
+- 2026-12-06: `Database` Protocol extended with `session_factory`.
+- 2026-12-06: Ruff treats `alembic` as a third-party package when sorting imports; tests may
+  contain fake passwords (S105, S106 ignored in `tests/`).
+
+### Fixed
+
+- 2026-12-06: Deleting a role still in use now returns a clean 409 instead of a NOT NULL
+  error (`passive_deletes="all"`).
