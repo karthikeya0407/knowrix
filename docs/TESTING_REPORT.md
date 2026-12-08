@@ -15,7 +15,7 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 41 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 59 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `C:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
@@ -283,20 +283,112 @@ formatted. `alembic check`: no new upgrade operations (no migration was needed).
 | `GET /documents` through `/docs` | Not reported separately; covered by `test_users_only_see_their_own_documents` and `test_list_is_paged_newest_first` |
 | Staged diff before the commit: no `.env`, `uploads` or `.vscode`; neither real secret; no tokens; no private email | ✅ 2026-12-07 |
 
+## Backend Phase 5 results
+
+Windows 11, Python 3.12.10, pytest 9.2.0, PostgreSQL 18.7 in Docker, pdfplumber 0.11.11,
+python-docx 1.2.0, beautifulsoup4 4.15.0.
+
+| Run | Result |
+|---|---|
+| 2026-12-08, draft of the whole phase on a throwaway copy | The Phase 4 test `test_status_of_a_new_document_is_uploaded` **failed** for a real reason: its fake PDF (a header line only) was now processed and became `failed`. The Phase 4 tests switched to real PDFs from `tests/pdf_factory.py`, and the test now expects `ready`. Then **166 passed**; Ruff found three issues (a constant named like a password, a closure inside a loop, `%` formatting), all fixed |
+| 2026-12-08, draft review | Two parser flaws found and fixed with new or changed tests before handing out any file: an HTML `<title>` outside `<head>` became content; equal neighbouring Word table cells were merged. `tests/test_parsers.py`: 29 passed |
+| 2026-12-08, final (user's run) | **166 passed, 0 failed, 0 skipped** in 22.24 s |
+| 2026-12-08, fast tests only (`-m "not integration"`) | 107 passed, 59 deselected in 1.38 s |
+
+### Test design added in Phase 5
+
+- `tests/pdf_factory.py` builds small, real PDFs in memory (text at chosen positions and font
+  sizes, ruled tables, title and author, a password lock), so every PDF test knows exactly
+  what the file contains and no binary test files live in the repository.
+- `tests/test_cleaning.py` and `tests/test_parsers.py` need no database; Word files are built
+  with python-docx, HTML and Markdown are inline strings.
+- `tests/integration/test_ingestion.py` uploads through the real endpoints against
+  `knowrix_test`. The test client waits for background tasks after each request, so a
+  document is already processed when the upload call returns, and the tests are
+  deterministic. Four test-only routes list a document's jobs, make a job look interrupted,
+  list a document's audit events, and run a job ID directly.
+- Restart recovery is tested by starting a second test client on the same app, which runs the
+  startup code again.
+
+### New tests
+
+| File | Test | Checks | Result |
+|---|---|---|---|
+| test_cleaning.py | `test_ligatures_and_wide_characters_become_plain_letters` | "ﬁ" and full-width letters → plain | ✅ |
+| test_cleaning.py | `test_invisible_and_control_characters_are_removed` | soft hyphen, zero-width space, BOM, NUL, bell | ✅ |
+| test_cleaning.py | `test_spaces_are_collapsed_and_lines_trimmed`, `test_windows_line_endings_become_newlines`, `test_at_most_one_blank_line_is_kept` | whitespace rules | ✅ × 3 |
+| test_cleaning.py | `test_words_split_at_the_end_of_a_line_are_joined`, `test_hyphens_before_a_capital_letter_or_number_are_kept` | "docu-/ments" joined; "Anglo-Saxon", "COVID-19" kept | ✅ × 2 |
+| test_cleaning.py | `test_unwrap_joins_the_lines_of_a_paragraph` | lines joined with spaces | ✅ |
+| test_cleaning.py | `test_page_numbers_are_recognised` (6 cases), `test_text_with_numbers_is_not_a_page_number` (3 cases) | "7", "- 7 -", "Page 7", "page 7 of 20", "7 / 20", "— 12 —" vs "Chapter 7", "7 reasons to read", "2026 Annual Report" | ✅ × 9 |
+| test_cleaning.py | `test_lines_on_most_pages_are_repeated_even_with_different_numbers`, `test_short_documents_have_no_repeated_lines` | repeated-line rule; 1–2 pages keep everything | ✅ × 2 |
+| test_parsers.py | `test_pdf_text_is_read_in_order_with_headings_paragraphs_and_tables` | heading, joined hyphenated paragraph, table, text below, pages 2 and 4, in order | ✅ |
+| test_parsers.py | `test_pdf_blocks_remember_their_page_and_section` | page numbers and section per block | ✅ |
+| test_parsers.py | `test_pdf_running_headers_and_page_numbers_are_removed` | 8 header and footer lines removed | ✅ |
+| test_parsers.py | `test_pdf_metadata_and_pages_without_text` | 4 pages, title, author, page 3 without text, `needs_ocr` | ✅ |
+| test_parsers.py | `test_pdf_without_any_text_needs_ocr`, `test_password_protected_pdf_is_refused`, `test_damaged_pdf_is_refused` (2 cases), `test_pdf_with_too_many_pages_is_refused` | `needs_ocr`, `encrypted_file`, `corrupt_file`, `too_large` with clear messages | ✅ × 5 |
+| test_parsers.py | `test_word_headings_paragraphs_and_tables_in_order` | heading, paragraph, table, merged cell read once, equal neighbours both kept | ✅ |
+| test_parsers.py | `test_word_metadata_and_no_page_headers` | title, author; page header not read | ✅ |
+| test_parsers.py | `test_word_file_that_is_not_a_zip_is_refused`, `test_word_file_that_expands_too_much_is_refused`, `test_word_file_with_too_many_parts_is_refused` | `corrupt_file`; ZIP limits (KI-024) | ✅ × 3 |
+| test_parsers.py | `test_html_keeps_the_visible_content_only`, `test_html_metadata`, `test_html_title_outside_a_head_is_not_content`, `test_html_without_a_title_uses_its_first_heading` | menus, scripts, forms, footers removed; inline tags kept in the sentence; title and author | ✅ × 4 |
+| test_parsers.py | `test_markdown_headings_tables_code_and_links`, `test_markdown_sections_and_title`, `test_plain_text_paragraphs_are_split_at_blank_lines` | Markdown and text structure | ✅ × 3 |
+| test_parsers.py | `test_text_that_is_not_utf8_is_refused`, `test_document_without_text_is_refused` (3 cases), `test_unknown_file_type_is_refused` | `corrupt_file`, `no_text` (not `needs_ocr`), unknown type | ✅ × 5 |
+| test_parsers.py | `test_positions_point_into_the_whole_text`, `test_same_text_in_a_different_file_has_the_same_hash`, `test_every_block_kind_is_one_the_database_accepts` | positions, hash and counts; TXT and Markdown give the same hash | ✅ × 3 |
+| integration/test_ingestion.py | `test_pdf_is_read_into_blocks_that_remember_page_and_section` | `ready`; 6 blocks with pages and section; headers gone; `page_count` 4 on the version | ✅ |
+| integration/test_ingestion.py | `test_every_supported_format_is_read` (4 cases) | DOCX, HTML, Markdown, TXT → `ready`, right first block | ✅ × 4 |
+| integration/test_ingestion.py | `test_unreadable_pdf_fails_with_a_reason_the_owner_can_act_on` (3 cases) | password, scanned, damaged → `failed` with the reason; content 409; job failed after 1 attempt; audit reason code | ✅ × 3 |
+| integration/test_ingestion.py | `test_partly_scanned_pdf_is_ready_but_marked` | `ready`, `needs_ocr`, page 2 listed | ✅ |
+| integration/test_ingestion.py | `test_processed_event_is_audited_without_any_document_text` | audit details are counts only; no document words | ✅ |
+| integration/test_ingestion.py | `test_same_text_in_another_of_your_documents_is_pointed_out` | `duplicate_of` within one owner; another user's same text not compared | ✅ |
+| integration/test_ingestion.py | `test_content_is_paged_in_reading_order` | `limit`, `offset`, `total`, positions | ✅ |
+| integration/test_ingestion.py | `test_failed_document_can_be_processed_again` | too many pages → `failed`; limit raised; `/process` 202 → `ready`; 2 attempts; audit order | ✅ |
+| integration/test_ingestion.py | `test_document_being_processed_cannot_be_started_again` | `/process` 409; `/content` 409 naming `processing` | ✅ |
+| integration/test_ingestion.py | `test_jobs_stopped_by_a_restart_are_marked_failed_at_startup` | after a restart: `failed` with "restarted"; can be processed again | ✅ |
+| integration/test_ingestion.py | `test_newest_version_decides_the_status_and_the_content` | version 2 content shown; a locked version 3 makes the document `failed`; jobs per version | ✅ |
+| integration/test_ingestion.py | `test_missing_stored_file_fails_with_a_clear_reason` | file removed from disk → `failed`, "missing" | ✅ |
+| integration/test_ingestion.py | `test_job_that_no_longer_exists_is_ignored` | an unknown job ID does nothing and does not crash | ✅ |
+
+**Changed tests:** in `integration/test_documents.py` the test PDFs are now real one-page PDFs;
+`test_status_of_a_new_document_is_uploaded` became
+`test_status_shows_ready_once_the_text_has_been_read`; the someone-else's-document test also
+checks `/content` and `/process` (6 actions, all 404). All 100 earlier tests still pass.
+
+**Static checks:** `ruff check .`: all checks passed. `ruff format .`: 1 file reformatted (a
+trailing line of spaces after pasting), 71 left unchanged. `alembic check`: no new upgrade
+operations; `alembic current`: `5ae1e4bc35c6 (head)`.
+
+### Manual verification (Backend Phase 5)
+
+| Check | Result |
+|---|---|
+| Every file the user wrote compared with the tested draft | ✅ all 72 Python files identical (one needed `ruff format` for a trailing line of spaces) |
+| Migration autogenerated by the user compared with the draft migration | ✅ identical apart from the header; `alembic upgrade head` applied to `knowrix` |
+| Server start with the new startup recovery | ✅ "Application startup complete."; no warning (no unfinished jobs) |
+| `/docs` login with a new made-up account | ✅ register 201, login 200 (first attempts 401 with a forgotten password for an older test account; then 401 on upload until the token was entered with **Authorize**) |
+| Live server, checked by Claude with HTTP requests from a script (a throwaway account whose random password was never shown or kept) | ✅ 2026-12-08: a Markdown file → `ready`, 5 blocks with sections and positions, paging; a 3-page PDF → `ready`, 6 header and footer lines removed, table and page numbers kept; password-protected, scanned, damaged and empty files → `failed` with their reasons, `/content` 409; `/process` 202 → `ready` (2 attempts); someone else's document 404 on status, content and process; no login 401; database rows (blocks, jobs, text hashes) and audit details checked; all 7 check documents deleted (204, files and rows gone) |
+| Staged diff before the commit: no `.env`, `uploads` or `.vscode`; neither real secret; no tokens; no private email | ✅ 2026-12-08 |
+
 ## Gaps
 
 - Not tested automatically in Phase 4: two versions uploaded at the same moment (the row lock),
   a failed file removal after a delete (the warning path), removal of the saved file when the
   commit fails, and DOCX and HTML uploads through HTTP (both are checked at the
   `check_file` level; HTML only through the shared UTF-8 rule). Each was reviewed in code.
+- Not tested automatically in Phase 5: two `/process` requests at the same moment (the row
+  lock), the runner's "unexpected error" path (for example the database failing mid-run), a
+  restart **while** a real parse is running (simulated by marking a job `running`), and
+  startup recovery with the database down. Each was reviewed in code.
+- Phase 5 tests use small synthetic documents. Real-world PDFs (multi-column layouts, scans,
+  forms, unusual fonts), large Word files and real web pages are not part of the suite; the
+  evaluation data set (Phase 14) should include some (KI-030).
 - No coverage measurement yet (add `pytest-cov` in Phase 19 if needed).
 - No CI: tests run locally only until Phase 19. CI will need a PostgreSQL service for the
   integration tests and the JWT secret (KI-019).
 - Not tested automatically: an expired refresh token (needs a controllable clock), two
   requests using one refresh token at the same moment (the row lock), and the timing of
   unknown-email logins. Each was reviewed in code.
-- Repositories exist for users, roles, refresh tokens, audit events, documents and versions;
-  tests for the other tables' repositories come with the phases that add them (5–7, 12, 14).
+- Repositories exist for users, roles, refresh tokens, audit events, documents, versions,
+  text blocks and processing jobs; tests for the other tables' repositories come with the
+  phases that add them (6–7, 12, 14).
 - Enum `CHECK`s, the vector-size `CHECK` and `SET NULL` rules were verified on a throwaway
   database but have no permanent automated test yet. Add them with the repositories that write
   those tables.

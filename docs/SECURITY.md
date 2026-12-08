@@ -1,6 +1,6 @@
 # Security
 
-_Updated at the end of every backend phase. Last update: Backend Phase 4 (2026-12-07)._
+_Updated at the end of every backend phase. Last update: Backend Phase 5 (2026-12-08)._
 
 ## Security controls in place
 
@@ -64,6 +64,21 @@ _Updated at the end of every backend phase. Last update: Backend Phase 4 (2026-1
 | Audit | `document.uploaded`, `document.version_added`, `document.deleted`, with the document as target; never file names or contents | `DocumentService` | `test_document_actions_are_recorded_in_the_audit_log`; manual check in the development database |
 | Uploads in Git | `uploads/` is ignored | `.gitignore` | `git check-ignore backend/uploads/x` |
 
+### Added in Backend Phase 5 (ingestion)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Ownership | The new `/content` and `/process` endpoints follow the same rule: someone else's document answers 404 | `DocumentService` (TD-045, TD-059) | `test_someone_elses_document_looks_like_it_does_not_exist` (now 6 actions); manual check on the live server |
+| Duplicate detection | Text is compared only with the **same owner's** documents, so it never reveals another user's content | `DocumentVersionRepository.find_document_with_text` (TD-058) | `test_same_text_in_another_of_your_documents_is_pointed_out` |
+| Decompression bombs | DOCX ZIP directory checked before opening: at most 5000 entries and 200 MB declared uncompressed size (KI-024 resolved) | `app/ingestion/word.py` (TD-053) | `test_word_file_that_expands_too_much_is_refused`, `test_word_file_with_too_many_parts_is_refused` |
+| Resource limits | PDFs over `KNOWRIX_INGESTION_MAX_PAGES` (default 2000) are refused; uploads stay limited to 25 MB | `app/ingestion/pdf.py`, settings | `test_pdf_with_too_many_pages_is_refused`, `test_failed_document_can_be_processed_again` |
+| Untrusted input | Every parser error becomes a short, fixed message; damaged, password-protected and empty files fail cleanly instead of crashing; the background run never raises | `app/ingestion/`, `IngestionRunner` (TD-057) | `test_damaged_pdf_is_refused`, `test_password_protected_pdf_is_refused`, `test_unreadable_pdf_fails_with_a_reason_the_owner_can_act_on` (3 cases), `test_missing_stored_file_fails_with_a_clear_reason` |
+| HTML content | Scripts, styles, forms, iframes and similar are removed before text is read; nothing in an uploaded page is executed or fetched (`html.parser` loads no external resources) | `app/ingestion/webpage.py` (TD-053) | `test_html_keeps_the_visible_content_only` |
+| Information exposure | Logs record only error types and IDs, never exception messages or document text; failure reasons shown to owners contain no internals | `IngestionRunner`, parsers (TD-057) | code review; `test_processed_event_is_audited_without_any_document_text` |
+| Audit | `document.processed`, `document.processing_failed`, `document.processing_requested`: counts and reason codes only, never text | `IngestionRunner`, `DocumentService` | `test_processed_event_is_audited_without_any_document_text`, `test_unreadable_pdf_fails_with_a_reason_the_owner_can_act_on`; manual check in the development database |
+| Concurrency | The same job cannot run twice: it starts only from `queued`, under row locks taken in a fixed order (document, then job); processing a document that is being processed answers 409 | `IngestionRunner._load`, `DocumentService.process_again` (TD-055) | `test_document_being_processed_cannot_be_started_again` |
+| New dependencies | pdfplumber, python-docx, beautifulsoup4 (and their compiled parts) tested against Smart App Control in a throwaway environment before installing | TD-049 | throwaway-environment test, 2026-12-08 |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
@@ -74,7 +89,8 @@ These are planned and **must not** be assumed to exist:
 | Per-user storage quotas (KNOWN_ISSUES KI-022) | 16 |
 | Clean-up of unused uploaded files (KI-021) | 15 |
 | Malware scanning of uploads; safe download headers before any download endpoint (KI-023) | 18 / with a download endpoint |
-| Limits on DOCX decompression when parsing (KI-024) | 5 |
+| A time limit per processing job (a pathological PDF could keep a worker thread busy) (KI-032) | 15 |
+| Isolating parsers from the API process (separate workers) (KI-025 to KI-027) | 15 |
 | Rate limiting on login and registration (KNOWN_ISSUES KI-015) | 16 |
 | Password hashing off the event loop (KI-014) | 16 |
 | A way to create administrators (KI-016) | With the first admin feature |

@@ -67,6 +67,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-07: 46 new tests (100 in total).
 - 2026-12-07: Phase 4 documentation: TD-041 to TD-048, KI-021 to KI-024; Backend Phase 4
   report.
+- 2026-12-08: Dependencies pdfplumber 0.11.11, python-docx 1.2.0, beautifulsoup4 4.15.0.
+- 2026-12-08: Migration `5ae1e4bc35c6`: `document_blocks` table; `text_hash` and
+  `extracted_metadata` on `document_versions`.
+- 2026-12-08: Setting `KNOWRIX_INGESTION_MAX_PAGES` (default 2000) and its `.env.example`
+  entry.
+- 2026-12-08: Ingestion package `app/ingestion/`: text cleaning, PDF, Word, HTML, Markdown and
+  text parsers, and `extract_document` (positions, text hash, metadata); scanned PDFs
+  detected.
+- 2026-12-08: `IngestionRunner` (background processing with job tracking) and startup
+  recovery of interrupted jobs (`app/services/ingestion.py`).
+- 2026-12-08: `FileStorage.load`; repositories for text blocks and processing jobs.
+- 2026-12-08: Endpoints `POST /api/v1/documents/{id}/process` and
+  `GET /api/v1/documents/{id}/content`.
+- 2026-12-08: Audit events `document.processed`, `document.processing_failed`,
+  `document.processing_requested`.
+- 2026-12-08: `tests/pdf_factory.py` and 66 new tests (166 in total).
+- 2026-12-08: Phase 5 documentation: TD-049 to TD-059, KI-025 to KI-032; Backend Phase 5
+  report.
 
 ### Changed
 
@@ -88,6 +106,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-07: `create_app` accepts a `storage`; `AuditEventRepository.record` accepts
   `target_type` and `target_id`.
 - 2026-12-07: Ruff rule `ASYNC240` ignored in `tests/` only.
+- 2026-12-08: Uploads and new versions queue a processing job and start it after the
+  response; `upload` and `add_version` return the job's ID to the endpoint.
+- 2026-12-08: `GET /documents/{id}/status` includes `processing_error`; version responses
+  include `page_count`.
+- 2026-12-08: Phase 4 document tests use real PDFs built in memory; the status test expects
+  `ready`.
 
 ### Fixed
 
@@ -95,3 +119,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   error (`passive_deletes="all"`).
 - 2026-12-07: Endpoints read the settings the app was created with instead of the cached
   `.env` settings (`get_app_settings`, TD-048).
+- 2026-12-08: DOCX decompression is limited before parsing (KI-024 resolved).
+
+### Security
+
+- 2026-12-08: Duplicate-text detection compares only the same owner's documents; ingestion
+  logs and audit events never contain document text.

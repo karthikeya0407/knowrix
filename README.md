@@ -4,10 +4,11 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 4 (Document Management API) is complete; Phase 5 is in progress: a
-> tested FastAPI backend on PostgreSQL + pgvector with registration, login, roles, and
-> document upload, versioning, listing and deletion with ownership checks. Documents are not
-> read or searched yet. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> **Status:** Backend Phase 5 (Document Ingestion Pipeline) is complete, awaiting approval: a
+> tested FastAPI backend on PostgreSQL + pgvector with registration, login, roles, document
+> upload and versioning with ownership checks, and background reading of PDF, Word, HTML,
+> Markdown and text files into clean text blocks that remember their page and section.
+> Documents are not chunked or searched yet. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
 
@@ -87,9 +88,12 @@ PowerShell.
    [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) KI-011.
 
    Uploaded files are saved in `backend/uploads/` (ignored by Git). To keep them elsewhere,
-   set `KNOWRIX_UPLOAD_DIR` in `backend/.env`.
+   set `KNOWRIX_UPLOAD_DIR` in `backend/.env`. Each upload is read in the background right
+   after it is saved; follow it with `GET /api/v1/documents/{id}/status`, then read the text
+   with `GET /api/v1/documents/{id}/content`. Run one server process only for now
+   ([KNOWN_ISSUES](docs/KNOWN_ISSUES.md) KI-026).
 
-3. Run the tests and checks (the 41 integration tests need the database; without it they are
+3. Run the tests and checks (the 59 integration tests need the database; without it they are
    skipped):
 
    ```powershell

@@ -2,7 +2,8 @@
 
 _Status: **built, migrated and tested** in Backend Phase 2; extended in Backend Phase 3
 (`refresh_tokens`, default roles), 2026-12-07; first used for documents in Backend Phase 4 (no
-schema change). Every change goes through an Alembic migration (master instruction, rule 4)._
+schema change); extended in Backend Phase 5 (`document_blocks`, extracted text on versions),
+2026-12-08. Every change goes through an Alembic migration (master instruction, rule 4)._
 
 ## Engine and access
 
@@ -14,8 +15,8 @@ schema change). Every change goes through an Alembic migration (master instructi
 | ORM | SQLAlchemy 2.0.59, async (`AsyncEngine`, `AsyncSession`) |
 | Driver | psycopg 3.3.9 (`postgresql+psycopg`) |
 | Migrations | Alembic 1.20.1, run as `uv run python -m alembic ...` from `backend/` |
-| Current revision | `839f67df9b62` (add refresh tokens and default roles) |
-| Tables | 14 (plus Alembic's `alembic_version`) |
+| Current revision | `5ae1e4bc35c6` (add document blocks) |
+| Tables | 15 (plus Alembic's `alembic_version`) |
 
 Source: models in `backend/app/models/`, migrations in `backend/alembic/versions/`.
 
@@ -37,7 +38,8 @@ Source: models in `backend/app/models/`, migrations in `backend/alembic/versions
 ```text
 roles ──< users ──< documents ──< document_versions ──< chunks ──< embeddings
             │                            │                 │
-            │                            └──< processing_jobs
+            │                            ├──< processing_jobs
+            │                            └──< document_blocks
             │                                              │
             ├──< conversations ──< messages ──< citations >┘ (chunk, SET NULL)
             │
@@ -83,7 +85,7 @@ user still has one of them.
 | `title` | varchar(255) | default: the file name without its extension |
 | `original_filename` | varchar(255) | the cleaned name of the latest version's file; shown to users, never used on disk |
 | `content_type` | varchar(100) | one of five types, decided from the extension and proven by the content (TD-043); every version has this type |
-| `status` | enum | `uploaded` (default), `processing`, `ready`, `failed`. Set back to `uploaded` when a new version is added |
+| `status` | enum | `uploaded` (default), `processing`, `ready`, `failed`. Set back to `uploaded` when a new version is added or processing is requested; since Phase 5 it follows the newest version's processing job (TD-055) |
 
 ### `document_versions`
 
@@ -94,9 +96,11 @@ user still has one of them.
 | `content_hash` | varchar(64) | SHA-256 hex; unique per document (no duplicate uploads; the service answers 409 before the constraint is reached) |
 | `file_size_bytes` | bigint | `>= 0` (empty files are refused, so ≥ 1 in practice) |
 | `storage_path` | varchar(500) | storage key inside the upload folder: `<document id>/<random id><extension>` (TD-042); never returned by the API |
-| `page_count` | integer | optional; not filled yet (parsing is Phase 5) |
+| `page_count` | integer | optional; set when a PDF has been read (Phase 5) |
+| `text_hash` | varchar(64) | optional; indexed. SHA-256 hex of the cleaned whole text, used to point out the same text in another of the owner's documents (TD-058); cleared when processing fails (Phase 5) |
+| `extracted_metadata` | jsonb | default `{}`. What processing found: `title`, `author`, `created`, `block_count`, `char_count`, `word_count`, `removed_header_footer_lines`, `pages_without_text`, `needs_ocr`, `duplicate_of` (Phase 5, TD-050) |
 
-`created_at` only: versions never change.
+`created_at` only. The file's columns never change; the last three are written by processing.
 
 ### `processing_jobs`
 
@@ -106,8 +110,26 @@ user still has one of them.
 | `job_type` | enum | `ingestion`, `embedding` |
 | `status` | enum | `queued` (default), `running`, `succeeded`, `failed`; indexed |
 | `attempts` | integer | default 0, `>= 0` |
-| `error_message` | text | optional |
+| `error_message` | text | optional; the reason shown to the owner when a job failed (TD-057) |
 | `started_at`, `finished_at` | timestamptz | optional |
+
+Used since Phase 5 for `ingestion` jobs: one per version, created with the upload in the same
+commit; processing again reuses it, so `attempts` counts every try (TD-055, TD-059).
+
+### `document_blocks` (Phase 5)
+
+| Column | Type | Notes |
+|---|---|---|
+| `document_version_id` | uuid → `document_versions` | **CASCADE**; indexed |
+| `block_index` | integer | `>= 0`; position in reading order; unique per version |
+| `kind` | enum | `heading`, `paragraph`, `table` (stored as text with a check constraint, like the other enums) |
+| `text` | text | the cleaned text of the block; a table's rows are separated by line breaks and its cells by ` \| ` |
+| `page_number` | integer | optional; PDF only |
+| `section` | varchar(500) | optional; the nearest heading above the block |
+| `start_char`, `end_char` | integer | where the block is in the version's whole text (blocks joined by a blank line); check `start_char >= 0 AND end_char >= start_char` |
+
+Plus `id`, `created_at`. A version's blocks are replaced as a whole each time it is processed
+and removed when processing fails (TD-050).
 
 ### `chunks`
 
@@ -208,6 +230,11 @@ Since Phase 4, with `target_type = "document"` and `target_id` = the document's 
 `document.uploaded` and `document.version_added` (`details.version`), `document.deleted`
 (`details.versions`: how many versions were deleted).
 
+Since Phase 5, same target: `document.processed` (`details`: `version`, `blocks`, `pages`,
+`needs_ocr`, `duplicate`), `document.processing_failed` (`version`, `reason`: the job's
+code, e.g. `encrypted_file`), `document.processing_requested` (`version`). The first two
+come from the background run and have no actor.
+
 ### `refresh_tokens` (Phase 3)
 
 | Column | Type | Notes |
@@ -227,7 +254,7 @@ not cleaned up yet (KNOWN_ISSUES KI-018).
 |---|---|
 | a user | deletes their documents (and versions, jobs, chunks, embeddings), conversations (and messages, citations) and refresh tokens; audit events, datasets and runs keep a `NULL` actor/creator |
 | a role still used by a user | **refused** (409 Conflict) |
-| a document | deletes its versions, jobs, chunks and embeddings; citations keep their quote with `chunk_id = NULL` |
+| a document | deletes its versions, jobs, text blocks, chunks and embeddings; citations keep their quote with `chunk_id = NULL` |
 | an evaluation dataset with runs | **refused** (409 Conflict) |
 
 Each rule is enforced by PostgreSQL, so it also holds for SQL run outside the app. The user,
@@ -243,6 +270,7 @@ role and email rules are covered by tests in `tests/integration/test_database.py
 | Errors | `app/repositories/base.py`, `app/core/exceptions.py` | rule violations → 409; connection problems → 503 |
 | Repositories added in Phase 3 | `app/repositories/tokens.py`, `audit.py` | `RefreshTokenRepository` (lookup with row lock, revoke a family), `AuditEventRepository.record`, `UserRepository.get_with_role` |
 | Repositories added in Phase 4 | `app/repositories/documents.py` | `DocumentRepository` (`get_visible` with optional versions and row lock, `list_visible`, `count_visible`, all limited by owner); `DocumentVersionRepository` (`latest_number`, `get_by_hash`, `storage_paths`). `AuditEventRepository.record` gained `target_type` and `target_id` |
+| Repositories added in Phase 5 | `app/repositories/documents.py` | `DocumentVersionRepository.latest` and `find_document_with_text` (same owner only); `DocumentBlockRepository` (`replace`, `list_for_version`, `count_for_version`); `ProcessingJobRepository` (`get_for_update`, `latest_for_version`, `unfinished`, the last two with fresh values and row locks where noted) |
 
 **Transaction rule:** nothing is saved until the caller (a service, since Phase 3) calls
 `await session.commit()`. Repositories only flush, so several repository calls form one unit
@@ -270,9 +298,11 @@ also never sees **data**: the default roles in the second migration were added b
 |---|---|---|
 | `5d4173b6cd21` | 2026-12-06 | Initial schema: 13 tables, `vector` extension |
 | `839f67df9b62` | 2026-12-07 | `refresh_tokens` table; roles `user` and `administrator` |
+| `5ae1e4bc35c6` | 2026-12-08 | `document_blocks` table; `text_hash` (indexed) and `extracted_metadata` on `document_versions` |
 
 Phase 4 needed **no migration**: the document tables already existed (`alembic check` clean on
-2026-12-07).
+2026-12-07). The Phase 5 migration was autogenerated by the user and matched Claude's tested
+draft apart from its header; `alembic check` was clean afterwards (2026-12-08).
 
 New migration files are formatted and linted by Ruff automatically (`alembic.ini` post-write hooks).
 The test `test_migrations_match_the_models` fails if a model changes without a migration.
@@ -283,4 +313,4 @@ The test `test_migrations_match_the_models` fails if a model changes without a m
 |---|---|
 | Vector index (HNSW / IVFFlat) and fixed vector size | 7 |
 | Full-text search column (`tsvector`) and GIN index | 9 |
-| Repositories for chunks, processing jobs, conversations, evaluation | 5–6, 12, 14 |
+| Repositories for chunks, conversations, evaluation (processing jobs and blocks: done in Phase 5) | 6, 12, 14 |

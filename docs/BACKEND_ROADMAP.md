@@ -12,7 +12,7 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 2 | Database Architecture and Persistence | Migrated, tested PostgreSQL schema (SQLAlchemy 2.0, Alembic) | Complete (approved 2026-12-07) |
 | 3 | Authentication and Authorization | Registration, login, access/refresh tokens, roles | Complete (approved 2026-12-07) |
 | 4 | Document Management API | Upload, list, get, delete, versioning, ownership checks | Complete (approved 2026-12-08) |
-| 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | **In progress** |
+| 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | **Complete, awaiting approval** |
 | 6 | Intelligent Chunking Engine | Configurable, measured chunking strategies | Not started |
 | 7 | Embedding Engine and Vector Storage | Versioned embeddings in pgvector | Not started |
 | 8 | Dense Retrieval Engine | Semantic search with Recall@K, Precision@K, MRR, NDCG@K | Not started |
@@ -66,19 +66,34 @@ events for document actions; endpoints now read the app's own settings; python-m
 46 new tests (100 in total); no migration needed; documentation.
 Report: [phase-reports/BACKEND_PHASE_4_REPORT.md](phase-reports/BACKEND_PHASE_4_REPORT.md).
 
-## Phase 5 preview
+## Phase 5 scope (delivered)
 
-- **Builds on Phase 4:** stored files (`FileStorage`), `document_versions`, and the document
-  `status` (`uploaded` → `processing` → `ready` / `failed`).
-- **Builds on Phase 2:** the `processing_jobs` table.
-- **New:** reading text out of PDF, DOCX, TXT, Markdown and HTML files; cleaning and
-  normalising the text; recording where each piece of text came from (provenance);
-  deduplication.
-- **Must handle:** limits on DOCX decompression (KNOWN_ISSUES KI-024), damaged or
-  password-protected files, and files with no extractable text.
-- **Decisions to make:** which parsing libraries to use (each justified and tested against
-  Smart App Control in a throwaway environment first), and whether processing runs inside the
-  request for now or waits for background jobs (Phase 15).
+Text extraction from PDF (pdfplumber), DOCX (python-docx, with a ZIP bomb check), HTML
+(Beautiful Soup) and TXT / Markdown; one cleaning function for all formats (NFKC, invisible
+characters, hyphenated line ends); PDF running headers, footers and page numbers removed,
+headings found by font size, tables kept; text stored as blocks with page, section and
+position (`document_blocks`, migration `5ae1e4bc35c6`); title, author and counts as
+metadata; scanned pages detected (OCR deferred, the user's decision); duplicate text pointed
+out within one owner; processing in the background after each upload, tracked in
+`processing_jobs`, with safe failure reasons, a process-again endpoint, a content endpoint
+and recovery after a restart; 66 new tests (166 in total); documentation.
+Report: [phase-reports/BACKEND_PHASE_5_REPORT.md](phase-reports/BACKEND_PHASE_5_REPORT.md).
+
+## Phase 6 preview
+
+- **Builds on Phase 5:** the text blocks of each `ready` version, with their kind, page,
+  section and positions, and the version's text hash.
+- **Builds on Phase 2:** the `chunks` table (`content`, `token_count`, `page_number`,
+  `start_char` / `end_char`, `chunk_metadata`).
+- **New:** splitting each version's text into chunks with several configurable strategies,
+  keeping provenance (pages, section, positions) so answers can cite their source; chunking
+  as a step after text extraction.
+- **Must be measured, not assumed:** chunk sizes and strategies are compared with recorded
+  numbers (experiment D in [ROADMAP.md](ROADMAP.md)); token counts need a tokenizer.
+- **Decisions to make:** the strategies and default sizes, how to count tokens (a tokenizer
+  library would be a new dependency, tested against Smart App Control first), whether
+  Markdown emphasis markers are stripped (KNOWN_ISSUES KI-031), and whether chunking runs in
+  the same background job as ingestion.
 
 ## Required experiments
 

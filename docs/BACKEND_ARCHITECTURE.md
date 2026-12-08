@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 4.0, end of Backend Phase 4 (2026-12-07). The system-wide target design is in
+_Version 5.0, end of Backend Phase 5 (2026-12-08). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -17,6 +17,7 @@ repositories talk to the database.
 │ API             routers + endpoints, schemas, guards               │  app/api/, app/schemas/
 ├────────────────────────────────────────────────────────────────────┤
 │ Services        business logic; commit units of work               │  app/services/
+│                 (+ IngestionRunner, run after the response)        │
 ├────────────────────────────────────────────────────────────────────┤
 │ Repositories    database queries; flush, never commit              │  app/repositories/
 ├────────────────────────────────────────────────────────────────────┤
@@ -25,6 +26,7 @@ repositories talk to the database.
         │
   PostgreSQL 18 + pgvector (Docker), schema managed by Alembic         backend/alembic/
   Uploaded files: FileStorage → local upload folder                    app/core/storage.py
+  Text extraction: parsers and cleaning, no database access            app/ingestion/
   Cross-cutting: app/core/ (config, logging, errors, middleware, file checks, storage)
 ```
 
@@ -41,7 +43,7 @@ backend/
 │   │   ├── middleware.py           # request ID + access log; request size limit (plain ASGI)
 │   │   ├── security.py             # Argon2id passwords, JWT access tokens, refresh-token hashes
 │   │   ├── files.py                # upload checks: clean name, type by content, size, SHA-256
-│   │   └── storage.py              # FileStorage Protocol, LocalFileStorage, StorageDep
+│   │   └── storage.py              # FileStorage Protocol (save, load, delete), LocalFileStorage
 │   ├── api/
 │   │   ├── dependencies.py         # SettingsDep (app's settings), CurrentUser, require_role(...)
 │   │   └── v1/
@@ -49,22 +51,23 @@ backend/
 │   │       └── endpoints/
 │   │           ├── health.py       # /health, /health/ready
 │   │           ├── auth.py         # /auth/register, /login, /refresh, /logout, /me
-│   │           └── documents.py    # /documents: upload, versions, list, get, status, delete
+│   │           └── documents.py    # /documents: upload, versions, list, get, status, process, content, delete
 │   ├── schemas/
 │   │   ├── health.py               # HealthResponse, CheckResult, ReadinessResponse
 │   │   ├── auth.py                 # Register/Login/Refresh requests, TokenResponse, UserResponse
-│   │   └── documents.py            # Document(Detail|List|Status)Response, DocumentVersionResponse
+│   │   └── documents.py            # Document(Detail|List|Status|Content|Block)Response, DocumentVersionResponse
 │   ├── services/
 │   │   ├── auth.py                 # AuthService: register, login, refresh, logout
-│   │   └── documents.py            # DocumentService: upload, add_version, get, list, delete
+│   │   ├── documents.py            # DocumentService: upload, add_version, get, status, process_again, get_content, list, delete
+│   │   └── ingestion.py            # IngestionRunner (one background run), recover_interrupted_jobs
 │   ├── db/
 │   │   ├── interface.py            # Database Protocol (ping, close, session_factory) + attach_database()
 │   │   ├── postgres.py             # PostgresDatabase: async engine, pool, session factory
 │   │   └── session.py              # get_session / SessionDep: one session per request
-│   ├── models/                     # 14 tables (see DATABASE_SCHEMA.md)
+│   ├── models/                     # 15 tables (see DATABASE_SCHEMA.md)
 │   │   ├── base.py                 # Base, naming convention, ID and timestamp mixins, enum_type()
 │   │   ├── users.py                # Role, User
-│   │   ├── documents.py            # Document, DocumentVersion, ProcessingJob, Chunk, Embedding
+│   │   ├── documents.py            # Document, DocumentVersion, ProcessingJob, DocumentBlock, Chunk, Embedding
 │   │   ├── chat.py                 # Conversation, Message, Citation
 │   │   ├── evaluation.py           # EvaluationDataset, EvaluationRun
 │   │   ├── audit.py                # AuditEvent
@@ -75,26 +78,39 @@ backend/
 │       ├── users.py                # RoleRepository, UserRepository (get_by_email, get_with_role)
 │       ├── tokens.py               # RefreshTokenRepository (locked lookup, revoke a family)
 │       ├── audit.py                # AuditEventRepository.record (with target type and ID)
-│       └── documents.py            # DocumentRepository, DocumentVersionRepository (owner-limited)
+│       └── documents.py            # Document (owner-limited), DocumentVersion, DocumentBlock, ProcessingJob repositories
+│   └── ingestion/                  # no database, no web framework: bytes in, blocks out
+│       ├── results.py              # Block, ParsedDocument, IngestionError and its subclasses
+│       ├── cleaning.py             # normalize_text, unwrap_lines, page numbers, repeated lines
+│       ├── pdf.py                  # pdfplumber: lines, headings, tables, headers/footers removed
+│       ├── word.py                 # python-docx, after the ZIP size check
+│       ├── webpage.py              # Beautiful Soup (html.parser): visible text only
+│       ├── plain_text.py           # TXT and Markdown
+│       └── pipeline.py             # extract_document: pick the parser, positions, text hash, metadata
 ├── alembic/
 │   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows
 │   ├── script.py.mako              # template for new migrations
-│   └── versions/                   # 5d4173b6cd21 (initial schema), 839f67df9b62 (refresh tokens, roles)
+│   └── versions/                   # 5d4173b6cd21 (initial schema), 839f67df9b62 (refresh tokens, roles),
+│                                   # 5ae1e4bc35c6 (document blocks)
 ├── alembic.ini                     # Alembic settings (no database URL), Ruff post-write hooks
 ├── tests/
 │   ├── conftest.py                 # settings, database (fake), app, client fixtures
 │   ├── fakes.py                    # FakeDatabase
+│   ├── pdf_factory.py              # builds small real PDFs in memory for tests
 │   ├── test_health.py              # 7 tests
 │   ├── test_errors.py              # 9 tests
 │   ├── test_database_errors.py     # 2 tests
 │   ├── test_security.py            # 12 tests
 │   ├── test_files.py               # 23 tests
 │   ├── test_storage.py             # 6 tests
+│   ├── test_cleaning.py            # 19 tests
+│   ├── test_parsers.py             # 29 tests
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 9 tests
 │       ├── test_auth.py            # 15 tests
-│       └── test_documents.py       # 17 tests
+│       ├── test_documents.py       # 17 tests
+│       └── test_ingestion.py       # 18 tests
 ├── .env.example                    # documented configuration template (committed)
 ├── .env                            # local configuration (ignored by Git)
 ├── uploads/                        # uploaded files, created on the first upload (ignored by Git)
@@ -105,7 +121,7 @@ backend/
 Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: `ingestion/` (5), `chunking/` (6), `embeddings/` (7), `retrieval/` (8–11), `generation/`
+Planned additions follow the modules in the master instruction: `chunking/` (6), `embeddings/` (7), `retrieval/` (8–11), `generation/`
 (12–13), `evaluation/` (14), `workers/` (15).
 
 ## Request lifecycle
@@ -137,7 +153,9 @@ Every log line written during the request carries the same `request_id`, because
 - **Connections are lazy:** creating the engine does not connect. The first query opens a
   pooled connection, so the app starts even while the database is down (readiness then
   reports 503 until it is back).
-- **`lifespan` startup:** logs "Starting Knowrix" with version and environment.
+- **`lifespan` startup:** logs "Starting Knowrix" with version and environment, then marks
+  ingestion jobs interrupted by the last stop as failed (at most 10 s; skipped for a fake
+  database; a database error only logs a warning, TD-056).
 - **`lifespan` shutdown:** closes the database's connection pool and logs "Shutting down".
 
 ## Database access
@@ -205,6 +223,36 @@ DELETE /documents/{id} ─► DocumentService.delete
 
 Uploaded file contents are never logged or written to the audit log.
 
+## Document ingestion (Phase 5)
+
+```
+POST /documents/upload (or /versions, or /process)
+   ─► DocumentService: version + processing_jobs row (queued) + audit ─► commit
+   ─► 201 / 202 sent to the client
+   ─► BackgroundTasks: IngestionRunner.run(job_id)            (own database sessions)
+        1. _start:   lock document, then job ─► job running, document processing ─► commit
+        2. _extract: FileStorage.load ─► extract_document in a worker thread
+                       ├─► parser by content type: pdf / word / webpage / plain_text
+                       ├─► normalize_text on every piece of text
+                       └─► blocks + positions + text hash + metadata (or an IngestionError)
+        3. _finish:  lock document, then job ─► replace blocks, metadata, duplicate check
+                     ─► job succeeded / failed, document ready / failed (newest version only)
+                     ─► audit event ─► commit
+
+Startup (lifespan): recover_interrupted_jobs ─► queued / running jobs marked failed
+```
+
+| Piece | Role |
+|---|---|
+| `app/ingestion/` | Pure parsing: bytes and a content type in, blocks out. No database, no FastAPI, so it can move to a Celery worker unchanged (Phase 15) |
+| `extract_document` | Picks the parser, drops empty blocks, decides `needs_ocr` vs `no_text`, computes positions, the text hash and the shared metadata (TD-050, TD-054) |
+| `IngestionRunner` | One job's life: start, extract, finish; never raises; logs only error types (TD-055, TD-057) |
+| `recover_interrupted_jobs` | Marks jobs stopped by a restart as failed at startup (TD-056) |
+| `DocumentService.process_again`, `get_content` | Re-queue a version (409 while it is being processed); read blocks of a `ready` document (TD-059) |
+
+Locks are always taken document first, then job, in both the runner and the service, so they
+cannot deadlock. Only the newest version changes the document's status.
+
 ## Configuration
 
 `Settings` in `app/core/config.py` reads, in priority order: values passed in code (tests),
@@ -233,6 +281,7 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_REFRESH_TOKEN_EXPIRE_DAYS` | `7` | 1–30 |
 | `KNOWRIX_UPLOAD_DIR` | `uploads` | folder for uploaded files; relative paths are inside `backend/` |
 | `KNOWRIX_MAX_UPLOAD_BYTES` | `26214400` (25 MB) | 1 byte – 1 GiB |
+| `KNOWRIX_INGESTION_MAX_PAGES` | `2000` | 1 – 100,000; PDFs with more pages are refused when their text is read |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -254,7 +303,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 4
+## Design principles applied in Phases 1 to 5
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.
@@ -269,3 +318,8 @@ to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers th
   reviewed migration.
 - **Never trust the client:** file types are proven by content, file names never reach the
   disk, and another user's document looks the same as one that does not exist.
+- **Treat file contents as hostile:** every parser failure becomes a fixed, safe message;
+  size, page and decompression limits are checked before the expensive work; slow work runs
+  after the response, off the event loop.
+- **Keep the core independent:** the ingestion package knows nothing about HTTP or the
+  database, so the same code can run in a background worker later.

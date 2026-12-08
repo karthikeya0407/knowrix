@@ -132,7 +132,13 @@ Header: `Authorization: Bearer <access_token>`.
 
 ## Document endpoints
 
-All six need `Authorization: Bearer <access_token>`; without it they answer 401.
+All eight need `Authorization: Bearer <access_token>`; without it they answer 401.
+
+**Processing (since Phase 5):** every upload and new version is read in the background right
+after the response is sent: its text is extracted, cleaned and stored as blocks. The status
+goes `uploaded` → `processing` → `ready` or `failed`. Follow it with
+`GET /{document_id}/status`, then read the text with `GET /{document_id}/content`
+(TECHNICAL_DECISIONS TD-050 to TD-059).
 
 **Who sees what:** a user sees only their own documents. Another user's document answers
 **404**, exactly like a document that does not exist (TECHNICAL_DECISIONS TD-045). Users with
@@ -180,6 +186,7 @@ Request: `multipart/form-data` with
       "version_number": 1,
       "content_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
       "file_size_bytes": 482113,
+      "page_count": null,
       "created_at": "2026-12-07T16:43:00.123456Z"
     }
   ]
@@ -187,7 +194,9 @@ Request: `multipart/form-data` with
 ```
 
 `content_hash` is the file's SHA-256, so a client can confirm the upload arrived unchanged.
-Where the file is stored is never returned.
+Where the file is stored is never returned. `status` is `uploaded` in this response because
+processing starts after it is sent; `page_count` is filled in once a PDF has been read (it
+stays `null` for other formats).
 
 | Status | `code` | When |
 |---|---|---|
@@ -200,7 +209,9 @@ Where the file is stored is never returned.
 
 Request: `multipart/form-data` with `file`. **201 Created**: the document with all its
 versions, oldest first. The new version gets the next number; `original_filename` becomes the
-new file's name and `status` returns to `uploaded`.
+new file's name and `status` returns to `uploaded`. The new version is processed in the
+background like an upload; the document's status and content always follow the **newest**
+version.
 
 | Status | `code` | When |
 |---|---|---|
@@ -234,14 +245,107 @@ get every user's documents.
 
 ### `GET /api/v1/documents/{document_id}/status`: processing status
 
-**200 OK**: `{"id": "…", "status": "uploaded", "updated_at": "…"}`. Statuses: `uploaded`,
-`processing`, `ready`, `failed`. Until processing exists (Phase 5), every document stays
-`uploaded`. **404** as above.
+**200 OK**:
+
+```json
+{
+  "id": "…",
+  "status": "failed",
+  "updated_at": "…",
+  "processing_error": "The PDF is password-protected. Upload a copy without a password."
+}
+```
+
+| `status` | Meaning |
+|---|---|
+| `uploaded` | Waiting to be processed (or uploaded before Phase 5 and never processed) |
+| `processing` | The newest version is being read |
+| `ready` | The text is available at `/content` |
+| `failed` | `processing_error` says why, in words the owner can act on |
+
+`processing_error` is `null` unless the status is `failed`. Possible reasons:
+
+| Reason (job code) | Message |
+|---|---|
+| `corrupt_file` | "The file is damaged or is not a valid PDF." (or "… Word document."), or "The file is not valid UTF-8 text." |
+| `encrypted_file` | "The PDF is password-protected. Upload a copy without a password." |
+| `too_large` | "The PDF has N pages; the limit is M.", or the Word document has too many parts or expands to too much data |
+| `no_text` | "The document contains no text." |
+| `needs_ocr` | "No text was found: the PDF seems to be scanned (pictures of pages). Reading scanned PDFs (OCR) is not available yet." |
+| `missing_file` | "The stored file is missing. Upload the document again." |
+| (interrupted) | "Processing stopped because the server restarted. Start it again." |
+| `unexpected` | "The document could not be processed because of an unexpected error. Try again later." |
+
+**404** as above.
+
+### `POST /api/v1/documents/{document_id}/process`: process again
+
+No body. Queues the newest version to be read again, for example after a failure, after a
+server restart, or for a document uploaded before Phase 5.
+
+**202 Accepted**: the status at that moment (normally `uploaded`; it becomes `ready` or
+`failed` moments later). Audited as `document.processing_requested`.
+
+| Status | `code` | When |
+|---|---|---|
+| 404 | `not_found` | "Document not found." (missing, or someone else's) |
+| 409 | `conflict` | "The document is already being processed." |
+
+### `GET /api/v1/documents/{document_id}/content`: the extracted text
+
+Query: `limit` 1–200 (default 50), `offset` ≥ 0 (default 0). The newest version's text as
+blocks, in reading order. **200 OK**:
+
+```json
+{
+  "document_id": "…",
+  "version_number": 1,
+  "page_count": 3,
+  "metadata": {
+    "title": "ACME",
+    "block_count": 4,
+    "char_count": 63,
+    "word_count": 15,
+    "removed_header_footer_lines": 6
+  },
+  "blocks": [
+    {
+      "block_index": 0,
+      "kind": "heading",
+      "text": "Summary",
+      "page_number": 1,
+      "section": "Summary",
+      "start_char": 0,
+      "end_char": 7
+    }
+  ],
+  "total": 4,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+- `kind` is `heading`, `paragraph` or `table`. A table's rows are separated by line breaks
+  and its cells by ` | `.
+- `page_number` is set for PDFs only; `section` is the nearest heading above the block.
+- `start_char` / `end_char` point into the version's whole text: all blocks joined with a
+  blank line (`"\n\n"`).
+- `metadata` can also contain `author`, `created`, `pages_without_text` with
+  `needs_ocr: true` (pages that seem to be scanned), and `duplicate_of` (the ID of another of
+  your documents with exactly the same text).
+
+| Status | `code` | When |
+|---|---|---|
+| 404 | `not_found` | Missing, or someone else's |
+| 409 | `conflict` | "The document's text is not available: its status is failed." (or `uploaded` / `processing`) |
+| 422 | `validation_error` | `limit` or `offset` out of range |
 
 ### `DELETE /api/v1/documents/{document_id}`: delete a document
 
-**204 No Content**. Deletes the document, all its versions and their files (and, in later
-phases, its chunks and embeddings). **404** as above. It cannot be undone.
+**204 No Content**. Deletes the document, all its versions, their files, extracted text
+blocks and processing jobs (and, in later phases, its chunks and embeddings). **404** as
+above. It cannot be undone. A delete while the document is being processed is safe: the
+background run finds the document gone and saves nothing.
 
 An invalid ID (not a UUID) in any of these URLs answers 422 `validation_error`.
 
@@ -327,7 +431,7 @@ Every error response has the same shape:
 | 403 | `permission_denied` | Logged in, but the role is not allowed ("You do not have permission to do this.") |
 | 404 | `not_found` | Unknown URL, or a resource that does not exist |
 | 405 | `method_not_allowed` | Wrong HTTP method for the URL |
-| 409 | `conflict` | The request conflicts with stored data, e.g. a duplicate email or deleting something still in use |
+| 409 | `conflict` | The request conflicts with stored data or state, e.g. a duplicate email, deleting something still in use, processing a document that is already being processed, or reading the text of a document that is not `ready` |
 | 413 | `payload_too_large` | The uploaded file or the whole request is too large |
 | 415 | `unsupported_file_type` | The file is not an accepted type, or its content does not match its extension |
 | 422 | `invalid_file` | The file is empty, or a new version is a different type of file |
@@ -376,8 +480,8 @@ back, because it might be a password or token.
 ## Planned endpoints
 
 From the master instruction. Each is designed and documented in the phase that builds it.
-The auth group (Phase 3) and the documents group (Phase 4) are built and documented above;
-Phase 5 makes the document status change as files are processed.
+The auth group (Phase 3) and the documents group (Phases 4 and 5) are built and documented
+above.
 
 | Group | Endpoints | Phase |
 |---|---|---|

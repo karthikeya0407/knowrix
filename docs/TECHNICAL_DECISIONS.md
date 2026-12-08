@@ -494,6 +494,175 @@ only with a new entry that explains the reason and the migration impact.
   still accepted a larger file, because endpoints read `.env` instead of the app's own
   settings. For the real server both are the same object, so nothing changes in production.
 
+## TD-049: Parsing libraries: pdfplumber, python-docx, Beautiful Soup
+
+- **Date:** 2026-12-08 (Backend Phase 5)
+- **Decision:** `pdfplumber` 0.11.11 for PDF (text with positions and font sizes, and ruled
+  tables), `python-docx` 1.2.0 for DOCX, `beautifulsoup4` 4.15.0 with Python's own
+  `html.parser` for HTML. TXT and Markdown need no library.
+- **Smart App Control:** all three (with their compiled dependencies pypdfium2, Pillow,
+  cryptography and lxml) were installed in a throwaway environment first; every compiled part
+  was imported **and** run on small test files before `uv add`. Licences are MIT, BSD or
+  Apache 2.0.
+- **Why these:** pdfplumber gives each character's position and size, which the header,
+  footer, heading and table rules need (TD-052); it is built on pdfminer.six, which reports
+  password-protected files with its own error. `html.parser` is lenient with broken HTML and
+  adds no extra compiled parser to the HTML path.
+- **Alternatives:** PyMuPDF (rejected: AGPL licence); pypdf (rejected: no table detection
+  and less layout detail); `unstructured` (rejected: very large dependency tree for five
+  formats).
+
+## TD-050: Extracted text is stored as blocks with provenance
+
+- **Date:** 2026-12-08 (Backend Phase 5)
+- **Decision:** A version's text is stored as ordered **blocks** in the new `document_blocks`
+  table: `kind` (`heading`, `paragraph`, `table`), `text`, `page_number` (PDF only),
+  `section` (the nearest heading above), and `start_char` / `end_char`. Joining the blocks
+  with a blank line gives the version's whole text, and the two numbers point into it
+  exactly (tested). `document_versions` gains `text_hash` (SHA-256 of that whole text,
+  indexed) and `extracted_metadata` (JSONB: title, author, creation date, block / character /
+  word counts, pages without text, removed header and footer lines, `needs_ocr`,
+  `duplicate_of`). Migration `5ae1e4bc35c6`.
+- **Why:** chunks (Phase 6) and citations (Phase 13) need to know where each piece of text
+  came from; blocks keep that without deciding the chunk size now. Processing again replaces
+  a version's blocks, so results never mix two runs.
+- **Alternative:** one text column per version (rejected: page and section would be lost).
+
+## TD-051: One cleaning function for every format
+
+- **Date:** 2026-12-08 (Backend Phase 5)
+- **Decision:** All extracted text goes through `normalize_text` (`app/ingestion/cleaning.py`):
+  Unicode **NFKC** (ligatures such as "ﬁ" and full-width letters become plain letters);
+  invisible characters (soft hyphen, zero-width spaces, byte order mark) and control
+  characters removed; Windows line endings normalised; spaces collapsed and lines trimmed; at
+  most one blank line in a row; a word split by a hyphen at a line end is joined **only** when
+  the next line starts with a lowercase letter, so "Anglo-Saxon" and "COVID-19" stay intact.
+- **Why NFKC, not NFC:** extracted PDF text often contains ligatures and compatibility
+  characters that would not match what a user types in a search. File names keep NFC (TD-043).
+- **Effect:** the same text from different files gives the same `text_hash` (tested with a TXT
+  and a Markdown file).
+
+## TD-052: PDF reading rules
+
+- **Date:** 2026-12-08 (Backend Phase 5)
+- **Headers and footers:** a line in the top or bottom 10% of a page is removed if it is a
+  page number ("7", "- 7 -", "Page 7 of 20", "7 / 20") or if it appears on at least half of
+  the pages (and at least 3), comparing lowercase text with every number replaced, so
+  "Report — page 3" matches on every page. Documents of one or two pages keep all lines.
+- **Headings:** a line whose font is at least 15% larger than the document's usual body text
+  (median size) and at most 150 characters long.
+- **Paragraphs:** a new paragraph starts after a vertical gap of more than 1.5 lines or a
+  change of font size; the lines of a paragraph are joined with spaces.
+- **Tables:** pdfplumber's table finder (ruled lines); each row becomes `cell | cell`, and the
+  table's text is removed from the surrounding paragraphs.
+- **Limits:** a PDF with more than `KNOWRIX_INGESTION_MAX_PAGES` pages (default 2000) is
+  refused (`too_large`). Password-protected PDFs fail with `encrypted_file`; anything else
+  that cannot be read fails with `corrupt_file` (only the error type is logged).
+- **Limits of the method:** these are heuristics. Multi-column layouts, tables without ruled
+  lines and headings in the body font size are not recognised (KNOWN_ISSUES KI-030).
+
+## TD-053: Word and HTML reading rules
+
+- **Date:** 2026-12-08 (Backend Phase 5)
+- **DOCX:** before the file is opened, its ZIP directory is checked: at most 5000 entries and
+  at most 200 MB of declared uncompressed data, otherwise `too_large`. This resolves
+  KNOWN_ISSUES KI-024. Python's `zipfile` never returns more bytes than an entry declares,
+  so a lying entry cannot exceed the check. Paragraphs with a Heading or Title style become
+  headings; tables are read in document order; a merged cell (python-docx returns the same
+  cell for every column it covers) is read once, while equal neighbouring cells are both kept.
+  Page headers and footers are stored separately in DOCX and are not read.
+- **HTML:** `head`, `title`, scripts and styles (also `noscript`, `template`), forms,
+  buttons, `select`, `nav`, `header`, `footer`, `aside`, `iframe`, `svg` and `canvas` are
+  removed before reading; headings, paragraphs,
+  list items and tables become blocks; inline tags (bold, links) stay inside their sentence.
+  The `<title>` and `<meta name="author">` are saved as metadata; without a title, the first
+  heading is used.
+- **Text and Markdown:** must be valid UTF-8 (`corrupt_file` otherwise). Text is split into
+  paragraphs at blank lines. Markdown gives headings (`#` and underlined), pipe tables and
+  code blocks; links and images become their text. Emphasis markers stay (KI-031).
+
+## TD-054: Scanned PDFs are detected now; OCR comes later
+
+- **Date:** 2026-12-08 (Backend Phase 5). **User's decision.**
+- **Decision:** a page with no text left after header and footer removal is listed in
+  `pages_without_text` and the version is marked `needs_ocr`. A PDF where **every** page is
+  like that fails with `needs_ocr` and a message saying OCR is not available yet. A partly
+  scanned PDF becomes `ready`, with its readable pages only.
+- **Why not OCR now:** OCR needs Tesseract or a similar native program, which would be another
+  Smart App Control risk on Windows. It will be added later inside the Linux containers
+  (KNOWN_ISSUES KI-029).
+
+## TD-055: Processing runs in the background, inside the server, for now
+
+- **Date:** 2026-12-08 (Backend Phase 5)
+- **Decision:** every upload and new version creates a `processing_jobs` row (`ingestion`,
+  `queued`, `attempts = 0`) in the same commit. The endpoint answers 201 and then FastAPI's
+  `BackgroundTasks` runs `IngestionRunner.run(job_id)` after the response is sent.
+- **One run:** mark the job `running` (one attempt more) and the document `processing`; load
+  the file and parse it in a worker thread (`run_in_threadpool`); save the blocks, metadata,
+  page count and text hash, or the failure; mark the job `succeeded` or `failed` and the
+  document `ready` or `failed`; write an audit event; commit. The runner opens its own
+  database sessions, because the request's session is closed by then. It never raises: an
+  unexpected error marks the job failed.
+- **Locks:** always the document row first, then the job row, in the runner and in the
+  service, so they cannot deadlock. A job that is no longer `queued` is not started twice.
+- **Newest version decides:** only the newest version's outcome changes the document's
+  status; an older version finishing late changes nothing.
+- **Why not Celery now:** background workers and Redis are Phase 15. Running in the server is
+  enough for one developer and keeps this phase small. Its limits are KNOWN_ISSUES KI-025 to
+  KI-027.
+- **Alternative:** parsing inside the upload request (rejected: a large PDF takes seconds, see
+  PERFORMANCE_REPORT).
+
+## TD-056: Jobs interrupted by a restart are marked failed at startup
+
+- **Date:** 2026-12-08 (Backend Phase 5)
+- **Decision:** at startup, before requests are served, every `queued` or `running` ingestion
+  job is marked `failed` ("Processing stopped because the server restarted. Start it again."),
+  and its document too if it is the newest version. A restart (including `--reload`) stops
+  in-process work, so such jobs would otherwise say "processing" forever.
+- **Safety:** limited to 10 seconds; if the database is unreachable the server still starts
+  and logs a warning with only the error type. Skipped for the test's fake database.
+- **Limit:** correct only while one server process runs (KNOWN_ISSUES KI-026).
+
+## TD-057: Failure reasons are safe to show; logs and audit never contain text
+
+- **Date:** 2026-12-08 (Backend Phase 5)
+- **Decision:** every parser problem is an `IngestionError` with a short code and a message
+  written for the document's owner: `corrupt_file`, `encrypted_file`, `too_large`,
+  `no_text`, `needs_ocr`, plus `missing_file` and `unexpected` from the runner. The message
+  is saved on the job and shown as `processing_error` in `GET /documents/{id}/status`.
+- **Logs** record only the exception type and IDs, never exception messages (parser messages
+  can quote document text) and never document text.
+- **Audit:** `document.processed` (details: version, block count, pages, `needs_ocr`,
+  `duplicate`), `document.processing_failed` (version, reason code) and
+  `document.processing_requested` (version). Tested to contain no document text.
+
+## TD-058: Duplicate text is pointed out, not refused, and only within one owner
+
+- **Date:** 2026-12-08 (Backend Phase 5)
+- **Decision:** after a successful run, the `text_hash` is compared with the owner's other
+  documents. A match is recorded as `duplicate_of` (the oldest matching document's ID) in the
+  version's metadata and as `duplicate: true` in the audit event. The document is still
+  processed and kept.
+- **Why only one owner:** comparing with other users' documents would reveal that someone
+  else has the same text.
+- **Why not refuse:** the same content in two documents can be intended (for example a
+  translation project or a renamed copy); Phase 4 already refuses the same **file** twice in
+  one document (TD-046).
+
+## TD-059: Processing again and reading the text
+
+- **Date:** 2026-12-08 (Backend Phase 5)
+- **`POST /api/v1/documents/{id}/process`:** queues the newest version again and answers
+  **202** with the status at that moment. The latest job is reused (so `attempts` counts every
+  try); a version without a job (uploaded before Phase 5) gets one. If the job is already
+  `queued` or `running`: **409**. Audited as `document.processing_requested`.
+- **`GET /api/v1/documents/{id}/content?limit=50&offset=0`:** the newest version's blocks in
+  reading order, at most 200 per page, with the version number, page count, metadata and
+  total. Only for `ready` documents; otherwise **409** naming the current status.
+- Both follow TD-045: another user's document answers 404.
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |
@@ -507,4 +676,5 @@ only with a new entry that explains the reason and the migration impact.
 Decided: repository visibility is **public** (Phase 0); async SQLAlchemy with psycopg 3
 (TD-025) and UUID v7 primary keys (TD-027) (Phase 2); token storage and revocation (TD-036)
 and the password-hashing library (TD-034) (Phase 3); file storage for uploads (TD-042)
-(Phase 4).
+(Phase 4); parsing libraries (TD-049) and in-server background processing until Phase 15
+(TD-055) (Phase 5).

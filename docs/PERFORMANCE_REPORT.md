@@ -70,6 +70,23 @@ temporary file first (uploads over 1 MB are spooled to disk). Most of the longer
 probably comes from the new integration tests registering and logging in users (two Argon2id
 operations each); not measured.
 
+## Backend Phase 5
+
+**No load benchmarks were run.** Single measurements on the development laptop, 2026-12-08:
+
+| Observation | Value | How |
+|---|---|---|
+| `extract_document` on a dense 100-page PDF | median 7.16 s (runs: 7.16, 6.83, 7.38), about 70 ms per page | 301,899-byte PDF built with `tests/pdf_factory.py` (running header, page numbers, text on every page); result 510 blocks, 170,688 characters; 3 runs in one process, `time.perf_counter`, data in memory |
+| Full test suite (166 tests, 59 against PostgreSQL) | 22.24 s (user's run) | `pytest` summary |
+| Fast tests only (107) | 1.38 s | `pytest -m "not integration"` |
+
+**What this means:** parsing is the slow part of ingestion, mostly pdfplumber's layout
+analysis. At this rate the default limit of 2000 pages would take roughly 2–3 minutes for one
+very dense PDF (an extrapolation, not measured). This is why parsing never runs inside the
+upload request (TD-055), and why it must move to separate worker processes (KNOWN_ISSUES
+KI-027, Phase 15). The 100-page PDF is synthetic; real documents with images, many fonts or
+large tables were not measured.
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`
@@ -86,6 +103,10 @@ operations each); not measured.
   from `Content-Length` before the body is read (TD-044).
 - **Document lists** are paged (at most 100 per page) and do not load versions; one document's
   versions are loaded with one extra query (`selectinload`).
+- **Ingestion** runs after the upload's response is sent, and parsing runs in a worker thread
+  (TD-055). A run's blocks are added in one flush; content is paged (at most 200 blocks per
+  page), and the unique (`document_version_id`, `block_index`) constraint gives an index that
+  matches the content query's filter and order (query plans not checked yet).
 
 - Readiness checks run concurrently (`asyncio.gather`), so total time is the slowest check,
   not the sum.
@@ -106,6 +127,7 @@ operations each); not measured.
 | p50 / p95 latency, throughput, error rate, resource usage | 16 |
 | Login throughput with hashing moved off the event loop (KI-014) | 16 |
 | Upload throughput and latency for large files over HTTP | 16 |
+| Ingestion time on real documents (by format and page count) and its effect on other requests | 15–16 |
 
 Method for Phase 16: a load-testing tool against the API running in Docker, with the
 machine, data set, concurrency and duration recorded next to every result.

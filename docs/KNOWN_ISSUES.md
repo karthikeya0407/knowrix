@@ -9,7 +9,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Status:** Open, getting worse
 - **Detail:** 33.2 GB free on C: on 2026-11-30, 23.7 GB on 2026-12-07 after Docker and the
   PostgreSQL image (Docker now uses about 4 GB: images 2.2 GB, volumes 1.1 GB, build cache
-  0.4 GB, stopped containers 0.3 GB), and **23.0 GB at the end of Phase 4** (same day).
+  0.4 GB, stopped containers 0.3 GB), **23.0 GB at the end of Phase 4** (same day), and
+  23.1 GB at the end of Phase 5 (2026-12-08).
   Uploaded files also go to C: by default (KI-022). PyTorch and ML models (Phase 7) will need
   roughly 10–20 GB more, and Docker's disk does not shrink automatically. Drives D: and E:
   each have 99.9 GB free.
@@ -195,15 +196,97 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-024: DOCX files are ZIP archives that could expand enormously
 
-- **Status:** Open, must be handled in Phase 5
-- **Detail:** Phase 4 only reads a DOCX file's list of contents, never extracts it, so a
-  "ZIP bomb" (a small file that expands to gigabytes) is harmless today.
-- **Fix:** The Phase 5 parser must limit the total extracted size and the number of entries,
-  and refuse files over the limit.
+- **Status:** Resolved (Backend Phase 5, 2026-12-08)
+- **Detail:** Phase 4 only read a DOCX file's list of contents. Phase 5 opens DOCX files to
+  read their text, so a "ZIP bomb" (a small file that expands to gigabytes) became possible.
+- **Fix:** before opening, the parser checks the ZIP directory: at most 5000 entries and
+  200 MB of declared uncompressed data, otherwise the job fails with `too_large`
+  (TECHNICAL_DECISIONS TD-053). Covered by `test_word_file_that_expands_too_much_is_refused`
+  and `test_word_file_with_too_many_parts_is_refused`.
+
+## Ingestion (Backend Phase 5)
+
+### KI-025: Processing stops when the server restarts
+
+- **Status:** Mitigated
+- **Detail:** documents are processed inside the server process (TD-055). Stopping the
+  server, a crash, or `--reload` after a file is saved ends any processing in progress.
+- **Mitigation:** at startup such jobs are marked `failed` with a message saying the server
+  restarted (TD-056); `POST /api/v1/documents/{id}/process` starts them again. Tested.
+- **Fix:** separate worker processes with retries (Celery + Redis, Phase 15).
+
+### KI-026: Startup recovery assumes one server process
+
+- **Status:** Open (development runs one process)
+- **Detail:** with several server processes (for example `uvicorn --workers 4`), one process
+  starting would mark jobs that another process is still running as failed. Their work would
+  still finish, but the document could briefly show `failed`.
+- **Rule until Phase 15:** run one server process.
+- **Fix:** Phase 15 workers own their jobs (with heartbeats or task acknowledgement).
+
+### KI-027: Parsing large files slows other requests
+
+- **Status:** Open
+- **Detail:** parsing runs in a worker thread, so the event loop is not blocked, but it is
+  Python work that holds the interpreter lock: a large PDF (about 7 s for 100 dense pages,
+  PERFORMANCE_REPORT) slows other requests while it runs. The whole file is also loaded into
+  memory (at most 25 MB by default), and several uploads at once are parsed at the same time
+  in the same process.
+- **Fix:** separate worker processes (Phase 15); measure under load in Phase 16.
+
+### KI-028: Documents uploaded before Phase 5 have no processing job
+
+- **Status:** Open (development data only)
+- **Detail:** documents uploaded in Phase 4 stay `uploaded`, because no job was created for
+  them. The development database has one such test document.
+- **Fix:** `POST /api/v1/documents/{id}/process` creates the job and processes it (TD-059).
+
+### KI-029: Scanned pages are not read (no OCR)
+
+- **Status:** Open (accepted: the user's decision, TD-054)
+- **Detail:** pages that are pictures have no text. They are listed in `pages_without_text`
+  with `needs_ocr`; a PDF made only of such pages fails with `needs_ocr`. Images inside DOCX
+  and HTML files are also not read.
+- **Fix:** OCR in the Linux containers (Tesseract or similar), in a later phase, so nothing
+  native is installed on Windows.
+
+### KI-030: PDF layout rules are heuristics
+
+- **Status:** Open
+- **Detail:** headings are found by font size, paragraphs by gaps, tables by ruled lines, and
+  headers and footers by repetition (TD-052). Multi-column pages may be read across the
+  columns; tables without lines become paragraphs; headings in the body font size become
+  paragraphs; a header that appears on fewer than half of the pages is kept.
+- **Fix:** measure on real documents when the evaluation data set exists (Phase 14); adjust
+  the rules or consider a layout model then.
+
+### KI-031: Markdown emphasis and list markers stay in the text
+
+- **Status:** Open (low impact)
+- **Detail:** the Markdown reader turns links and images into their text, but keeps `**bold**`,
+  `_italic_` and list markers (`- item`) as written. Found in the Phase 5 manual check.
+  Search still finds the words; only the stored text is less clean.
+- **Fix:** strip emphasis and list markers when chunking is designed (Phase 6), if
+  measurements show it matters.
+
+### KI-032: A processing job has no time limit
+
+- **Status:** Open
+- **Detail:** the page limit, the 25 MB upload limit and the DOCX size check bound the work,
+  but nothing stops a single parse that runs unusually long (for example a PDF crafted to be
+  slow to analyse). It would keep one worker thread busy until it finishes.
+- **Fix:** a time limit per job in separate worker processes (Phase 15), where a stuck parse
+  can be stopped safely; a thread cannot be.
 
 ## Bugs
 
 None open.
+
+Fixed in Phase 5, found by Claude's draft tests and review before any code was committed:
+an HTML `<title>` outside `<head>` appeared as a paragraph (now removed and used only as the
+title; `test_html_title_outside_a_head_is_not_content`), and two equal neighbouring cells in a
+Word table were merged into one (now only a truly merged cell is read once;
+`test_word_headings_paragraphs_and_tables_in_order`).
 
 Fixed in Phase 4: endpoints read the settings from `.env` (the cached `get_settings()`) instead
 of the settings the app was created with, so a test app with a 50 KB upload limit still
