@@ -1,14 +1,13 @@
 # Project Status
 
-_Last updated: 2026-12-07_
+_Last updated: 2026-12-08_
 
 ## Current phase
 
-**Backend Phase 4: Document Management API**: complete, **awaiting approval** (2026-12-07).
-Report: [phase-reports/BACKEND_PHASE_4_REPORT.md](phase-reports/BACKEND_PHASE_4_REPORT.md).
+**Backend Phase 5: Document Ingestion Pipeline**: in progress (started 2026-12-08).
 
-Backend Phase 3 is complete and approved (2026-12-07). Report:
-[phase-reports/BACKEND_PHASE_3_REPORT.md](phase-reports/BACKEND_PHASE_3_REPORT.md).
+Backend Phase 4 is complete and approved (2026-12-08). Report:
+[phase-reports/BACKEND_PHASE_4_REPORT.md](phase-reports/BACKEND_PHASE_4_REPORT.md).
 
 The project follows the backend track in [BACKEND_ROADMAP.md](BACKEND_ROADMAP.md)
 (20 backend phases). Phase 0 of the original [ROADMAP.md](ROADMAP.md) (environment setup) is
@@ -21,7 +20,44 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 1: Architecture and Foundation | Complete (approved 2026-12-05) |
 | Backend Phase 2: Database Architecture and Persistence | Complete (approved 2026-12-07) |
 | Backend Phase 3: Authentication and Authorization | Complete (approved 2026-12-07) |
-| Backend Phase 4: Document Management API | **Complete, awaiting approval** |
+| Backend Phase 4: Document Management API | Complete (approved 2026-12-08) |
+| Backend Phase 5: Document Ingestion Pipeline | **In progress** |
+
+## Backend Phase 5 plan
+
+Goal (master instruction): a reliable multi-format engine that turns each uploaded file into
+clean text **with provenance** (which page, which section, which version it came from),
+handling corrupted, scanned, empty and large files, tables, and headers and footers.
+
+Design (decisions recorded in TECHNICAL_DECISIONS when the phase is documented):
+
+- **Parsers, one per format, behind one interface:** PDF with `pdfplumber` (text, tables and
+  positions, so repeated headers and footers can be found); DOCX with `python-docx`
+  (paragraphs, headings, tables) after a ZIP-size check (KNOWN_ISSUES KI-024); HTML with
+  `beautifulsoup4` and Python's own `html.parser` (scripts, styles and page navigation
+  removed); TXT and Markdown without a library.
+- **Cleaning and normalisation:** Unicode NFC, consistent line breaks and spaces, hyphenated
+  line ends joined, repeated headers and footers and page numbers removed.
+- **Metadata:** page count, title and author where the file has them, word and character
+  counts, pages without text.
+- **Duplicate detection:** a hash of the normalised text, so the same content uploaded as a
+  different file is recognised.
+- **Storage:** a new table for the extracted text blocks (page, section, kind such as heading
+  / paragraph / table, position), plus extracted metadata on the version; one Alembic
+  migration.
+- **Running it:** automatically after each upload or new version, in the background inside
+  the server for now (a `processing_jobs` row tracks it; the document status goes
+  `uploaded` → `processing` → `ready` or `failed`). Celery workers replace this in Phase 15.
+- **Errors:** a corrupted, password-protected or empty file marks the job and document
+  `failed` with a short, safe reason; nothing crashes and nothing leaks internals.
+- **OCR for scanned PDFs (user's decision, 2026-12-08): detect now, OCR later.** Pages with
+  no extractable text are found and reported ("needs OCR"); a document with no text at all
+  fails with that reason. Real OCR is added later in the Linux containers, so nothing new is
+  installed on Windows.
+- **Library check (2026-12-08):** pdfplumber 0.11.11 (with pdfminer.six, pypdfium2, Pillow,
+  cryptography), python-docx 1.2.0 (with lxml 6.2.1) and beautifulsoup4 4.15.0 were installed
+  in a throwaway environment; every compiled part imported **and** ran on small test files
+  under Smart App Control. All are MIT / BSD / Apache licensed.
 
 ## Backend Phase 4 checklist
 
@@ -43,8 +79,8 @@ compared with the drafts. Decisions: TECHNICAL_DECISIONS TD-041 to TD-048.
       picture refused with 415
 - [x] Code committed and pushed (`15dbd56`, 19 files)
 - [x] Phase 4 documentation and completion report
-- [ ] Documentation committed and pushed
-- [ ] Approval: "PHASE COMPLETED — START NEXT PHASE"
+- [x] Documentation committed and pushed (`0e13920`)
+- [x] Approval: "PHASE COMPLETED — START NEXT PHASE" (2026-12-08)
 
 ## Backend Phase 3 checklist
 
@@ -127,13 +163,19 @@ Verified 2026-11-30; backend Python re-verified 2026-12-05; disk re-checked 2026
 
 ## Resume point
 
-**Phase 4 gate:** commit and push the Phase 4 documentation, then the user decides on
-"PHASE COMPLETED — START NEXT PHASE". After the approval, Phase 5 (Document Ingestion
-Pipeline) starts with its plan and library choices (BACKEND_ROADMAP, Phase 5 preview).
+**Phase 5 code is written, tested and being committed (2026-12-08).** All files were
+written by the user one at a time and matched Claude's tested draft exactly. Migration
+`5ae1e4bc35c6` (document blocks) is applied to the development database. 166 tests pass;
+Ruff format and lint are clean. A manual check against the running server passed (uploads in
+every outcome, content, paging, processing again, 404 for other users' documents, audit
+events without document text). Next: the Phase 5 documentation and completion report, then
+the approval phrase. (OCR decided 2026-12-08: detect scanned pages now, OCR later.)
 
-Phase 4 code is committed and pushed (`15dbd56`). The development database holds one test
-document (a small `.txt` file uploaded by the user's made-up test account); its file is in
-`backend/uploads/`.
+The development database holds the Phase 4 test document (a small `.txt` file owned by the
+made-up account `tester2@example.com`); it has no processing job and stays "uploaded" until
+`POST /api/v1/documents/{id}/process` is called for it. The made-up test accounts
+`tester3@example.com` and `claude-check-…@example.com` were created for the Phase 5 manual
+check (the second one's password was random and never kept).
 
 Open items carried forward: KNOWN_ISSUES KI-021 to KI-024 (uploads), KI-014 to KI-020
 (authentication limits), free space on C: before Phase 7 (KI-001), delete

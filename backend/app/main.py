@@ -1,5 +1,6 @@
 """Application entry point: builds the FastAPI app and wires every part together."""
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -19,11 +20,14 @@ from app.core.middleware import (
 from app.core.storage import FileStorage, LocalFileStorage
 from app.db.interface import Database, attach_database
 from app.db.postgres import PostgresDatabase
+from app.services.ingestion import recover_interrupted_jobs
 
 logger = logging.getLogger("knowrix")
 
 # Room in a request for the multipart wrapping around an uploaded file (boundaries, the title).
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
+# How long startup may spend marking interrupted processing jobs before it gives up.
+RECOVERY_TIMEOUT_SECONDS = 10
 
 
 @asynccontextmanager
@@ -35,12 +39,32 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.app_name,
         extra={"version": settings.app_version, "environment": settings.environment},
     )
+    await _recover_interrupted_jobs(app)
     yield
     # Close the database connection pool so PostgreSQL is not left with open connections.
     database = getattr(app.state, "database", None)
     if database is not None:
         await database.close()
     logger.info("Shutting down %s", settings.app_name)
+
+
+async def _recover_interrupted_jobs(app: FastAPI) -> None:
+    """Processing runs inside the server, so a restart stops it. Mark those jobs failed."""
+    session_factory = getattr(app.state.database, "session_factory", None)
+    if session_factory is None:  # a test's fake database
+        return
+    try:
+        async with asyncio.timeout(RECOVERY_TIMEOUT_SECONDS):
+            count = await recover_interrupted_jobs(session_factory)
+    except Exception as exc:
+        # The server still starts; /health/ready reports a database that is down.
+        logger.warning(
+            "could not check for interrupted processing jobs",
+            extra={"error_type": type(exc).__name__},
+        )
+        return
+    if count:
+        logger.warning("marked interrupted processing jobs as failed", extra={"jobs": count})
 
 
 def create_app(

@@ -1,4 +1,4 @@
-"""Database access for documents and their versions.
+"""Database access for documents, their versions, text blocks and processing jobs.
 
 Every query that finds documents takes `owner_id`: only that user's documents are visible.
 `owner_id=None` means "every owner" and is only passed for administrators.
@@ -6,10 +6,17 @@ Every query that finds documents takes `owner_id`: only that user's documents ar
 
 import uuid
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import selectinload
 
-from app.models import Document, DocumentVersion
+from app.models import (
+    Document,
+    DocumentBlock,
+    DocumentVersion,
+    JobStatus,
+    JobType,
+    ProcessingJob,
+)
 from app.repositories.base import Repository
 
 
@@ -79,5 +86,102 @@ class DocumentVersionRepository(Repository[DocumentVersion]):
         """Where every version's file is stored (needed to delete the files)."""
         query = select(DocumentVersion.storage_path).where(
             DocumentVersion.document_id == document_id
+        )
+        return list(await self.session.scalars(query))
+
+    async def latest(self, document_id: uuid.UUID) -> DocumentVersion | None:
+        """The newest version of a document."""
+        query = (
+            select(DocumentVersion)
+            .where(DocumentVersion.document_id == document_id)
+            .order_by(DocumentVersion.version_number.desc())
+            .limit(1)
+        )
+        return await self.session.scalar(query)
+
+    async def find_document_with_text(
+        self, owner_id: uuid.UUID, text_hash: str, other_than: uuid.UUID
+    ) -> uuid.UUID | None:
+        """Another document of the same owner with a version whose text is exactly the same."""
+        query = (
+            select(Document.id)
+            .join(DocumentVersion, DocumentVersion.document_id == Document.id)
+            .where(
+                Document.owner_id == owner_id,
+                Document.id != other_than,
+                DocumentVersion.text_hash == text_hash,
+            )
+            .order_by(Document.created_at)
+            .limit(1)
+        )
+        return await self.session.scalar(query)
+
+
+class DocumentBlockRepository(Repository[DocumentBlock]):
+    model = DocumentBlock
+
+    async def replace(self, version_id: uuid.UUID, blocks: list[DocumentBlock]) -> None:
+        """Remove a version's old blocks (from an earlier run) and add the new ones."""
+        await self.session.execute(
+            delete(DocumentBlock).where(DocumentBlock.document_version_id == version_id)
+        )
+        self.session.add_all(blocks)
+        await self.flush()
+
+    async def list_for_version(
+        self, version_id: uuid.UUID, limit: int, offset: int
+    ) -> list[DocumentBlock]:
+        """One page of a version's blocks, in reading order."""
+        query = (
+            select(DocumentBlock)
+            .where(DocumentBlock.document_version_id == version_id)
+            .order_by(DocumentBlock.block_index)
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(await self.session.scalars(query))
+
+    async def count_for_version(self, version_id: uuid.UUID) -> int:
+        query = select(func.count()).where(DocumentBlock.document_version_id == version_id)
+        return await self.session.scalar(query) or 0
+
+
+class ProcessingJobRepository(Repository[ProcessingJob]):
+    model = ProcessingJob
+
+    async def get_for_update(self, job_id: uuid.UUID) -> ProcessingJob | None:
+        """The job, locked until commit, with fresh values."""
+        query = (
+            select(ProcessingJob)
+            .where(ProcessingJob.id == job_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return await self.session.scalar(query)
+
+    async def latest_for_version(
+        self, version_id: uuid.UUID, job_type: JobType
+    ) -> ProcessingJob | None:
+        query = (
+            select(ProcessingJob)
+            .where(
+                ProcessingJob.document_version_id == version_id,
+                ProcessingJob.job_type == job_type,
+            )
+            .order_by(ProcessingJob.created_at.desc())
+            .limit(1)
+            .execution_options(populate_existing=True)
+        )
+        return await self.session.scalar(query)
+
+    async def unfinished(self, job_type: JobType) -> list[ProcessingJob]:
+        """Jobs still waiting or running, locked until commit."""
+        query = (
+            select(ProcessingJob)
+            .where(
+                ProcessingJob.job_type == job_type,
+                ProcessingJob.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
+            )
+            .with_for_update()
         )
         return list(await self.session.scalars(query))

@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     # The largest file accepted, in bytes (25 MB). Bigger uploads are refused with 413.
     max_upload_bytes: int = Field(default=25 * 1024 * 1024, ge=1, le=1024 * 1024 * 1024)
 
+    # Ingestion (reading the text out of uploaded files). Longer documents fail with a clear
+    # reason instead of keeping the server busy for minutes.
+    ingestion_max_pages: int = Field(default=2000, ge=1, le=100_000)
+
     @field_validator("jwt_secret_key")
     @classmethod
     def _secret_key_is_long_enough(cls, value: SecretStr) -> SecretStr:

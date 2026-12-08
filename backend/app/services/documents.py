@@ -1,9 +1,12 @@
-"""Uploading, listing, reading and deleting documents, limited to what the caller may see."""
+"""Uploading, listing, reading, processing and deleting documents, limited to what the caller
+may see."""
 
 import logging
 import uuid
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import PurePosixPath
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 from fastapi import UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -13,9 +16,23 @@ from app.core.config import Settings
 from app.core.exceptions import ConflictError, InvalidFileError, NotFoundError
 from app.core.files import STORED_EXTENSIONS, CheckedFile, check_file
 from app.core.storage import FileStorage
-from app.models import Document, DocumentStatus, DocumentVersion, User
+from app.models import (
+    Document,
+    DocumentBlock,
+    DocumentStatus,
+    DocumentVersion,
+    JobStatus,
+    JobType,
+    ProcessingJob,
+    User,
+)
 from app.repositories.audit import AuditEventRepository
-from app.repositories.documents import DocumentRepository, DocumentVersionRepository
+from app.repositories.documents import (
+    DocumentBlockRepository,
+    DocumentRepository,
+    DocumentVersionRepository,
+    ProcessingJobRepository,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +40,25 @@ logger = logging.getLogger(__name__)
 ADMIN_ROLE = "administrator"
 
 NOT_FOUND = "Document not found."
+
+
+@dataclass
+class ProcessingStatus:
+    id: uuid.UUID
+    status: DocumentStatus
+    updated_at: datetime
+    # Why processing failed, in words the owner can act on. None unless the status is failed.
+    processing_error: str | None
+
+
+@dataclass
+class DocumentContent:
+    document_id: uuid.UUID
+    version_number: int
+    page_count: int | None
+    metadata: dict[str, Any]
+    total: int
+    blocks: list[DocumentBlock]
 
 
 class DocumentService:
@@ -38,10 +74,15 @@ class DocumentService:
         self.owner_filter = None if user.role.name == ADMIN_ROLE else user.id
         self.documents = DocumentRepository(session)
         self.versions = DocumentVersionRepository(session)
+        self.jobs = ProcessingJobRepository(session)
+        self.blocks = DocumentBlockRepository(session)
         self.audit = AuditEventRepository(session)
 
-    async def upload(self, upload: UploadFile, title: str | None) -> Document:
-        """Create a new document whose first version is the uploaded file."""
+    async def upload(self, upload: UploadFile, title: str | None) -> tuple[Document, uuid.UUID]:
+        """Create a new document whose first version is the uploaded file.
+
+        Returns the document and the ID of its queued processing job, which the caller starts.
+        """
         checked = await self._check(upload)
         document = await self.documents.add(
             Document(
@@ -51,11 +92,18 @@ class DocumentService:
                 content_type=checked.content_type,
             )
         )
-        await self._store_and_commit(document, checked, upload.file, 1, "document.uploaded")
-        return await self.get(document.id)
+        job_id = await self._store_and_commit(
+            document, checked, upload.file, 1, "document.uploaded"
+        )
+        return await self.get(document.id), job_id
 
-    async def add_version(self, document_id: uuid.UUID, upload: UploadFile) -> Document:
-        """Add a newer file to an existing document. It must be the same type of file."""
+    async def add_version(
+        self, document_id: uuid.UUID, upload: UploadFile
+    ) -> tuple[Document, uuid.UUID]:
+        """Add a newer file to an existing document. It must be the same type of file.
+
+        Returns the document and the ID of the new version's queued processing job.
+        """
         document = await self._get(document_id, for_update=True)
         checked = await self._check(upload)
         if checked.content_type != document.content_type:
@@ -67,14 +115,68 @@ class DocumentService:
         document.original_filename = checked.filename
         # New content has not been processed yet.
         document.status = DocumentStatus.UPLOADED
-        await self._store_and_commit(
+        job_id = await self._store_and_commit(
             document, checked, upload.file, version_number, "document.version_added"
         )
-        return await self.get(document.id)
+        return await self.get(document.id), job_id
 
     async def get(self, document_id: uuid.UUID) -> Document:
         """One document with all its versions."""
         return await self._get(document_id, with_versions=True)
+
+    async def get_status(self, document_id: uuid.UUID) -> ProcessingStatus:
+        """The processing status, and the reason when processing failed."""
+        document = await self._get(document_id)
+        error = None
+        if document.status == DocumentStatus.FAILED:
+            job = await self._latest_job(document)
+            error = job.error_message if job is not None else None
+        return ProcessingStatus(document.id, document.status, document.updated_at, error)
+
+    async def process_again(self, document_id: uuid.UUID) -> tuple[ProcessingStatus, uuid.UUID]:
+        """Queue the newest version to be processed again, e.g. after a failure.
+
+        Returns the new status and the ID of the queued job, which the caller starts.
+        """
+        document = await self._get(document_id, for_update=True)
+        version = await self._latest_version(document)
+        job = await self.jobs.latest_for_version(version.id, JobType.INGESTION)
+        if job is not None and job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+            raise ConflictError("The document is already being processed.")
+        if job is None:
+            job = await self.jobs.add(_new_job(version.id))
+        else:
+            # The same job is tried again, so `attempts` counts every try.
+            job.status = JobStatus.QUEUED
+            job.error_message = None
+        document.status = DocumentStatus.UPLOADED
+        await self.audit.record(
+            "document.processing_requested",
+            actor_id=self.user.id,
+            target_type="document",
+            target_id=document.id,
+            details={"version": version.version_number},
+        )
+        await self.session.commit()
+        # Read again: the database has just changed updated_at.
+        return await self.get_status(document.id), job.id
+
+    async def get_content(self, document_id: uuid.UUID, limit: int, offset: int) -> DocumentContent:
+        """One page of the newest version's text blocks. The document must be ready."""
+        document = await self._get(document_id)
+        if document.status != DocumentStatus.READY:
+            raise ConflictError(
+                f"The document's text is not available: its status is {document.status}."
+            )
+        version = await self._latest_version(document)
+        return DocumentContent(
+            document_id=document.id,
+            version_number=version.version_number,
+            page_count=version.page_count,
+            metadata=version.extracted_metadata,
+            total=await self.blocks.count_for_version(version.id),
+            blocks=await self.blocks.list_for_version(version.id, limit, offset),
+        )
 
     async def list_documents(self, limit: int, offset: int) -> tuple[list[Document], int]:
         """One page of documents (newest first) and the total number of documents."""
@@ -114,6 +216,18 @@ class DocumentService:
             raise NotFoundError(NOT_FOUND)
         return document
 
+    async def _latest_version(self, document: Document) -> DocumentVersion:
+        version = await self.versions.latest(document.id)
+        if version is None:  # every document is created with a version; never expected
+            raise NotFoundError(NOT_FOUND)
+        return version
+
+    async def _latest_job(self, document: Document) -> ProcessingJob | None:
+        version = await self.versions.latest(document.id)
+        if version is None:
+            return None
+        return await self.jobs.latest_for_version(version.id, JobType.INGESTION)
+
     async def _check(self, upload: UploadFile) -> CheckedFile:
         # Reading and hashing the whole file runs in a worker thread, not on the event loop.
         return await run_in_threadpool(
@@ -127,8 +241,9 @@ class DocumentService:
         file: BinaryIO,
         version_number: int,
         action: str,
-    ) -> None:
-        """Save the file, record the version and the audit event, then commit.
+    ) -> uuid.UUID:
+        """Save the file, record the version, its processing job and the audit event, then
+        commit. Returns the job's ID.
 
         If anything fails after the file was saved, the file is removed again, so the folder
         never fills up with files that no document points to.
@@ -136,7 +251,7 @@ class DocumentService:
         key = f"{document.id}/{uuid.uuid4().hex}{STORED_EXTENSIONS[checked.content_type]}"
         await self.storage.save(key, file)
         try:
-            await self.versions.add(
+            version = await self.versions.add(
                 DocumentVersion(
                     document_id=document.id,
                     version_number=version_number,
@@ -145,6 +260,7 @@ class DocumentService:
                     storage_path=key,
                 )
             )
+            job = await self.jobs.add(_new_job(version.id))
             await self.audit.record(
                 action,
                 actor_id=self.user.id,
@@ -156,3 +272,13 @@ class DocumentService:
         except BaseException:
             await self.storage.delete(key)
             raise
+        return job.id
+
+
+def _new_job(version_id: uuid.UUID) -> ProcessingJob:
+    return ProcessingJob(
+        document_version_id=version_id,
+        job_type=JobType.INGESTION,
+        status=JobStatus.QUEUED,
+        attempts=0,
+    )

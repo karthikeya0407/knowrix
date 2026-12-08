@@ -11,8 +11,8 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 1 | Backend Architecture and Foundation | Working FastAPI app: config, logging, errors, health, tests | Complete (approved 2026-12-05) |
 | 2 | Database Architecture and Persistence | Migrated, tested PostgreSQL schema (SQLAlchemy 2.0, Alembic) | Complete (approved 2026-12-07) |
 | 3 | Authentication and Authorization | Registration, login, access/refresh tokens, roles | Complete (approved 2026-12-07) |
-| 4 | Document Management API | Upload, list, get, delete, versioning, ownership checks | **Complete, awaiting approval** |
-| 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | Not started |
+| 4 | Document Management API | Upload, list, get, delete, versioning, ownership checks | Complete (approved 2026-12-08) |
+| 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | **In progress** |
 | 6 | Intelligent Chunking Engine | Configurable, measured chunking strategies | Not started |
 | 7 | Embedding Engine and Vector Storage | Versioned embeddings in pgvector | Not started |
 | 8 | Dense Retrieval Engine | Semantic search with Recall@K, Precision@K, MRR, NDCG@K | Not started |

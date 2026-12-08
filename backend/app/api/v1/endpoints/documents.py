@@ -1,20 +1,34 @@
-"""Document endpoints: upload, versions, list, read, status and delete. All need a login."""
+"""Document endpoints: upload, versions, list, read, status, processing, content and delete.
+All need a login."""
 
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 
 from app.api.dependencies import CurrentUser, SettingsDep
 from app.core.storage import StorageDep
 from app.db.session import SessionDep
 from app.schemas.documents import (
+    DocumentBlockResponse,
+    DocumentContentResponse,
     DocumentDetailResponse,
     DocumentListResponse,
     DocumentResponse,
     DocumentStatusResponse,
 )
 from app.services.documents import DocumentService
+from app.services.ingestion import IngestionRunner
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -25,8 +39,16 @@ def get_document_service(
     return DocumentService(session, settings, storage, user)
 
 
+def get_ingestion_runner(
+    request: Request, settings: SettingsDep, storage: StorageDep
+) -> IngestionRunner:
+    # Runs after the response is sent, so it opens its own database sessions.
+    return IngestionRunner(request.app.state.database.session_factory, storage, settings)
+
+
 # Every endpoint below gets a service for the logged-in user (and so requires a login).
 ServiceDep = Annotated[DocumentService, Depends(get_document_service)]
+RunnerDep = Annotated[IngestionRunner, Depends(get_ingestion_runner)]
 UploadedFile = Annotated[
     UploadFile, File(description="PDF, DOCX, TXT, Markdown or HTML; 25 MB at most by default.")
 ]
@@ -35,11 +57,17 @@ UploadedFile = Annotated[
 @router.post("/upload", status_code=status.HTTP_201_CREATED, response_model=DocumentDetailResponse)
 async def upload_document(
     service: ServiceDep,
+    runner: RunnerDep,
+    background_tasks: BackgroundTasks,
     file: UploadedFile,
     title: Annotated[str | None, Form(min_length=1, max_length=255)] = None,
 ) -> DocumentDetailResponse:
-    """Upload a file as a new document (version 1). The title defaults to the file name."""
-    document = await service.upload(file, title)
+    """Upload a file as a new document (version 1). The title defaults to the file name.
+
+    Its text is read in the background; follow the progress at /documents/{id}/status.
+    """
+    document, job_id = await service.upload(file, title)
+    background_tasks.add_task(runner.run, job_id)
     return DocumentDetailResponse.model_validate(document)
 
 
@@ -49,10 +77,15 @@ async def upload_document(
     response_model=DocumentDetailResponse,
 )
 async def add_document_version(
-    document_id: uuid.UUID, service: ServiceDep, file: UploadedFile
+    document_id: uuid.UUID,
+    service: ServiceDep,
+    runner: RunnerDep,
+    background_tasks: BackgroundTasks,
+    file: UploadedFile,
 ) -> DocumentDetailResponse:
     """Upload a newer file for a document. It must be the same type of file."""
-    document = await service.add_version(document_id, file)
+    document, job_id = await service.add_version(document_id, file)
+    background_tasks.add_task(runner.run, job_id)
     return DocumentDetailResponse.model_validate(document)
 
 
@@ -82,8 +115,46 @@ async def get_document(document_id: uuid.UUID, service: ServiceDep) -> DocumentD
 async def get_document_status(
     document_id: uuid.UUID, service: ServiceDep
 ) -> DocumentStatusResponse:
-    """The document's processing status (processing starts in Phase 5)."""
-    return DocumentStatusResponse.model_validate(await service.get(document_id))
+    """The document's processing status, and the reason if processing failed."""
+    return DocumentStatusResponse.model_validate(await service.get_status(document_id))
+
+
+@router.post(
+    "/{document_id}/process",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=DocumentStatusResponse,
+)
+async def process_document(
+    document_id: uuid.UUID,
+    service: ServiceDep,
+    runner: RunnerDep,
+    background_tasks: BackgroundTasks,
+) -> DocumentStatusResponse:
+    """Read the newest version's text again, e.g. after processing failed."""
+    processing_status, job_id = await service.process_again(document_id)
+    background_tasks.add_task(runner.run, job_id)
+    return DocumentStatusResponse.model_validate(processing_status)
+
+
+@router.get("/{document_id}/content", response_model=DocumentContentResponse)
+async def get_document_content(
+    document_id: uuid.UUID,
+    service: ServiceDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> DocumentContentResponse:
+    """The newest version's text as blocks (headings, paragraphs, tables), one page at a time."""
+    content = await service.get_content(document_id, limit, offset)
+    return DocumentContentResponse(
+        document_id=content.document_id,
+        version_number=content.version_number,
+        page_count=content.page_count,
+        metadata=content.metadata,
+        blocks=[DocumentBlockResponse.model_validate(block) for block in content.blocks],
+        total=content.total,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)

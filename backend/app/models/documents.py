@@ -1,4 +1,4 @@
-"""Documents, their versions, processing jobs, chunks and embeddings."""
+"""Documents, their versions, extracted text blocks, processing jobs, chunks and embeddings."""
 
 import uuid
 from datetime import datetime
@@ -47,6 +47,12 @@ class JobStatus(StrEnum):
     FAILED = "failed"
 
 
+class BlockKind(StrEnum):
+    HEADING = "heading"
+    PARAGRAPH = "paragraph"
+    TABLE = "table"
+
+
 class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """One uploaded document, owned by one user. Its content lives in its versions."""
 
@@ -91,6 +97,12 @@ class DocumentVersion(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     file_size_bytes: Mapped[int] = mapped_column(BigInteger)
     storage_path: Mapped[str] = mapped_column(String(500))
     page_count: Mapped[int | None]
+    # Filled in by ingestion: SHA-256 of the cleaned text, to find the same content uploaded
+    # as a different file, and what was learned about the file (title, author, counts, ...).
+    text_hash: Mapped[str | None] = mapped_column(String(64), index=True)
+    extracted_metadata: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb")
+    )
 
     document: Mapped[Document] = relationship(back_populates="versions", lazy="raise")
 
@@ -114,6 +126,35 @@ class ProcessingJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     error_message: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DocumentBlock(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    """One piece of cleaned text from a document version: a heading, a paragraph or a table.
+
+    Together, in `block_index` order, the blocks are the version's whole text. Each block
+    remembers where it came from (page, section, position), so later answers can cite it.
+    """
+
+    __tablename__ = "document_blocks"
+    __table_args__ = (
+        UniqueConstraint("document_version_id", "block_index"),
+        CheckConstraint("block_index >= 0", name="block_index_not_negative"),
+        CheckConstraint("start_char >= 0 AND end_char >= start_char", name="char_range_valid"),
+    )
+
+    document_version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("document_versions.id", ondelete="CASCADE"), index=True
+    )
+    # Position of the block inside its version: 0, 1, 2, ...
+    block_index: Mapped[int]
+    kind: Mapped[BlockKind] = mapped_column(enum_type(BlockKind, "block_kind"))
+    text: Mapped[str] = mapped_column(Text)
+    # The page it came from (PDF only) and the nearest heading above it, if any.
+    page_number: Mapped[int | None]
+    section: Mapped[str | None] = mapped_column(String(500))
+    # Where the block sits in the version's whole text (the blocks joined by blank lines).
+    start_char: Mapped[int]
+    end_char: Mapped[int]
 
 
 class Chunk(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):

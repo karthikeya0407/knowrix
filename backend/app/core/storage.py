@@ -22,6 +22,8 @@ class FileStorage(Protocol):
 
     async def save(self, key: str, file: BinaryIO) -> None: ...
 
+    async def load(self, key: str) -> bytes: ...
+
     async def delete(self, key: str) -> None: ...
 
 
@@ -34,6 +36,10 @@ class LocalFileStorage:
     async def save(self, key: str, file: BinaryIO) -> None:
         # Disk work runs in a worker thread, so the server keeps answering other requests.
         await run_in_threadpool(self._save, self._path(key), file)
+
+    async def load(self, key: str) -> bytes:
+        """The whole file. Raises FileNotFoundError if it is gone."""
+        return await run_in_threadpool(self._path(key).read_bytes)
 
     async def delete(self, key: str) -> None:
         """Delete a file. A file that is already gone is not an error."""

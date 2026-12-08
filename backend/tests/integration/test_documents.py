@@ -16,13 +16,14 @@ from app.core.storage import LocalFileStorage
 from app.db.session import SessionDep
 from app.main import MULTIPART_OVERHEAD_BYTES, create_app
 from app.models import AuditEvent, Role, User
+from tests.pdf_factory import Page, Text, make_pdf
 
 pytestmark = pytest.mark.integration
 
 PASSWORD = "correct horse battery staple"
 MAX_UPLOAD_BYTES = 50_000
-PDF = b"%PDF-1.7\n% test document\n"
-PDF_V2 = b"%PDF-1.7\n% test document, second edition\n"
+PDF = make_pdf([Page([Text("A test document.", 72, 700)])])
+PDF_V2 = make_pdf([Page([Text("A test document, second edition.", 72, 700)])])
 
 
 @pytest.fixture
@@ -183,11 +184,13 @@ def test_someone_elses_document_looks_like_it_does_not_exist(client: TestClient)
     responses = [
         client.get(url, headers=bob),
         client.get(f"{url}/status", headers=bob),
+        client.get(f"{url}/content", headers=bob),
+        client.post(f"{url}/process", headers=bob),
         client.post(f"{url}/versions", headers=bob, files={"file": ("v2.pdf", PDF_V2)}),
         client.delete(url, headers=bob),
     ]
 
-    assert [r.status_code for r in responses] == [404, 404, 404, 404]
+    assert [r.status_code for r in responses] == [404, 404, 404, 404, 404, 404]
     assert client.get(url, headers=alice).status_code == 200  # still there
 
 
@@ -232,14 +235,16 @@ def test_new_versions_are_numbered_and_duplicates_refused(client: TestClient) ->
     assert other_type.json()["error"]["code"] == "invalid_file"
 
 
-def test_status_of_a_new_document_is_uploaded(client: TestClient) -> None:
+def test_status_shows_ready_once_the_text_has_been_read(client: TestClient) -> None:
     _, headers = _login_as_new_user(client)
     document_id = _upload(client, headers).json()["id"]
 
+    # The test client waits for background work, so processing has finished by now.
     response = client.get(f"/api/v1/documents/{document_id}/status", headers=headers)
 
     assert response.status_code == 200
-    assert response.json()["status"] == "uploaded"
+    assert response.json()["status"] == "ready"
+    assert response.json()["processing_error"] is None
 
 
 def test_delete_removes_the_document_and_its_files(client: TestClient, upload_dir: Path) -> None:

@@ -4,7 +4,7 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 4 (Document Management API) is complete, awaiting approval: a
+> **Status:** Backend Phase 4 (Document Management API) is complete; Phase 5 is in progress: a
 > tested FastAPI backend on PostgreSQL + pgvector with registration, login, roles, and
 > document upload, versioning, listing and deletion with ownership checks. Documents are not
 > read or searched yet. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
