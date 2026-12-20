@@ -1051,6 +1051,39 @@ only with a new entry that explains the reason and the migration impact.
   squeezing BM25 into 0–1 (by the best result: the top result would always look perfect;
   by a fixed formula: an arbitrary curve that looks like a probability and is not one).
 
+## TD-081: Hybrid search runs both retrievers concurrently and fuses them with RRF
+
+- **Date:** 2026-12-20 (Phase 10)
+- **Decision:** `POST /search/hybrid` (the master instruction's endpoint) runs dense and
+  sparse search **at the same time**, each in its own database session from the app's
+  session factory (one session cannot run two queries at once), and fuses their results with
+  `app/retrieval/fusion.py`:
+  - **Reciprocal Rank Fusion** by default: score = Σ weight / (k + rank), **k = 60**, each
+    retriever contributing its best **20** chunks (at least `top_k`), weights 1 : 1. It uses
+    ranks only, so dense cosine similarity and BM25 never need a common scale (TD-080).
+  - **Weighted scores** as an option: each list min-max normalised to 0–1, then a weighted
+    sum.
+  - Duplicates become one result; each result lists where each retriever placed it
+    (`sources`: rank and that retriever's own score). Ties go to the better single rank,
+    then the chunk ID, so the order is deterministic. A retriever with weight 0 is not run.
+  - Defaults come from `KNOWRIX_SEARCH_HYBRID_*` and `KNOWRIX_SEARCH_RRF_K`; a request can
+    override each one (`fusion`).
+  - Permissions: both retrievers apply the same visibility rule and filters
+    (`search_scope`), so fusion only sees chunks the caller may read.
+  - If the embedding model cannot be loaded, hybrid search answers 503 like dense search,
+    instead of silently returning keyword results under the hybrid name.
+- **Measured (EXPERIMENT_LOG EXP-B-1, EXP-G-1):** over all 70 questions, recall@10 0.800
+  (dense) / 0.779 (sparse) → **0.888** (RRF 60, 20 each), MRR 0.571 / 0.586 → 0.629. The RRF
+  constant hardly mattered (10–100 gave the same results at 10 and 20 candidates); 50
+  candidates found more paraphrased evidence but less keyword evidence; min-max weighting
+  0.5 : 0.5 with 50 each scored marginally higher (0.912 / 0.637), within the noise of 70
+  questions, and depends on score scales that differ between retrievers and questions;
+  0.7 : 0.3 gave the best MRR (0.678) but lost keyword recall. Standard RRF was kept.
+- **Alternatives:** running the retrievers one after the other in one session (simpler,
+  measured slower: the parallel step took 26–32 ms against 32–38 ms for both alone);
+  convex combination as the default (see above); learned fusion (needs training data,
+  Phase 14 at the earliest); falling back to one retriever on failure (hides outages).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |

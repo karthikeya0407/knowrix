@@ -136,20 +136,32 @@ design, EXP-A-2: dense against sparse end to end); a scaling measurement (KI-048
 tests (295 in total); documentation.
 Report: [phase-reports/BACKEND_PHASE_9_REPORT.md](phase-reports/BACKEND_PHASE_9_REPORT.md).
 
-## Phase 10 preview
+## Phase 10 scope (delivered)
 
-- **Builds on Phase 9:** `DenseRetriever` and `SparseRetriever` with one result type and one
-  visibility rule; both question sets and their baselines (paraphrased: dense recall@10
-  0.804, MRR 0.622; keywords: sparse 0.980, MRR 0.846).
-- **New:** `POST /api/v1/search/hybrid`: both retrievers run concurrently (each with its own
-  database session), results fused with Reciprocal Rank Fusion, duplicates removed, top K;
-  configurable fusion (the RRF constant, candidates per retriever, optional weights).
-- **Must be measured, not assumed:** Experiment B (dense only, sparse only, hybrid) on both
-  question sets; Experiment G (RRF constant and candidate counts); hybrid latency against the
-  slower retriever.
-- **Decisions to make:** the RRF constant (60 is the usual start), how many candidates each
-  retriever contributes, whether weights help, and whether hybrid becomes the default for
-  answers (Phase 12).
+Hybrid search: `POST /api/v1/search/hybrid` runs dense and sparse search concurrently (one
+database session each), both with the shared visibility rule and filters, and fuses them with
+`app/retrieval/fusion.py`: Reciprocal Rank Fusion by default (k 60, 20 candidates each, equal
+weights) or weighted min-max scores, duplicates merged, each result with both retrievers'
+ranks and scores, configurable per request and by settings (TD-081); Experiment G (23 fusion
+variants on the live API's rankings, EXP-G-1) and Experiment B (dense, sparse and hybrid end
+to end, EXP-B-1: all-question recall@10 0.80 / 0.78 → 0.89); 14 new tests (309 in total);
+documentation.
+Report: [phase-reports/BACKEND_PHASE_10_REPORT.md](phase-reports/BACKEND_PHASE_10_REPORT.md).
+
+## Phase 11 preview
+
+- **Builds on Phase 10:** hybrid candidates with the most evidence in the top 10, but a
+  weaker first place than the suited retriever (KI-051: MRR 0.594 / 0.690 against 0.622 /
+  0.846).
+- **New:** a cross-encoder reranker that reads the question and each candidate chunk
+  together and re-scores the hybrid candidates (top N); configurable (model, candidates,
+  on/off); latency tracking; `POST /search/retrieve` as the retrieval step answers will use.
+- **Must be measured, not assumed:** Experiment C (hybrid against hybrid + reranking) and
+  Experiment H (how many candidates to rerank) on both question sets; reranking latency on
+  this CPU.
+- **Decisions to make:** the model (local ONNX cross-encoders available through fastembed,
+  e.g. ms-marco MiniLM or bge-reranker; no paid service needed), candidate count, and the
+  latency budget.
 
 ## Required experiments
 

@@ -126,6 +126,17 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Privacy | Neither the question nor the words taken from it are logged; the log records the retriever, counts and timings | `SearchService` | server log of the live check searched for the code, its normalised form and a phrase: none found |
 | Resource limits | 1000-character questions, `top_k` ≤ 50; the cost of a keyword search grows with matched chunks (KNOWN_ISSUES KI-048) | `SearchRequest`, `bm25_query` | PERFORMANCE_REPORT, Phase 9 |
 
+### Added in Backend Phase 10 (hybrid retrieval)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Authentication | `POST /search/hybrid` needs an access token | `CurrentUser` | `test_hybrid_requests_are_checked` (401) |
+| Permission filtering | Both retrievers apply the shared visibility rule and filters before fusion, so fusion never sees a chunk the caller may not read; another user's document ID finds nothing | `HybridRetriever`, `search_scope` | `test_hybrid_keeps_the_visibility_rule_and_filters`, live check |
+| Input validation | Fusion overrides limited (method from a fixed list, `rrf_k` 0–1000, candidates 1–50, weights 0–10, not both 0); unknown fields, `retriever` and `min_score` refused | `HybridSearchRequest`, `FusionRequest` | `test_hybrid_requests_are_checked` (unit 9 cases, integration 6) |
+| Honest failure | If the embedding model cannot be loaded, 503 with the fixed message; no silent fallback to keyword-only results presented as hybrid | `SearchService` | `test_hybrid_answers_503_when_the_model_cannot_be_loaded` |
+| Resource limits | Each request runs at most two retrievers with at most 50 candidates each and holds at most two pooled connections (KNOWN_ISSUES KI-052) | `HybridRetriever` | code review; timings in PERFORMANCE_REPORT |
+| Privacy | The question is never logged; logs hold the retriever, counts and step timings | `SearchService._log` | live check: question, its normalised code and the phrase absent from the server log |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:

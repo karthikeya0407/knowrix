@@ -27,12 +27,12 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 | ID | Comparison | Status |
 |---|---|---|
 | A | Dense vs sparse retrieval | Run: keyword-search design (EXP-A-1), dense against sparse end to end (EXP-A-2) |
-| B | Dense-only vs hybrid retrieval | Not run |
+| B | Dense-only vs hybrid retrieval | Run: dense, sparse and hybrid end to end (EXP-B-1) |
 | C | Hybrid vs hybrid + reranking | Not run |
 | D | Chunking strategies | Run: chunk shape (EXP-D-1), search quality (EXP-D-2) |
 | E | Embedding models | Run: speed, size, limits (EXP-E-1); search quality and query prefixes (EXP-E-2) |
 | F | Top-K values | Partly: recall and context size at K = 1, 3, 5, 10 for dense search (EXP-E-2, EXP-D-2); the final K with token budgets and answers in Phases 12–13 |
-| G | RRF parameters | Not run |
+| G | RRF parameters | Run: RRF k, candidates, weights and min-max weighting (EXP-G-1) |
 | H | Reranking candidate sizes | Not run |
 | I | Context token budgets | Not run |
 | J | Abstention enabled vs disabled | Not run |
@@ -421,3 +421,99 @@ token usage, cost, observations and conclusion, so it can be reproduced.
   - Both take under 20 ms at this size; sparse grows with the corpus (KI-048).
 - **Conclusion:** neither retriever is enough alone, which is the case for hybrid retrieval
   with Reciprocal Rank Fusion (Phase 10, Experiment B), measured on both question sets.
+
+## EXP-G-1: Fusion parameters (RRF k, candidates, weights, normalised scores)
+
+- **Date:** 2026-12-20 (run by Claude)
+- **Phase:** Backend Phase 10
+- **Git commit:** code `56c016d` (`backend/experiments/fusion_variants.py`); corpus `f0aabfe`
+- **Dataset versions:** `knowrix-docs-retrieval` v1 (45 paraphrased) and
+  `knowrix-docs-keywords` v1 (25 keyword questions), as in EXP-A-1.
+- **Question:** how should dense and sparse results be fused?
+- **Method:** the corpus uploaded to the live server once; every question asked through
+  `POST /search` with `dense` and with `sparse`, top 50 each (the production rankings); then
+  fused offline with `app.retrieval.fusion` (the code the service uses) in each
+  configuration, top 10 scored as in EXP-E-2. "N each" = the first N of each list.
+
+| Variant | Paraphrased (45): recall@10 / MRR / NDCG@10 | Keywords (25) | All (70) |
+|---|---|---|---|
+| dense only | 0.804 / **0.622** / 0.614 | 0.793 / 0.479 / 0.533 | 0.800 / 0.571 / 0.585 |
+| sparse only | 0.667 / 0.442 / 0.473 | 0.980 / **0.846** / **0.847** | 0.779 / 0.586 / 0.607 |
+| RRF k 10, 10 each | 0.763 / 0.563 / 0.576 | 0.980 / 0.698 / 0.731 | 0.841 / 0.611 / 0.631 |
+| RRF k 10, 20 each | 0.826 / 0.585 / 0.608 | 1.000 / 0.692 / 0.736 | 0.888 / 0.623 / 0.653 |
+| RRF k 10, 50 each | **0.874** / 0.580 / 0.620 | 1.000 / 0.692 / 0.741 | **0.919** / 0.620 / 0.663 |
+| RRF k 30, 10 each | 0.763 / 0.574 / 0.584 | 0.980 / 0.698 / 0.731 | 0.841 / 0.619 / 0.637 |
+| RRF k 30, 20 each | 0.826 / 0.594 / 0.614 | 1.000 / 0.690 / 0.735 | 0.888 / 0.629 / 0.657 |
+| RRF k 30, 50 each | 0.852 / 0.591 / 0.623 | 0.947 / 0.686 / 0.721 | 0.886 / 0.625 / 0.658 |
+| RRF k 60, 10 each | 0.763 / 0.574 / 0.584 | 0.980 / 0.698 / 0.731 | 0.841 / 0.619 / 0.637 |
+| **RRF k 60, 20 each** (chosen) | 0.826 / 0.594 / 0.614 | **1.000** / 0.690 / 0.735 | 0.888 / 0.629 / 0.657 |
+| RRF k 60, 50 each | 0.859 / 0.591 / 0.626 | 0.947 / 0.686 / 0.721 | 0.890 / 0.625 / 0.660 |
+| RRF k 100, 10 each | 0.763 / 0.574 / 0.584 | 0.980 / 0.698 / 0.731 | 0.841 / 0.619 / 0.637 |
+| RRF k 100, 20 each | 0.826 / 0.594 / 0.614 | 1.000 / 0.690 / 0.735 | 0.888 / 0.629 / 0.657 |
+| RRF k 100, 50 each | 0.870 / 0.591 / 0.630 | 0.947 / 0.686 / 0.719 | 0.898 / 0.625 / 0.662 |
+| RRF k 60, 50 each, weights 2 : 1 | 0.848 / 0.584 / 0.616 | 0.947 / 0.643 / 0.692 | 0.883 / 0.605 / 0.643 |
+| RRF k 60, 50 each, weights 1 : 2 | 0.830 / 0.559 / 0.596 | 0.947 / 0.729 / 0.759 | 0.871 / 0.620 / 0.654 |
+| RRF k 60, 50 each, weights 1.5 : 1 | 0.848 / 0.586 / 0.617 | 0.947 / 0.675 / 0.709 | 0.883 / 0.617 / 0.650 |
+| min-max weighted 0.5 : 0.5, 20 each | 0.807 / 0.572 / 0.600 | 1.000 / 0.738 / 0.767 | 0.876 / 0.631 / 0.660 |
+| min-max weighted 0.7 : 0.3, 20 each | 0.811 / 0.684 / 0.665 | 0.980 / 0.648 / 0.688 | 0.871 / 0.671 / 0.673 |
+| min-max weighted 0.3 : 0.7, 20 each | 0.804 / 0.518 / 0.556 | 1.000 / 0.748 / 0.786 | 0.874 / 0.600 / 0.638 |
+| min-max weighted 0.5 : 0.5, 50 each | 0.863 / 0.582 / 0.622 | 1.000 / 0.735 / 0.773 | 0.912 / 0.637 / 0.676 |
+| min-max weighted 0.7 : 0.3, 50 each | 0.870 / **0.693** / **0.687** | 0.927 / 0.652 / 0.680 | 0.890 / **0.678** / **0.685** |
+| min-max weighted 0.3 : 0.7, 50 each | 0.811 / 0.521 / 0.561 | 1.000 / 0.770 / 0.806 | 0.879 / 0.610 / 0.648 |
+
+- **Latency:** fusion itself takes 0.1–0.5 ms (EXP-B-1); offline here.
+- **Token usage and cost:** none.
+- **Observations:**
+  - **Every fusion finds more evidence than either retriever alone** (all-question recall@10
+    0.84–0.92 against 0.78–0.80).
+  - **k barely matters with two lists:** k from 10 to 100 gave identical top 10s at 10 and
+    20 candidates; only at 50 candidates do the deeper ranks shift.
+  - **More candidates help paraphrases and hurt keywords:** deep dense ranks (11–50) collect
+    RRF points from both lists and push out sparse's exact hits (keyword recall 1.000 →
+    0.947 from 20 to 50 each).
+  - **Weights trade one question type for the other:** favouring dense raises paraphrased
+    MRR and lowers keywords, and the reverse; no weighting wins both.
+  - **No fusion keeps each set's best first place** (MRR below the suited retriever, KI-051).
+- **Conclusion:** **RRF, k 60, 20 candidates each, weights 1 : 1**: the standard method,
+  perfect keyword recall, all-question results within noise of the best variant, and no
+  dependence on score scales. Min-max weighting stays available per request (TD-081).
+
+## EXP-B-1: Dense only, sparse only and hybrid, end to end
+
+- **Date:** 2026-12-20 (run by Claude)
+- **Phase:** Backend Phase 10
+- **Git commit:** code `56c016d` (`retrieval_evaluation.py service --retriever hybrid
+  dense sparse`); corpus `f0aabfe`
+- **Dataset versions:** as EXP-G-1.
+- **Question:** does hybrid search through the real API do what the offline fusion
+  predicted, and what does it cost?
+- **Configurations compared:** `POST /search` (dense, sparse) and `POST /search/hybrid`
+  (defaults: RRF 60, 20 each) on the live server, `top_k` 10; 23 documents uploaded once,
+  each question asked 3 times for latency.
+
+| Retriever | Questions | recall@1 | recall@3 | recall@5 | recall@10 | precision@5 | MRR | NDCG@10 | Server p50 / p95 ms |
+|---|---|---|---|---|---|---|---|---|---|
+| dense | paraphrased (45) | **0.370** | 0.496 | 0.633 | 0.804 | 0.191 | **0.622** | 0.614 | 20.23 / 23.39 |
+| sparse | paraphrased (45) | 0.207 | 0.448 | 0.567 | 0.667 | 0.164 | 0.442 | 0.473 | 18.32 / 21.18 |
+| **hybrid** | paraphrased (45) | 0.319 | **0.544** | **0.652** | **0.826** | **0.200** | 0.594 | 0.614 | 32.81 / 45.02 |
+| dense | keywords (25) | 0.320 | 0.460 | 0.553 | 0.793 | 0.144 | 0.479 | 0.533 | 19.78 / 24.46 |
+| sparse | keywords (25) | **0.627** | **0.880** | **0.900** | 0.980 | **0.256** | **0.846** | **0.847** | 16.28 / 19.56 |
+| **hybrid** | keywords (25) | 0.407 | 0.653 | 0.847 | **1.000** | 0.224 | 0.690 | 0.735 | 31.50 / 42.73 |
+
+- **Latency (server log, 210 hybrid searches):** dense 29.84 ms and sparse 28.30 ms inside
+  hybrid, run concurrently; the retrieval step 31.88 ms; fusion 0.39 ms; total 32.30 ms
+  p50. Alone, in the same run: dense 20.18 ms (embedding 9.50, search 10.61), sparse
+  17.59 ms (analysis 1.88, search 15.68). An earlier run the same evening measured hybrid at
+  26.56 ms p50 (dense 17.66, sparse 14.04 alone); timings vary by about 20% between runs.
+- **Token usage and cost:** none.
+- **Observations:**
+  - The API reproduces EXP-G-1's chosen variant exactly in this run (an earlier run differed
+    by one rank on one question: KI-053).
+  - **Hybrid is never the worst and never misses keyword evidence** (recall@10 1.000), and
+    finds more paraphrased evidence than dense; but its first place is weaker than the
+    suited retriever's (KI-051).
+  - Running both concurrently saves 5–6 ms against running them one after the other, but
+    each slows down when they share the machine (KI-052).
+- **Conclusion:** hybrid retrieval is the best candidate generator for answers: the most
+  evidence in the top 10 for both kinds of question. Putting the best chunk first is the job
+  of reranking (Phase 11, Experiment C).

@@ -4,9 +4,9 @@ _Last updated: 2026-12-20_
 
 ## Current phase
 
-**Backend Phase 9: Sparse Retrieval Engine**: complete (2026-12-20). Report:
-[phase-reports/BACKEND_PHASE_9_REPORT.md](phase-reports/BACKEND_PHASE_9_REPORT.md).
-**Next: Backend Phase 10 (Hybrid Retrieval and RRF).**
+**Backend Phase 10: Hybrid Retrieval and RRF**: complete (2026-12-20). Report:
+[phase-reports/BACKEND_PHASE_10_REPORT.md](phase-reports/BACKEND_PHASE_10_REPORT.md).
+**Next: Backend Phase 11 (Cross-Encoder Reranking).**
 
 **Working mode since 2026-12-20:** the user told Claude to complete every phase itself
 ("COMPLETE ALL PHASES BY YOUR OWN … COMPLETE EVERY MINUTE STEP OF THE PROJECT BY YOUR
@@ -32,6 +32,22 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 7: Embedding Engine and Vector Storage | Complete (2026-12-20, built by Claude) |
 | Backend Phase 8: Dense Retrieval Engine | Complete (2026-12-20, built by Claude) |
 | Backend Phase 9: Sparse Retrieval Engine | Complete (2026-12-20, built by Claude) |
+| Backend Phase 10: Hybrid Retrieval and RRF | Complete (2026-12-20, built by Claude) |
+
+## Backend Phase 10 checklist
+
+Started and finished 2026-12-20, built by Claude. Decision: TECHNICAL_DECISIONS TD-081.
+
+- [x] `app/retrieval/fusion.py` (RRF, weighted min-max, duplicates, deterministic ties)
+- [x] Experiment G (EXP-G-1): 23 fusion variants on the live API's rankings
+- [x] `HybridRetriever` (concurrent, one session each, weight 0 skips), `SessionFactoryDep`,
+      `POST /search/hybrid`, `HybridSearchRequest` / `FusionRequest`, settings,
+      `.env.example`; evaluation helper `uploaded_corpus`
+- [x] 14 new tests; **309 passed**; Ruff clean; no migration needed
+- [x] Experiment B (EXP-B-1) end to end, twice; step timings from the server log
+- [x] Live check on port 8001 with the real model; throwaway accounts removed
+- [x] Documentation and the Phase 10 report
+- [x] Code and documentation committed and pushed (secret scan clean)
 
 ## Backend Phase 9 checklist
 

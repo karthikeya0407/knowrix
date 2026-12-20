@@ -495,6 +495,38 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Fix:** a per-document language and configuration if documents in other languages
   arrive (needs a migration; the master instruction asks for English first).
 
+## Hybrid retrieval (Backend Phase 10)
+
+### KI-051: Hybrid search puts the best answer first less often than the better retriever
+
+- **Status:** Open, until reranking (Phase 11)
+- **Detail:** fusion finds more evidence in the top 10 (recall@10 0.888 against 0.800 for
+  dense) but on each question set its MRR is below the retriever that suits that set:
+  paraphrased 0.594 against dense 0.622, keywords 0.690 against sparse 0.846. RRF rewards
+  chunks both retrievers like, and the single best match of one retriever can drop a few
+  places.
+- **Fix:** a cross-encoder reranker over the fused candidates (Phase 11), measured on both
+  question sets.
+
+### KI-052: A hybrid search uses two database connections and costs about as much as both
+
+- **Status:** Accepted
+- **Detail:** dense and sparse run concurrently in two sessions, so a hybrid search holds two
+  pooled connections for ~30 ms (pool: 5 + 10). Running together, each retriever slows down
+  (same event loop, CPU and database): measured 26–32 ms p50 for hybrid against 18–20 ms
+  (dense) and 14–18 ms (sparse) alone; sequentially they would take 32–38 ms.
+- **Fix:** watch pool waits under load (Phase 16); keyword search speed (KI-048) dominates on
+  large corpora.
+
+### KI-053: Dense results can differ slightly between index builds
+
+- **Status:** Accepted (expected of approximate search)
+- **Detail:** HNSW is approximate, and the index is built in the order chunks arrive, which
+  changes from upload to upload. Two runs of the same evaluation differed by one question's
+  rank in hybrid search (MRR 0.598 against 0.594 on the paraphrased set). Exact and HNSW
+  dense search still gave identical metrics in each run.
+- **Fix:** none needed; differences under 0.01 between runs are not treated as real.
+
 ## Bugs
 
 None open.

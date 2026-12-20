@@ -193,6 +193,24 @@ dense search (under 20 ms). It grows linearly with the chunks one user can searc
 0.1 s at 5,000 chunks and 0.4 s at 22,000. KNOWN_ISSUES KI-048 records the options (a real
 inverted index in the project's own database image, or pruning very common words).
 
+## Backend Phase 10
+
+**No load benchmarks were run.** Single measurements on the same laptop, live server, 451
+chunks, 70 questions × 3:
+
+| Observation | Value | How |
+|---|---|---|
+| `POST /search/hybrid` (RRF 60, 20 each) | server p50 32.81 / p95 45.02 ms (paraphrased), 31.50 / 42.73 ms (keywords); earlier run 26.78 / 31.96 and 26.27 / 30.34 ms | EXPERIMENT_LOG EXP-B-1 |
+| Inside hybrid (server log, 210 searches, p50) | dense 29.84 ms and sparse 28.30 ms concurrently; retrieval step 31.88 ms; **fusion 0.39 ms**; total 32.30 ms | EXP-B-1 |
+| Same run, alone | dense 20.18 ms (embedding 9.50 + search 10.61), sparse 17.59 ms (analysis 1.88 + search 15.68): one after the other ≈ 37.8 ms | EXP-B-1 |
+| Live check, first hybrid search after start | 39.91 ms (dense 38.08, sparse 35.37, fusion 0.13) | Phase 10 live check |
+| Full test suite (309 tests) | 57.24 s (a server was running at the same time) | `pytest` summary |
+
+**What this means:** hybrid search costs about the slower retriever plus the slowdown of
+running both together (they share one event loop, the CPU and the database): 26–33 ms here,
+5–6 ms less than running them one after the other. Fusion is negligible. On large corpora
+keyword search's growth (KI-048) will dominate hybrid latency.
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`
@@ -249,7 +267,8 @@ inverted index in the project's own database image, or pruning very common words
 | Metric | Phase |
 |---|---|
 | `hnsw.ef_search` against recall on a larger real corpus | 14 |
-| Retrieval latency (hybrid, reranking; dense and sparse done in Phases 8–9) | 10–11 |
+| Retrieval latency of reranking (dense, sparse, hybrid done in Phases 8–10) | 11 |
+| Hybrid search under concurrent load (pool waits, two connections per request, KI-052) | 16 |
 | Keyword search on a large corpus after KI-048 is addressed | 16, 19 |
 | LLM latency, token usage, cost per query | 12 |
 | p50 / p95 latency, throughput, error rate, resource usage | 16 |

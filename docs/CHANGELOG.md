@@ -135,6 +135,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-20: Question set `knowrix_keywords_v1.json` (25 keyword questions);
   `experiments/sparse_variants.py`; the service evaluation compares retrievers and question
   sets (EXP-A-1, EXP-A-2).
+- 2026-12-20: Hybrid search: `POST /api/v1/search/hybrid` runs dense and sparse search
+  concurrently and fuses them (RRF k 60, 20 candidates each by default, or weighted min-max
+  scores), with each retriever's rank and score per result (`fusion.py`, `HybridRetriever`;
+  TD-081).
+- 2026-12-20: Settings `KNOWRIX_SEARCH_HYBRID_METHOD`, `KNOWRIX_SEARCH_RRF_K`,
+  `KNOWRIX_SEARCH_HYBRID_CANDIDATES`, `KNOWRIX_SEARCH_HYBRID_DENSE_WEIGHT`,
+  `KNOWRIX_SEARCH_HYBRID_SPARSE_WEIGHT`.
+- 2026-12-20: `experiments/fusion_variants.py` (EXP-G-1); the service evaluation can run
+  hybrid search (EXP-B-1).
 
 ### Changed
 
@@ -185,6 +194,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-20: Search responses carry `ranking` (sparse) and may have `model: null`; a
   result's `score` scale depends on the retriever (TD-080). The visibility rule for searches
   moved to `app/repositories/search_scope.py`, shared by dense and sparse search.
+- 2026-12-20: The corpus upload of the service evaluation is a reusable helper
+  (`uploaded_corpus`); search responses may carry `fusion` and results `sources`.
 
 ### Fixed
 

@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 9.0, end of Backend Phase 9 (2026-12-20). The system-wide target design is in
+_Version 10.0, end of Backend Phase 10 (2026-12-20). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -52,7 +52,7 @@ backend/
 │   │           ├── health.py       # /health, /health/ready
 │   │           ├── auth.py         # /auth/register, /login, /refresh, /logout, /me
 │   │           ├── documents.py    # /documents: upload, versions, list, get, status, process, content, chunks, chunks/preview, embeddings, delete
-│   │           └── search.py       # POST /search (dense retrieval)
+│   │           └── search.py       # POST /search (dense or sparse), POST /search/hybrid
 │   ├── schemas/
 │   │   ├── health.py               # HealthResponse, CheckResult, ReadinessResponse
 │   │   ├── auth.py                 # Register/Login/Refresh requests, TokenResponse, UserResponse
@@ -115,6 +115,8 @@ backend/
 │       ├── base.py                 # SearchFilters, RetrievedChunk (shared by every retriever), RetrievalResult
 │       ├── dense.py                # DenseRetriever: embed the question, nearest vectors, 0–1 scores, timings
 │       ├── sparse.py               # SparseRetriever: question words and phrases, BM25 ranking, timings
+│       ├── fusion.py               # RRF and weighted min-max fusion, duplicates merged (pure functions)
+│       ├── hybrid.py               # HybridRetriever: both retrievers concurrently (two sessions), fused, sources
 │       ├── text_search.py          # the SQL functions that make text searchable; phrases; safe tsquery text
 │       ├── metrics.py              # Precision@K, Recall@K, reciprocal rank, NDCG@K
 │       └── evaluation.py           # question sets, evidence located in the text, relevance by overlap, scoring
@@ -141,6 +143,7 @@ backend/
 │   ├── test_embedding_engine.py    # 18 tests (one uses the real model if downloaded)
 │   ├── test_retrieval.py           # 19 tests (one checks both question sets against the pinned docs)
 │   ├── test_text_search.py         # 7 tests (one checks the migration's SQL)
+│   ├── test_fusion.py              # 9 tests (fusion worked out by hand; hybrid request rules)
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 10 tests
@@ -150,13 +153,15 @@ backend/
 │       ├── test_chunks.py          # 11 tests
 │       ├── test_embeddings.py      # 11 tests
 │       ├── test_search.py          # 9 tests
-│       └── test_sparse_search.py   # 9 tests
+│       ├── test_sparse_search.py   # 9 tests
+│       └── test_hybrid_search.py   # 5 tests
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
 │   ├── vector_index_benchmark.sql  # HNSW vs IVFFlat vs exact search (run with psql in knowrix_scratch)
 │   ├── retrieval_evaluation.py     # Experiments E/D part 2 (memory); the search service, dense and sparse (service, EXP-A-2)
-│   └── sparse_variants.py          # Experiment A part 1: keyword-search designs in knowrix_scratch
+│   ├── sparse_variants.py          # Experiment A part 1: keyword-search designs in knowrix_scratch
+│   └── fusion_variants.py          # Experiments B / G: fusion variants on the live API's rankings
 ├── evaluation/
 │   └── datasets/                   # questions with evidence quotes in docs/ at f0aabfe
 │       ├── knowrix_docs_v1.json    # 45 paraphrased questions
@@ -172,8 +177,8 @@ backend/
 Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: hybrid retrieval and
-reranking in `retrieval/` (10–11), `generation/` (12–13), the evaluation engine (14),
+Planned additions follow the modules in the master instruction: reranking in `retrieval/`
+(11), `generation/` (12–13), the evaluation engine (14),
 `workers/` (15).
 
 ## Request lifecycle
@@ -419,6 +424,28 @@ POST /search {"retriever": "sparse"} ─► SearchRequest (min_score refused) �
 | `search_scope.py` | One visibility rule for both retrievers, so they cannot disagree on what a user may see |
 | `SparseRetriever` | Same interface and result type as `DenseRetriever`; Phase 10 runs both and fuses them |
 
+## Hybrid retrieval (Phase 10)
+
+```
+POST /search/hybrid ─► HybridSearchRequest (fusion overrides checked) ─► SearchService
+   (owner filter; FusionSettings = request values or KNOWRIX_SEARCH_HYBRID_* defaults)
+   ─► HybridRetriever.retrieve (needs the app's session factory: SessionFactoryDep)
+        ├─ asyncio.gather ──┬─► session A ─► DenseRetriever  (top max(candidates, top_k))
+        │                   └─► session B ─► SparseRetriever (same, same scope + filters)
+        │   (a retriever with weight 0 is skipped; any error is raised: 503 for the model)
+        ├─► fusion.fuse: RRF Σ w/(k + rank) or weighted min-max; duplicates merged;
+        │   ties: best single rank, then chunk ID
+        └─► top K RetrievedChunk with fused score and sources {dense, sparse: rank, score}
+   ─► SearchResponse (retriever "hybrid", model, ranking, fusion, timings: dense, sparse,
+      retrieval, fusion, total)
+```
+
+| Piece | Role |
+|---|---|
+| `fusion.py` | Pure functions, so experiments fuse exactly as the service does (EXP-G-1) |
+| `HybridRetriever` | Reuses both retrievers unchanged; one session each, because one session cannot run two queries at once |
+| `sources` | Explains each result: which retriever found it and where; Phase 11's reranker starts from these candidates |
+
 ## Configuration
 
 `Settings` in `app/core/config.py` reads, in priority order: values passed in code (tests),
@@ -462,6 +489,10 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_SEARCH_HNSW_EF_SEARCH` | unset | 1 – 1000: HNSW candidates per search; unset = pgvector's 40 |
 | `KNOWRIX_SEARCH_BM25_K1` | `1.2` | above 0, at most 10: how fast repeated words stop adding to a keyword score (TD-079) |
 | `KNOWRIX_SEARCH_BM25_B` | `0.75` | 0 – 1: how much longer chunks are held back in keyword search |
+| `KNOWRIX_SEARCH_HYBRID_METHOD` | `rrf` | `rrf` or `weighted`: how hybrid search fuses (TD-081) |
+| `KNOWRIX_SEARCH_RRF_K` | `60` | 0 – 1000: the RRF constant |
+| `KNOWRIX_SEARCH_HYBRID_CANDIDATES` | `20` | 1 – 50: chunks each retriever contributes to fusion |
+| `KNOWRIX_SEARCH_HYBRID_DENSE_WEIGHT`, `..._SPARSE_WEIGHT` | `1.0` | 0 – 10: each retriever's weight in fusion |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -483,7 +514,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 9
+## Design principles applied in Phases 1 to 10
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.

@@ -575,6 +575,36 @@ retriever, `min_score` with sparse), `test_the_question_set_is_well_formed` and
 `test_every_evidence_quote_is_in_the_pinned_corpus` (also the 25 keyword questions and their
 35 quotes). 16 new tests, 295 in total; all 279 earlier tests still pass.
 
+## Backend Phase 10 results
+
+Windows 11, Python 3.12.10, pytest 9.2.0, PostgreSQL 18.7 with pgvector 0.8.7 in Docker.
+No new dependencies. Built, run and checked by Claude.
+
+| Run | Result |
+|---|---|
+| 2026-12-20, fusion unit tests, first run | **9 passed** |
+| 2026-12-20, hybrid integration tests, first run | **5 passed** |
+| 2026-12-20, full suite | **309 passed, 0 failed, 0 skipped** in 57.24 s (an API server ran at the same time) |
+| 2026-12-20, Experiment G (fusion variants) | 140 searches (70 questions × dense and sparse, top 50) on the live server, 23 fusion variants offline |
+| 2026-12-20, Experiment B (service) | 2 runs × 3 retrievers × 70 questions × 3 rounds, 0 errors; hybrid reproduces the offline variant (one run differed by one rank on one question, KI-053) |
+| 2026-12-20, live check | the chunk answering both halves of a question first (ranked 1 by both retrievers, score 2/61); weighted fusion; another user 0 results (also by ID); no login 401; both weights 0 → 422; question absent from the server log |
+
+### New tests
+
+| File | Test | Checks | Result |
+|---|---|---|---|
+| test_fusion.py | `test_rrf_adds_one_over_k_plus_rank_from_each_list` | RRF scores by hand; deterministic order for ties | ✅ |
+| test_fusion.py | `test_duplicates_become_one_result_with_every_source`, `test_a_list_repeating_an_item_counts_its_best_place_once` | duplicate merging and `sources` | ✅ × 2 |
+| test_fusion.py | `test_weights_and_k_change_the_order`, `test_bad_fusion_settings_are_refused` | weights, k = 0; missing or negative weights, negative k, unknown method | ✅ × 2 |
+| test_fusion.py | `test_scores_are_normalised_within_one_list`, `test_weighted_fusion_sums_normalised_scores`, `test_empty_lists_fuse_to_nothing` | min-max normalisation and weighted fusion by hand | ✅ × 3 |
+| test_fusion.py | `test_hybrid_requests_are_checked` | 9 invalid hybrid requests | ✅ |
+| integration/test_hybrid_search.py | `test_hybrid_fuses_both_retrievers_with_rrf` | response fields; no duplicates; every `sources` rank equals that retriever's own rank from `POST /search`; every score equals Σ 1/(60 + rank) | ✅ |
+| integration/test_hybrid_search.py | `test_fusion_can_be_configured_per_request` | weighted method (scores 0–2); `rrf_k` and candidates; dense weight 0 skips dense and gives exactly the keyword order | ✅ |
+| integration/test_hybrid_search.py | `test_hybrid_keeps_the_visibility_rule_and_filters` | filters; isolation; administrators; deleted documents | ✅ |
+| integration/test_hybrid_search.py | `test_hybrid_requests_are_checked`, `test_hybrid_answers_503_when_the_model_cannot_be_loaded` | 6 × 422, 401; stop-word question still answered by dense; 503 with the fixed message | ✅ × 2 |
+
+**Changed tests:** none. 14 new tests, 309 in total; all 295 earlier tests still pass.
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),

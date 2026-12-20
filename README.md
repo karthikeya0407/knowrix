@@ -4,15 +4,15 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 9 (Sparse Retrieval Engine) is complete: a tested
+> **Status:** Backend Phase 10 (Hybrid Retrieval and RRF) is complete: a tested
 > FastAPI backend on PostgreSQL + pgvector with registration, login, roles, document upload
 > and versioning with ownership checks, background reading of PDF, Word, HTML, Markdown and
 > text files into clean text blocks that remember their page and section, chunking with four
 > measured strategies, and a local embedding model (`BAAI/bge-small-en-v1.5`) whose versioned
-> vectors are stored with an HNSW index, and search (`POST /api/v1/search`) by meaning
-> (dense) or by words (sparse: BM25 over PostgreSQL full-text search), each measured on 70
-> evaluation questions: dense wins on paraphrased questions, sparse on exact names and codes.
-> Hybrid search follows (Phase 10). See
+> vectors are stored with an HNSW index, and search by meaning (dense), by words (sparse:
+> BM25 over PostgreSQL full-text search) or both fused with Reciprocal Rank Fusion
+> (`POST /api/v1/search/hybrid`), measured on 70 evaluation questions: hybrid finds the most
+> evidence (recall@10 0.89 against 0.80). Reranking follows (Phase 11). See
 > [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
@@ -101,11 +101,11 @@ PowerShell.
    Hugging Face into `backend/.models/` on first use (67 MB, ignored by Git); see which model
    made a document's vectors with `GET /api/v1/documents/{id}/embeddings` (settings:
    `KNOWRIX_EMBEDDING_*`). Search your ready documents with `POST /api/v1/search`
-   by meaning (default) or by words with `"retriever": "sparse"` (settings:
-   `KNOWRIX_SEARCH_*`). Run one server process only for now
+   by meaning (default) or by words with `"retriever": "sparse"`, or both at once with
+   `POST /api/v1/search/hybrid` (settings: `KNOWRIX_SEARCH_*`). Run one server process only for now
    ([KNOWN_ISSUES](docs/KNOWN_ISSUES.md) KI-026).
 
-3. Run the tests and checks (the 100 integration tests need the database; without it they are
+3. Run the tests and checks (the 105 integration tests need the database; without it they are
    skipped):
 
    ```powershell

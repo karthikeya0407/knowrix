@@ -698,6 +698,90 @@ mentions form TRV-204; one chunk contains the code):
 | 422 | `validation_error` | A rule above broken, an unknown field or retriever, or `min_score` with `sparse` |
 | 503 | `service_unavailable` | "Search is not available right now. Try again later." (dense search: the embedding model could not be loaded, e.g. no network for its first download) |
 
+### `POST /api/v1/search/hybrid`: semantic and keyword search together
+
+Needs `Authorization: Bearer <access_token>`. Runs dense and sparse search **at the same
+time** and fuses their results into one list (TECHNICAL_DECISIONS TD-081): by default with
+Reciprocal Rank Fusion (each chunk scores Σ weight / (k + rank) over the retrievers that
+found it), so a chunk both retrievers rank high comes first, and a chunk only one of them
+finds can still make the list. It found more evidence in the top 10 than either retriever
+alone on both question sets (EXPERIMENT_LOG EXP-B-1). Same visibility rule as `POST
+/search`: the newest version of your ready documents (every user's for administrators).
+
+**Request** (only `query` is required):
+
+```json
+{
+  "query": "Who approves business class? See form TRV-204",
+  "top_k": 2,
+  "filters": {"content_types": ["text/markdown"]},
+  "fusion": {"method": "rrf", "rrf_k": 60, "candidates": 20, "dense_weight": 1.0, "sparse_weight": 1.0}
+}
+```
+
+| Field | Rules | Default |
+|---|---|---|
+| `query`, `top_k`, `filters` | as in `POST /search` | |
+| `fusion.method` | `rrf` (by rank) or `weighted` (each list's scores normalised to 0–1, then a weighted sum) | `KNOWRIX_SEARCH_HYBRID_METHOD` (`rrf`) |
+| `fusion.rrf_k` | 0–1000; RRF only. Larger = first places count less | `KNOWRIX_SEARCH_RRF_K` (60) |
+| `fusion.candidates` | 1–50 chunks each retriever contributes (at least `top_k` are always used) | `KNOWRIX_SEARCH_HYBRID_CANDIDATES` (20) |
+| `fusion.dense_weight`, `fusion.sparse_weight` | 0–10, not both 0. A retriever with weight 0 is not run | `KNOWRIX_SEARCH_HYBRID_DENSE_WEIGHT` / `_SPARSE_WEIGHT` (1.0) |
+
+`retriever` and `min_score` are not accepted here (422): fused scores have no fixed scale.
+
+**200 OK** (a real response from the Phase 10 live check; a travel policy whose first chunk
+answers both halves of the question):
+
+```json
+{
+  "retriever": "hybrid",
+  "model": {"model": "BAAI/bge-small-en-v1.5", "version": "aa8f8b060edb00e03bfdd08813a2949946c8ba55", "dimensions": 384},
+  "ranking": {"method": "bm25", "k1": 1.2, "b": 0.75},
+  "fusion": {"method": "rrf", "candidates": 20, "k": 60, "weights": {"dense": 1.0, "sparse": 1.0}},
+  "top_k": 2,
+  "results": [
+    {
+      "rank": 1,
+      "score": 0.03278689,
+      "chunk_id": "01a29443-5f46-7e77-90d0-e7e25bd9e8fe",
+      "document_id": "01a29443-5ed9-7942-b6a2-88b3b7557409",
+      "document_title": "travel-policy",
+      "filename": "travel-policy.md",
+      "content_type": "text/markdown",
+      "version_number": 1,
+      "chunk_index": 0,
+      "content": "Travel policy\n\nForm TRV-204 is used for every booking; set TRAVEL_DESK_EMAIL in the booking tool.\n\nEmployees book flights through the travel desk at least ten days before the trip.\nEconomy class is the rule; business class needs approval from a director.",
+      "token_count": 61,
+      "page_number": null,
+      "start_char": 0,
+      "end_char": 254,
+      "metadata": {"pages": [], "section": "Travel policy", "block_kinds": ["heading", "paragraph"]},
+      "sources": {
+        "dense": {"rank": 1, "score": 0.730542},
+        "sparse": {"rank": 1, "score": 4.379359}
+      }
+    }
+  ],
+  "timings_ms": {"dense": 38.08, "sparse": 35.37, "retrieval": 39.78, "fusion": 0.13, "total": 39.91}
+}
+```
+
+- `score` is the fused score: with RRF, Σ weight / (k + rank) (here 1/61 + 1/61 = 0.0328);
+  with `weighted`, from 0 to the sum of the weights. Compare it only within one list.
+- `sources` says where each retriever placed the chunk, with that retriever's own score
+  (cosine 0–1 for dense, BM25 for sparse). A retriever missing from `sources` did not find
+  it among its candidates.
+- `model`, `ranking` and `fusion` describe how the list was made, for reproducing it.
+- `timings_ms`: each retriever's own time (they run at the same time), the retrieval step
+  (the slower of the two plus scheduling), fusion, and the total.
+- A question made only of very common words still gets dense results.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `authentication_failed` | No or invalid access token |
+| 422 | `validation_error` | A rule above broken, an unknown field, or both weights 0 |
+| 503 | `service_unavailable` | "Search is not available right now. Try again later." (the embedding model could not be loaded). Hybrid search never quietly falls back to keyword search |
+
 ## Endpoints
 
 ### `GET /api/v1/health`: liveness
@@ -829,12 +913,13 @@ back, because it might be a password or token.
 ## Planned endpoints
 
 From the master instruction. Each is designed and documented in the phase that builds it.
-The auth group (Phase 3), the documents group (Phases 4 to 7) and `POST /search` (dense in
-Phase 8, sparse in Phase 9) are built and documented above.
+The auth group (Phase 3), the documents group (Phases 4 to 7), `POST /search` (dense in
+Phase 8, sparse in Phase 9) and `POST /search/hybrid` (Phase 10) are built and documented
+above.
 
 | Group | Endpoints | Phase |
 |---|---|---|
-| Search | `POST /search/hybrid`, `POST /search/retrieve` (`POST /search` is built, Phases 8–9) | 10–11 |
+| Search | `POST /search/retrieve` (`POST /search` and `POST /search/hybrid` are built, Phases 8–10) | 11 |
 | Chat | `POST /chat`, `GET /chat/conversations`, `GET /chat/conversations/{conversation_id}`, `GET /chat/conversations/{conversation_id}/messages` | 12–13 |
 | Evaluation | `POST /evaluation/run`, `GET /evaluation/runs`, `GET /evaluation/runs/{run_id}` | 14 |
 
