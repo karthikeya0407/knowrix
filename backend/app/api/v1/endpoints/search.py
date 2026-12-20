@@ -1,11 +1,16 @@
-"""Search endpoints: `POST /search`, semantic (dense) or keyword (sparse) search over your own
-documents."""
+"""Search endpoints over your own documents: `POST /search` (semantic or keyword search) and
+`POST /search/hybrid` (both at once, fused)."""
 
 from fastapi import APIRouter
 
-from app.api.dependencies import CurrentUser, EmbedderDep, SettingsDep
+from app.api.dependencies import CurrentUser, EmbedderDep, SessionFactoryDep, SettingsDep
 from app.db.session import SessionDep
-from app.schemas.search import SearchRequest, SearchResponse, SearchResultResponse
+from app.schemas.search import (
+    HybridSearchRequest,
+    SearchRequest,
+    SearchResponse,
+    SearchResultResponse,
+)
 from app.services.search import SearchService
 
 router = APIRouter(prefix="/search", tags=["search"])
@@ -27,6 +32,30 @@ async def search(
         retriever=body.retriever,
         model=result.model,
         ranking=result.ranking,
+        top_k=top_k,
+        results=[SearchResultResponse.model_validate(item) for item in result.results],
+        timings_ms=result.timings_ms,
+    )
+
+
+@router.post("/hybrid", response_model=SearchResponse)
+async def hybrid_search(
+    body: HybridSearchRequest,
+    user: CurrentUser,
+    session: SessionDep,
+    settings: SettingsDep,
+    embedder: EmbedderDep,
+    session_factory: SessionFactoryDep,
+) -> SearchResponse:
+    """Semantic and keyword search at the same time, fused into one list (Reciprocal Rank
+    Fusion by default), best first. Each result says where each retriever placed it."""
+    service = SearchService(session, settings, user, embedder, session_factory)
+    top_k, result = await service.hybrid_search(body)
+    return SearchResponse(
+        retriever="hybrid",
+        model=result.model,
+        ranking=result.ranking,
+        fusion=result.fusion,
         top_k=top_k,
         results=[SearchResultResponse.model_validate(item) for item in result.results],
         timings_ms=result.timings_ms,

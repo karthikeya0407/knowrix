@@ -1,8 +1,11 @@
-"""Searching the caller's documents: dense (semantic, Phase 8) or sparse (keyword, Phase 9)."""
+"""Searching the caller's documents: dense (semantic, Phase 8), sparse (keyword, Phase 9) or
+hybrid (both, fused, Phase 10)."""
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.exceptions import ServiceUnavailableError
@@ -10,8 +13,9 @@ from app.embeddings.base import EmbeddingError, EmbeddingModel
 from app.models import User
 from app.retrieval.base import RetrievalResult, SearchFilters
 from app.retrieval.dense import DenseRetriever
+from app.retrieval.hybrid import FusionSettings, HybridRetriever
 from app.retrieval.sparse import SparseRetriever
-from app.schemas.search import SearchRequest
+from app.schemas.search import HybridSearchRequest, SearchFiltersRequest, SearchRequest
 from app.services.documents import ADMIN_ROLE
 
 logger = logging.getLogger(__name__)
@@ -21,7 +25,12 @@ SEARCH_UNAVAILABLE = "Search is not available right now. Try again later."
 
 class SearchService:
     def __init__(
-        self, session: AsyncSession, settings: Settings, user: User, embedder: EmbeddingModel
+        self,
+        session: AsyncSession,
+        settings: Settings,
+        user: User,
+        embedder: EmbeddingModel,
+        session_factory: async_sessionmaker[AsyncSession] | None = None,
     ) -> None:
         self.settings = settings
         self.user = user
@@ -29,41 +38,91 @@ class SearchService:
         self.owner_filter = None if user.role.name == ADMIN_ROLE else user.id
         self.dense = DenseRetriever(session, embedder, ef_search=settings.search_hnsw_ef_search)
         self.sparse = SparseRetriever(session, k1=settings.search_bm25_k1, b=settings.search_bm25_b)
+        # Hybrid search runs both retrievers at once, each in a session of its own.
+        self.hybrid = (
+            HybridRetriever(
+                session_factory,
+                embedder,
+                ef_search=settings.search_hnsw_ef_search,
+                k1=settings.search_bm25_k1,
+                b=settings.search_bm25_b,
+            )
+            if session_factory is not None
+            else None
+        )
 
     async def search(self, request: SearchRequest) -> tuple[int, RetrievalResult]:
-        """Returns the top K used and the results. The question text (and the words taken
-        from it) are never logged."""
+        """Dense or sparse search. Returns the top K used and the results. The question text
+        (and the words taken from it) are never logged."""
         top_k = request.top_k or self.settings.search_default_top_k
-        filters = SearchFilters()
-        if request.filters is not None:
-            filters = SearchFilters(
-                document_ids=tuple(request.filters.document_ids)
-                if request.filters.document_ids
-                else None,
-                content_types=tuple(request.filters.content_types)
-                if request.filters.content_types
-                else None,
-            )
+        filters = _filters(request.filters)
         if request.retriever == "sparse":
             result = await self.sparse.retrieve(request.query, self.owner_filter, top_k, filters)
         else:
-            try:
+            async with _model_errors_become_503():
                 result = await self.dense.retrieve(
                     request.query, self.owner_filter, top_k, filters, request.min_score
                 )
-            except EmbeddingError as exc:
-                logger.warning(
-                    "search failed: embedding model unavailable (%s)", type(exc).__name__
-                )
-                raise ServiceUnavailableError(SEARCH_UNAVAILABLE) from exc
+        self._log(request.retriever, top_k, request.filters is not None, result)
+        return top_k, result
+
+    async def hybrid_search(self, request: HybridSearchRequest) -> tuple[int, RetrievalResult]:
+        """Dense and sparse search at once, fused (TD-081). Returns the top K used and the
+        results."""
+        if self.hybrid is None:
+            raise RuntimeError("hybrid search needs a session factory")
+        top_k = request.top_k or self.settings.search_default_top_k
+        asked = request.fusion
+        defaults = self.settings
+        fusion = FusionSettings(
+            method=(asked and asked.method) or defaults.search_hybrid_method,
+            k=_given(asked and asked.rrf_k, defaults.search_rrf_k),
+            candidates=_given(asked and asked.candidates, defaults.search_hybrid_candidates),
+            weights={
+                "dense": _given(asked and asked.dense_weight, defaults.search_hybrid_dense_weight),
+                "sparse": _given(
+                    asked and asked.sparse_weight, defaults.search_hybrid_sparse_weight
+                ),
+            },
+        )
+        async with _model_errors_become_503():
+            result = await self.hybrid.retrieve(
+                request.query, self.owner_filter, top_k, _filters(request.filters), fusion
+            )
+        self._log("hybrid", top_k, request.filters is not None, result)
+        return top_k, result
+
+    def _log(self, retriever: str, top_k: int, filtered: bool, result: RetrievalResult) -> None:
         logger.info(
             "search finished",
             extra={
-                "retriever": request.retriever,
+                "retriever": retriever,
                 "results": len(result.results),
                 "top_k": top_k,
-                "filtered": request.filters is not None,
+                "filtered": filtered,
                 **{f"{step}_ms": ms for step, ms in result.timings_ms.items()},
             },
         )
-        return top_k, result
+
+
+def _given(value, default):
+    """The request's value if it gave one (0 counts), else the server's default."""
+    return default if value is None else value
+
+
+def _filters(requested: SearchFiltersRequest | None) -> SearchFilters:
+    if requested is None:
+        return SearchFilters()
+    return SearchFilters(
+        document_ids=tuple(requested.document_ids) if requested.document_ids else None,
+        content_types=tuple(requested.content_types) if requested.content_types else None,
+    )
+
+
+@asynccontextmanager
+async def _model_errors_become_503() -> AsyncIterator[None]:
+    try:
+        yield
+    except EmbeddingError as exc:
+        logger.warning("search failed: embedding model unavailable (%s)", type(exc).__name__)
+        raise ServiceUnavailableError(SEARCH_UNAVAILABLE) from exc

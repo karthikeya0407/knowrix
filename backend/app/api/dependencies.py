@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationError, PermissionDeniedError
@@ -33,6 +34,15 @@ def get_embedder(request: Request) -> EmbeddingModel:
 
 
 EmbedderDep = Annotated[EmbeddingModel, Depends(get_embedder)]
+
+
+def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
+    """Makes extra sessions, for work that runs concurrently inside one request (hybrid
+    search runs dense and sparse search at the same time; one session cannot)."""
+    return request.app.state.database.session_factory
+
+
+SessionFactoryDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
 
 
 async def get_current_user(

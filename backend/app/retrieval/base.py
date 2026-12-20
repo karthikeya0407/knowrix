@@ -37,6 +37,8 @@ class RetrievedChunk:
     start_char: int | None
     end_char: int | None
     metadata: dict[str, Any] = field(default_factory=dict)
+    # Hybrid search only: retriever name → {"rank", "score"} where that retriever placed it.
+    sources: dict[str, dict[str, float]] | None = None
 
 
 @dataclass(frozen=True)
@@ -49,3 +51,5 @@ class RetrievalResult:
     timings_ms: dict[str, float]
     # How keyword results were ranked (sparse search: method and parameters), else None.
     ranking: dict[str, Any] | None = None
+    # How results were fused (hybrid search: method and parameters), else None.
+    fusion: dict[str, Any] | None = None

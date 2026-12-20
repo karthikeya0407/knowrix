@@ -110,6 +110,13 @@ class Settings(BaseSettings):
     # to the score; b = how much longer chunks are held back (0 = not at all, 1 = fully).
     search_bm25_k1: float = Field(default=1.2, gt=0, le=10)
     search_bm25_b: float = Field(default=0.75, ge=0, le=1)
+    # Hybrid search (TD-081): how dense and sparse results are fused, and how many each
+    # retriever contributes. RRF k = 60 and 20 candidates each won EXP-B-1 / EXP-G-1.
+    search_hybrid_method: Literal["rrf", "weighted"] = "rrf"
+    search_rrf_k: int = Field(default=60, ge=0, le=1000)
+    search_hybrid_candidates: int = Field(default=20, ge=1, le=50)
+    search_hybrid_dense_weight: float = Field(default=1.0, ge=0, le=10)
+    search_hybrid_sparse_weight: float = Field(default=1.0, ge=0, le=10)
 
     @field_validator("jwt_secret_key")
     @classmethod

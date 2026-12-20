@@ -27,6 +27,8 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -206,13 +208,11 @@ def percentile(values: list[float], share: float) -> float:
     return ordered[max(0, round(share * len(ordered) + 0.5) - 1)]
 
 
-def run_service(
-    folder: Path, datasets: list[Dataset], retrievers: list[str], base: str, repeats: int
-) -> None:
-    corpus = load_corpus(folder)
-    texts = {name: whole_text(blocks) for name, blocks in corpus.items()}
-    by_basename = {Path(name).name: name for name in corpus}
-
+@contextmanager
+def uploaded_corpus(folder: Path, names: list[str], base: str) -> Iterator[Callable[[], str]]:
+    """Upload the corpus with a throwaway account (random password, never shown), wait until
+    every document is processed, and yield a function returning a fresh access token.
+    Everything uploaded is deleted at the end, also when a step fails."""
     email = f"eval-{uuid.uuid4().hex[:8]}@example.com"
     password = secrets.token_urlsafe(24)
     call(base, "POST", "/auth/register", body={"email": email, "password": password})
@@ -224,10 +224,9 @@ def run_service(
 
     access = token()
     documents: list[str] = []
-    # Everything uploaded is deleted at the end, also when a step fails.
     try:
         started = time.perf_counter()
-        for name in corpus:
+        for name in names:
             status, doc = call(
                 base,
                 "POST",
@@ -249,6 +248,20 @@ def run_service(
             f"{len(documents)} documents processed in {time.perf_counter() - started:.1f} s; "
             f"states: {sorted(set(states))}"
         )
+        yield token
+    finally:
+        access = token()
+        deleted = sum(call(base, "DELETE", f"/documents/{d}", access)[0] == 204 for d in documents)
+        print(f"deleted {deleted} of {len(documents)} documents")
+
+
+def run_service(
+    folder: Path, datasets: list[Dataset], retrievers: list[str], base: str, repeats: int
+) -> None:
+    corpus = load_corpus(folder)
+    texts = {name: whole_text(blocks) for name, blocks in corpus.items()}
+    by_basename = {Path(name).name: name for name in corpus}
+    with uploaded_corpus(folder, list(corpus), base) as token:
         print(
             "| Retriever | Questions | " + " | ".join(COLUMNS) + " | Server p50 / p95 ms "
             "| Client p50 / p95 ms |"
@@ -262,12 +275,16 @@ def run_service(
                 for round_ in range(repeats):
                     for question in dataset.questions:
                         begun = time.perf_counter()
+                        if retriever == "hybrid":
+                            path, request = "/search/hybrid", {}
+                        else:
+                            path, request = "/search", {"retriever": retriever}
                         status, body = call(
                             base,
                             "POST",
-                            "/search",
+                            path,
                             access,
-                            body={"query": question.question, "top_k": TOP, "retriever": retriever},
+                            body={"query": question.question, "top_k": TOP, **request},
                         )
                         elapsed = (time.perf_counter() - begun) * 1000
                         if status != 200:
@@ -288,10 +305,6 @@ def run_service(
                     + f" | {percentile(client_ms, 0.5):.1f} / {percentile(client_ms, 0.95):.1f} |",
                     flush=True,
                 )
-    finally:
-        access = token()
-        deleted = sum(call(base, "DELETE", f"/documents/{d}", access)[0] == 204 for d in documents)
-        print(f"deleted {deleted} of {len(documents)} documents")
 
 
 def main() -> None:
@@ -300,7 +313,10 @@ def main() -> None:
     parser.add_argument("folder", type=Path, help="the exported docs folder (the corpus)")
     parser.add_argument("--dataset", type=Path, nargs="+", default=[DATASET])
     parser.add_argument(
-        "--retriever", nargs="+", default=["dense"], help="service mode: dense and/or sparse"
+        "--retriever",
+        nargs="+",
+        default=["dense"],
+        help="service mode: dense, sparse and/or hybrid",
     )
     parser.add_argument("--suite", choices=("models", "chunking"), default="models")
     parser.add_argument("--only", nargs="*", help="run only configurations with these labels")
