@@ -269,6 +269,7 @@ def test_processed_event_is_audited_without_any_document_text(
     assert events[-1]["details"] == {
         "version": 1,
         "blocks": 1,
+        "chunks": 1,
         "pages": None,
         "needs_ocr": False,
         "duplicate": False,

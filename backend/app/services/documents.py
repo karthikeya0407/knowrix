@@ -1,5 +1,5 @@
-"""Uploading, listing, reading, processing and deleting documents, limited to what the caller
-may see."""
+"""Uploading, listing, reading, processing, chunking and deleting documents, limited to what
+the caller may see."""
 
 import logging
 import uuid
@@ -12,11 +12,16 @@ from fastapi import UploadFile
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.chunking.config import ChunkingConfig
+from app.chunking.engine import SourceBlock, TextChunk, chunk_blocks
+from app.chunking.metrics import ChunkMetrics, measure
+from app.chunking.tokens import ApproximateTokenCounter, TokenCounter
 from app.core.config import Settings
 from app.core.exceptions import ConflictError, InvalidFileError, NotFoundError
 from app.core.files import STORED_EXTENSIONS, CheckedFile, check_file
 from app.core.storage import FileStorage
 from app.models import (
+    Chunk,
     Document,
     DocumentBlock,
     DocumentStatus,
@@ -28,6 +33,7 @@ from app.models import (
 )
 from app.repositories.audit import AuditEventRepository
 from app.repositories.documents import (
+    ChunkRepository,
     DocumentBlockRepository,
     DocumentRepository,
     DocumentVersionRepository,
@@ -61,6 +67,26 @@ class DocumentContent:
     blocks: list[DocumentBlock]
 
 
+@dataclass
+class DocumentChunks:
+    document_id: uuid.UUID
+    version_number: int
+    # How the chunks were made; None for versions processed before chunking existed.
+    chunking: dict[str, Any] | None
+    total: int
+    chunks: list[Chunk]
+
+
+@dataclass
+class ChunkPreview:
+    document_id: uuid.UUID
+    version_number: int
+    chunking: dict[str, Any]
+    metrics: ChunkMetrics
+    total: int
+    chunks: list[TextChunk]
+
+
 class DocumentService:
     def __init__(
         self, session: AsyncSession, settings: Settings, storage: FileStorage, user: User
@@ -76,6 +102,7 @@ class DocumentService:
         self.versions = DocumentVersionRepository(session)
         self.jobs = ProcessingJobRepository(session)
         self.blocks = DocumentBlockRepository(session)
+        self.chunks = ChunkRepository(session)
         self.audit = AuditEventRepository(session)
 
     async def upload(self, upload: UploadFile, title: str | None) -> tuple[Document, uuid.UUID]:
@@ -163,12 +190,7 @@ class DocumentService:
 
     async def get_content(self, document_id: uuid.UUID, limit: int, offset: int) -> DocumentContent:
         """One page of the newest version's text blocks. The document must be ready."""
-        document = await self._get(document_id)
-        if document.status != DocumentStatus.READY:
-            raise ConflictError(
-                f"The document's text is not available: its status is {document.status}."
-            )
-        version = await self._latest_version(document)
+        document, version = await self._ready_version(document_id)
         return DocumentContent(
             document_id=document.id,
             version_number=version.version_number,
@@ -176,6 +198,41 @@ class DocumentService:
             metadata=version.extracted_metadata,
             total=await self.blocks.count_for_version(version.id),
             blocks=await self.blocks.list_for_version(version.id, limit, offset),
+        )
+
+    async def get_chunks(self, document_id: uuid.UUID, limit: int, offset: int) -> DocumentChunks:
+        """One page of the newest version's chunks. The document must be ready."""
+        document, version = await self._ready_version(document_id)
+        return DocumentChunks(
+            document_id=document.id,
+            version_number=version.version_number,
+            chunking=version.extracted_metadata.get("chunking"),
+            total=await self.chunks.count_for_version(version.id),
+            chunks=await self.chunks.list_for_version(version.id, limit, offset),
+        )
+
+    async def preview_chunks(
+        self, document_id: uuid.UUID, config: ChunkingConfig, limit: int, offset: int
+    ) -> ChunkPreview:
+        """Chunk the newest version again with other settings, and measure the result.
+
+        Nothing is saved: this is for comparing settings on a real document.
+        """
+        document, version = await self._ready_version(document_id)
+        rows = await self.blocks.all_for_version(version.id)
+        sources = [
+            SourceBlock(str(row.kind), row.text, row.start_char, row.page_number, row.section)
+            for row in rows
+        ]
+        counter = ApproximateTokenCounter()
+        chunks, metrics = await run_in_threadpool(_chunk_and_measure, sources, config, counter)
+        return ChunkPreview(
+            document_id=document.id,
+            version_number=version.version_number,
+            chunking=config.describe(counter.name),
+            metrics=metrics,
+            total=len(chunks),
+            chunks=chunks[offset : offset + limit],
         )
 
     async def list_documents(self, limit: int, offset: int) -> tuple[list[Document], int]:
@@ -215,6 +272,15 @@ class DocumentService:
         if document is None:
             raise NotFoundError(NOT_FOUND)
         return document
+
+    async def _ready_version(self, document_id: uuid.UUID) -> tuple[Document, DocumentVersion]:
+        """The document and its newest version, whose text has been read (409 otherwise)."""
+        document = await self._get(document_id)
+        if document.status != DocumentStatus.READY:
+            raise ConflictError(
+                f"The document's text is not available: its status is {document.status}."
+            )
+        return document, await self._latest_version(document)
 
     async def _latest_version(self, document: Document) -> DocumentVersion:
         version = await self.versions.latest(document.id)
@@ -273,6 +339,13 @@ class DocumentService:
             await self.storage.delete(key)
             raise
         return job.id
+
+
+def _chunk_and_measure(
+    sources: list[SourceBlock], config: ChunkingConfig, counter: TokenCounter
+) -> tuple[list[TextChunk], ChunkMetrics]:
+    chunks = chunk_blocks(sources, config, counter)
+    return chunks, measure(sources, chunks, config, counter)
 
 
 def _new_job(version_id: uuid.UUID) -> ProcessingJob:

@@ -1,8 +1,8 @@
 # Backend Phase 5 Completion Report: Document Ingestion Pipeline
 
 - **Date:** 2026-12-08 (started and finished the same day, after the Phase 4 approval)
-- **Status:** Complete; awaiting the gate approval
-- **Commits:** `478cda7` (ingestion: 31 files), plus this documentation commit
+- **Status:** Complete; gate approved on 2026-12-08
+- **Commits:** `478cda7` (ingestion: 31 files), `91fafcd` (documentation)
 
 ## Objective
 

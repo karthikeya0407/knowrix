@@ -117,7 +117,10 @@ async def test_deleting_a_user_deletes_their_documents(session: AsyncSession) ->
 
     await UserRepository(session).delete(user)
 
-    remaining = await session.scalar(select(func.count()).select_from(Document))
+    # Only this user's documents: other tests may have left documents of their own.
+    remaining = await session.scalar(
+        select(func.count()).select_from(Document).where(Document.owner_id == user.id)
+    )
     assert remaining == 0
 
 

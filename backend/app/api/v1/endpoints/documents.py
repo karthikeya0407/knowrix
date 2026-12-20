@@ -1,5 +1,5 @@
-"""Document endpoints: upload, versions, list, read, status, processing, content and delete.
-All need a login."""
+"""Document endpoints: upload, versions, list, read, status, processing, content, chunks and
+delete. All need a login."""
 
 import uuid
 from typing import Annotated
@@ -20,7 +20,12 @@ from app.api.dependencies import CurrentUser, SettingsDep
 from app.core.storage import StorageDep
 from app.db.session import SessionDep
 from app.schemas.documents import (
+    ChunkMetricsResponse,
+    ChunkPreviewRequest,
+    ChunkPreviewResponse,
+    ChunkResponse,
     DocumentBlockResponse,
+    DocumentChunksResponse,
     DocumentContentResponse,
     DocumentDetailResponse,
     DocumentListResponse,
@@ -152,6 +157,51 @@ async def get_document_content(
         metadata=content.metadata,
         blocks=[DocumentBlockResponse.model_validate(block) for block in content.blocks],
         total=content.total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/{document_id}/chunks", response_model=DocumentChunksResponse)
+async def get_document_chunks(
+    document_id: uuid.UUID,
+    service: ServiceDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> DocumentChunksResponse:
+    """The newest version's chunks (the pieces search will use), one page at a time."""
+    result = await service.get_chunks(document_id, limit, offset)
+    return DocumentChunksResponse(
+        document_id=result.document_id,
+        version_number=result.version_number,
+        chunking=result.chunking,
+        chunks=[ChunkResponse.model_validate(chunk) for chunk in result.chunks],
+        total=result.total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.post("/{document_id}/chunks/preview", response_model=ChunkPreviewResponse)
+async def preview_document_chunks(
+    document_id: uuid.UUID,
+    chunking: ChunkPreviewRequest,
+    service: ServiceDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ChunkPreviewResponse:
+    """Try other chunking settings on the newest version and see the chunks and their numbers.
+
+    Nothing is saved: the stored chunks stay as they are.
+    """
+    preview = await service.preview_chunks(document_id, chunking.to_config(), limit, offset)
+    return ChunkPreviewResponse(
+        document_id=preview.document_id,
+        version_number=preview.version_number,
+        chunking=preview.chunking,
+        metrics=ChunkMetricsResponse.model_validate(preview.metrics),
+        chunks=[ChunkResponse.model_validate(chunk) for chunk in preview.chunks],
+        total=preview.total,
         limit=limit,
         offset=offset,
     )

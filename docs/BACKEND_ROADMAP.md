@@ -12,8 +12,8 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 2 | Database Architecture and Persistence | Migrated, tested PostgreSQL schema (SQLAlchemy 2.0, Alembic) | Complete (approved 2026-12-07) |
 | 3 | Authentication and Authorization | Registration, login, access/refresh tokens, roles | Complete (approved 2026-12-07) |
 | 4 | Document Management API | Upload, list, get, delete, versioning, ownership checks | Complete (approved 2026-12-08) |
-| 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | **Complete, awaiting approval** |
-| 6 | Intelligent Chunking Engine | Configurable, measured chunking strategies | Not started |
+| 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | Complete (approved 2026-12-08) |
+| 6 | Intelligent Chunking Engine | Configurable, measured chunking strategies | **In progress** |
 | 7 | Embedding Engine and Vector Storage | Versioned embeddings in pgvector | Not started |
 | 8 | Dense Retrieval Engine | Semantic search with Recall@K, Precision@K, MRR, NDCG@K | Not started |
 | 9 | Sparse Retrieval Engine | PostgreSQL full-text / BM25-style search | Not started |

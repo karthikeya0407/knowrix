@@ -4,8 +4,19 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.chunking.config import (
+    DEFAULT_CHUNK_OVERLAP_TOKENS,
+    DEFAULT_CHUNK_SIZE_TOKENS,
+    DEFAULT_METADATA_AWARE,
+    DEFAULT_STRATEGY,
+    MAX_CHUNK_SIZE_TOKENS,
+    MIN_CHUNK_SIZE_TOKENS,
+    ChunkingConfig,
+    ChunkingStrategy,
+)
 
 
 class Settings(BaseSettings):
@@ -66,6 +77,15 @@ class Settings(BaseSettings):
     # reason instead of keeping the server busy for minutes.
     ingestion_max_pages: int = Field(default=2000, ge=1, le=100_000)
 
+    # Chunking (splitting each version's text into pieces for search). Sizes are in tokens.
+    # Changing these affects documents processed afterwards; process older ones again.
+    chunking_strategy: ChunkingStrategy = DEFAULT_STRATEGY
+    chunk_size_tokens: int = Field(
+        default=DEFAULT_CHUNK_SIZE_TOKENS, ge=MIN_CHUNK_SIZE_TOKENS, le=MAX_CHUNK_SIZE_TOKENS
+    )
+    chunk_overlap_tokens: int = Field(default=DEFAULT_CHUNK_OVERLAP_TOKENS, ge=0)
+    chunking_metadata_aware: bool = DEFAULT_METADATA_AWARE
+
     @field_validator("jwt_secret_key")
     @classmethod
     def _secret_key_is_long_enough(cls, value: SecretStr) -> SecretStr:
@@ -73,6 +93,20 @@ class Settings(BaseSettings):
         if 0 < len(value.get_secret_value()) < 32:
             raise ValueError("must be at least 32 characters long")
         return value
+
+    @model_validator(mode="after")
+    def _overlap_is_smaller_than_a_chunk(self) -> "Settings":
+        if self.chunk_overlap_tokens >= self.chunk_size_tokens:
+            raise ValueError("chunk_overlap_tokens must be smaller than chunk_size_tokens")
+        return self
+
+    def chunking_config(self) -> ChunkingConfig:
+        return ChunkingConfig(
+            strategy=self.chunking_strategy,
+            chunk_size_tokens=self.chunk_size_tokens,
+            chunk_overlap_tokens=self.chunk_overlap_tokens,
+            metadata_aware=self.chunking_metadata_aware,
+        )
 
 
 @lru_cache

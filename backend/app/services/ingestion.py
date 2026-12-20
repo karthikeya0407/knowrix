@@ -1,5 +1,5 @@
-"""Processing an uploaded version in the background: read its text, save the blocks, and
-record how it went on the job, the document and in the audit log.
+"""Processing an uploaded version in the background: read its text, split it into chunks,
+save both, and record how it went on the job, the document and in the audit log.
 
 A run uses its own database sessions, because the upload request that started it is
 already finished. Locks are always taken in the same order (document, then job), so a run
@@ -14,11 +14,15 @@ from datetime import UTC, datetime
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.chunking.config import ChunkingConfig
+from app.chunking.engine import SourceBlock, TextChunk, chunk_blocks
+from app.chunking.tokens import ApproximateTokenCounter, TokenCounter
 from app.core.config import Settings
 from app.core.storage import FileStorage
 from app.ingestion.pipeline import ExtractedDocument, extract_document
 from app.ingestion.results import IngestionError
 from app.models import (
+    Chunk,
     Document,
     DocumentBlock,
     DocumentStatus,
@@ -29,6 +33,7 @@ from app.models import (
 )
 from app.repositories.audit import AuditEventRepository
 from app.repositories.documents import (
+    ChunkRepository,
     DocumentBlockRepository,
     DocumentRepository,
     DocumentVersionRepository,
@@ -56,6 +61,12 @@ class _Started:
     content_type: str
 
 
+@dataclass
+class _Processed:
+    extracted: ExtractedDocument
+    chunks: list[TextChunk]
+
+
 class IngestionRunner:
     def __init__(
         self,
@@ -66,6 +77,8 @@ class IngestionRunner:
         self.session_factory = session_factory
         self.storage = storage
         self.settings = settings
+        self.chunking = settings.chunking_config()
+        self.counter = ApproximateTokenCounter()
 
     async def run(self, job_id: uuid.UUID) -> None:
         """Process one queued job. Never raises: every outcome is saved on the job."""
@@ -109,12 +122,18 @@ class IngestionRunner:
             await session.commit()
             return _Started(version.storage_path, document.content_type)
 
-    async def _extract(self, job_id: uuid.UUID, started: _Started) -> ExtractedDocument | Failure:
+    async def _extract(self, job_id: uuid.UUID, started: _Started) -> _Processed | Failure:
         try:
             data = await self.storage.load(started.storage_path)
-            # Parsing is CPU work: a worker thread keeps the server answering other requests.
+            # Parsing and chunking are CPU work: a worker thread keeps the server answering
+            # other requests.
             return await run_in_threadpool(
-                extract_document, data, started.content_type, self.settings.ingestion_max_pages
+                _read_and_chunk,
+                data,
+                started.content_type,
+                self.settings.ingestion_max_pages,
+                self.chunking,
+                self.counter,
             )
         except IngestionError as exc:
             return Failure(exc.code, exc.message)
@@ -123,12 +142,12 @@ class IngestionRunner:
         except Exception as exc:
             # Only the error type is logged: messages from parsers can quote document text.
             logger.error(
-                "unexpected error while reading a document",
+                "unexpected error while reading or chunking a document",
                 extra={"job_id": str(job_id), "error_type": type(exc).__name__},
             )
             return Failure("unexpected", UNEXPECTED)
 
-    async def _finish(self, job_id: uuid.UUID, outcome: ExtractedDocument | Failure) -> None:
+    async def _finish(self, job_id: uuid.UUID, outcome: _Processed | Failure) -> None:
         async with self.session_factory() as session:
             found = await _load(session, job_id)
             if found is None:
@@ -139,9 +158,11 @@ class IngestionRunner:
                 return
             latest = await _is_latest(session, version)
             blocks = DocumentBlockRepository(session)
+            chunks = ChunkRepository(session)
             audit = AuditEventRepository(session)
 
             if isinstance(outcome, Failure):
+                await chunks.replace(version.id, [])
                 await blocks.replace(version.id, [])
                 version.text_hash = None
                 job.status = JobStatus.FAILED
@@ -155,16 +176,20 @@ class IngestionRunner:
                     details={"version": version.version_number, "reason": outcome.code},
                 )
             else:
-                await blocks.replace(version.id, _blocks(version.id, outcome))
-                metadata = dict(outcome.metadata)
+                extracted = outcome.extracted
+                await chunks.replace(version.id, _chunks(version.id, outcome.chunks))
+                await blocks.replace(version.id, _blocks(version.id, extracted))
+                metadata = dict(extracted.metadata)
+                metadata["chunk_count"] = len(outcome.chunks)
+                metadata["chunking"] = self.chunking.describe(self.counter.name)
                 duplicate_of = await DocumentVersionRepository(session).find_document_with_text(
-                    document.owner_id, outcome.text_hash, other_than=document.id
+                    document.owner_id, extracted.text_hash, other_than=document.id
                 )
                 if duplicate_of is not None:
                     # Same text as another of the owner's documents: kept, but pointed out.
                     metadata["duplicate_of"] = str(duplicate_of)
-                version.page_count = outcome.page_count
-                version.text_hash = outcome.text_hash
+                version.page_count = extracted.page_count
+                version.text_hash = extracted.text_hash
                 version.extracted_metadata = metadata
                 job.status = JobStatus.SUCCEEDED
                 job.error_message = None
@@ -176,8 +201,9 @@ class IngestionRunner:
                     target_id=document.id,
                     details={
                         "version": version.version_number,
-                        "blocks": len(outcome.blocks),
-                        "pages": outcome.page_count,
+                        "blocks": len(extracted.blocks),
+                        "chunks": len(outcome.chunks),
+                        "pages": extracted.page_count,
                         "needs_ocr": bool(metadata.get("needs_ocr")),
                         "duplicate": duplicate_of is not None,
                     },
@@ -233,6 +259,44 @@ async def _is_latest(session: AsyncSession, version: DocumentVersion) -> bool:
     """The document's status follows its newest version only."""
     newest = await DocumentVersionRepository(session).latest_number(version.document_id)
     return version.version_number == newest
+
+
+def _read_and_chunk(
+    data: bytes,
+    content_type: str,
+    max_pages: int,
+    config: ChunkingConfig,
+    counter: TokenCounter,
+) -> _Processed:
+    """Read a file's text and split it into chunks. Raises IngestionError for unreadable files."""
+    extracted = extract_document(data, content_type, max_pages)
+    sources = [
+        SourceBlock(
+            kind=str(positioned.block.kind),
+            text=positioned.block.text,
+            start_char=positioned.start_char,
+            page_number=positioned.block.page_number,
+            section=positioned.block.section,
+        )
+        for positioned in extracted.blocks
+    ]
+    return _Processed(extracted, chunk_blocks(sources, config, counter))
+
+
+def _chunks(version_id: uuid.UUID, chunks: list[TextChunk]) -> list[Chunk]:
+    return [
+        Chunk(
+            document_version_id=version_id,
+            chunk_index=chunk.chunk_index,
+            content=chunk.content,
+            token_count=chunk.token_count,
+            page_number=chunk.page_number,
+            start_char=chunk.start_char,
+            end_char=chunk.end_char,
+            chunk_metadata=chunk.metadata,
+        )
+        for chunk in chunks
+    ]
 
 
 def _blocks(version_id: uuid.UUID, extracted: ExtractedDocument) -> list[DocumentBlock]:

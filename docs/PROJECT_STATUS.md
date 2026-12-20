@@ -1,14 +1,13 @@
 # Project Status
 
-_Last updated: 2026-12-08_
+_Last updated: 2026-12-09_
 
 ## Current phase
 
-**Backend Phase 5: Document Ingestion Pipeline**: complete, **awaiting approval**
-(2026-12-08). Report: [phase-reports/BACKEND_PHASE_5_REPORT.md](phase-reports/BACKEND_PHASE_5_REPORT.md).
+**Backend Phase 6: Intelligent Chunking Engine**: in progress (started 2026-12-08).
 
-Backend Phase 4 is complete and approved (2026-12-08). Report:
-[phase-reports/BACKEND_PHASE_4_REPORT.md](phase-reports/BACKEND_PHASE_4_REPORT.md).
+Backend Phase 5 is complete and approved (2026-12-08). Report:
+[phase-reports/BACKEND_PHASE_5_REPORT.md](phase-reports/BACKEND_PHASE_5_REPORT.md).
 
 The project follows the backend track in [BACKEND_ROADMAP.md](BACKEND_ROADMAP.md)
 (20 backend phases). Phase 0 of the original [ROADMAP.md](ROADMAP.md) (environment setup) is
@@ -22,8 +21,45 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 2: Database Architecture and Persistence | Complete (approved 2026-12-07) |
 | Backend Phase 3: Authentication and Authorization | Complete (approved 2026-12-07) |
 | Backend Phase 4: Document Management API | Complete (approved 2026-12-08) |
-| Backend Phase 5: Document Ingestion Pipeline | **Complete, awaiting approval** |
-| Backend Phase 6: Intelligent Chunking Engine | Not started |
+| Backend Phase 5: Document Ingestion Pipeline | Complete (approved 2026-12-08) |
+| Backend Phase 6: Intelligent Chunking Engine | **In progress** |
+
+## Backend Phase 6 plan
+
+Goal (master instruction): a reusable, configurable and **measured** chunking engine with
+fixed-size, recursive, sentence-based, semantic, overlapping and metadata-aware chunking.
+Every chunk keeps its document, version, chunk ID, sequence, page(s), source location
+(character positions) and relevant metadata (section, strategy).
+
+Design (decisions recorded in TECHNICAL_DECISIONS when the phase is documented):
+
+- **A `chunking` package** next to `ingestion`, with no database or web code: blocks in,
+  chunks out. One configuration (strategy, chunk size, overlap) and one interface for every
+  strategy, so they can be swapped and compared.
+- **Strategies:** fixed-size (token windows); recursive (split by paragraph, then line, then
+  sentence, then word until a piece fits); sentence-based (whole sentences packed up to the
+  size); semantic (split where the meaning changes between neighbouring sentences);
+  overlap as an option for all of them; metadata-aware (chunks never cross a heading's
+  section, tables are kept whole when they fit, and each chunk records its section and pages).
+- **Semantic chunking (user's decision, 2026-12-08): build it now against an "embedder"
+  interface**, tested with a small word-overlap embedder that needs no new library; the real
+  embedding model is plugged in during Phase 7 and the comparison is run again.
+- **Token counting (user's decision, 2026-12-08): approximate now, exact in Phase 7.** A
+  pluggable token counter with a simple built-in estimate; the embedding model's own
+  tokenizer replaces it in Phase 7.
+- **No new dependencies;** sentence splitting is a tested rule-based splitter.
+- **Storage:** the existing `chunks` table (content, token count, page, positions, metadata);
+  a migration only if a column or index turns out to be missing.
+- **Running it:** after the text is read, in the same background job; the document becomes
+  `ready` only when its chunks are saved. Default strategy and sizes come from new settings
+  (with `.env.example` entries).
+- **API:** read a document's chunks, paged, like `/content`.
+- **Experiment D (part 1):** a script compares every strategy on the same documents (the
+  project's own Markdown docs plus generated PDFs) and records measured numbers: chunk
+  counts, size distribution, chunks over the limit, chunks that end mid-sentence, tables cut
+  apart, chunks crossing sections, text repeated by overlap, coverage of the whole text, and
+  time. Retrieval quality per strategy needs embeddings and an evaluation set, so it is
+  measured later (Phases 8 and 14); no result is reported before it is measured.
 
 ## Backend Phase 5 checklist
 
@@ -48,8 +84,8 @@ compared with the drafts. Decisions: TECHNICAL_DECISIONS TD-049 to TD-059.
       again, 404 for other users, audit events); check documents deleted afterwards
 - [x] Code committed and pushed (`478cda7`, 31 files)
 - [x] Phase 5 documentation and completion report
-- [ ] Documentation committed and pushed
-- [ ] Approval: "PHASE COMPLETED — START NEXT PHASE"
+- [x] Documentation committed and pushed (`91fafcd`)
+- [x] Approval: "PHASE COMPLETED — START NEXT PHASE" (2026-12-08)
 
 ## Backend Phase 4 checklist
 
@@ -159,11 +195,39 @@ Verified 2026-11-30; backend Python re-verified 2026-12-05; disk re-checked 2026
 
 ## Resume point
 
-**Commit and push the Phase 5 documentation**, then the user types the approval phrase
-**"PHASE COMPLETED — START NEXT PHASE"** to start Backend Phase 6 (Intelligent Chunking
-Engine; preview in [BACKEND_ROADMAP.md](BACKEND_ROADMAP.md)). Phase 5 code is committed and
-pushed (`478cda7`): 166 tests pass, Ruff clean, migration `5ae1e4bc35c6` applied to the
-development database, manual check on the live server passed.
+**Backend Phase 6 has started (2026-12-08).** The plan above is agreed, including the user's
+two decisions (semantic chunking against an embedder interface now; approximate token counts
+now, exact in Phase 7). Phase 5 is committed and pushed (code `478cda7`, docs `91fafcd`); the
+Phase 5 approval and this plan are uncommitted doc edits that go into the first Phase 6 commit.
+
+**The whole phase is drafted and tested on a throwaway copy (2026-12-08):** 221 tests pass
+(44 new chunking unit tests, 11 new end-to-end chunk tests), Ruff is clean, and no migration
+is needed. Experiment D part 1 has been run (results to be written into EXPERIMENT_LOG with
+the phase docs). The copy lives in Claude's session scratchpad (`p6`); a reboot can clear
+it, and then it must be drafted again. **Default chunking settings (user's decision,
+2026-12-08): recursive, 512 tokens, 64 overlap, metadata-aware** (provisional until retrieval
+quality is measured in Phase 8). Next: the user writes the 19 files one per step in this order:
+
+1. `app/chunking/__init__.py`, `tokens.py`, `sentences.py`, `embeddings.py`, `config.py`,
+   `engine.py`, `metrics.py` (new)
+2. `tests/test_chunking.py` (new; checkpoint: 44 passed)
+3. `app/core/config.py`, `.env.example`
+4. `app/repositories/documents.py`, `app/services/ingestion.py`, `app/services/documents.py`,
+   `app/schemas/documents.py`, `app/api/v1/endpoints/documents.py`
+5. `tests/integration/test_ingestion.py` (audit details gain `chunks`),
+   `tests/integration/test_database.py` (a count limited to the test's own user),
+   `tests/integration/test_chunks.py` (new)
+6. `experiments/chunking_comparison.py` (new)
+
+**Progress (2026-12-09): 16 of the 19 files are written and match the drafts exactly** (groups
+1 to 4 and `test_ingestion.py`; `tests/test_chunking.py` ran: 44 passed). **Next: step 17,
+`tests/integration/test_database.py`** (not started; the file is unchanged), then step 18
+`test_chunks.py` and step 19 the experiment script. Backup copies of these three remaining
+drafts and the Experiment D part 1 results are in `C:\dev\knowrix-phase6-drafts` (outside the
+repository, so never committed), in case the scratchpad is cleared; delete that folder when
+Phase 6 is finished.
+
+Then Ruff, the full test run, the experiment, a manual check, the commit, and the docs.
 
 The development database holds the Phase 4 test document (a small `.txt` file owned by the
 made-up account `tester2@example.com`); it has no processing job and stays "uploaded" until

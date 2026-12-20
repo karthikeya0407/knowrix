@@ -1,4 +1,4 @@
-"""Database access for documents, their versions, text blocks and processing jobs.
+"""Database access for documents, their versions, text blocks, chunks and processing jobs.
 
 Every query that finds documents takes `owner_id`: only that user's documents are visible.
 `owner_id=None` means "every owner" and is only passed for administrators.
@@ -10,6 +10,7 @@ from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import selectinload
 
 from app.models import (
+    Chunk,
     Document,
     DocumentBlock,
     DocumentVersion,
@@ -143,6 +144,40 @@ class DocumentBlockRepository(Repository[DocumentBlock]):
 
     async def count_for_version(self, version_id: uuid.UUID) -> int:
         query = select(func.count()).where(DocumentBlock.document_version_id == version_id)
+        return await self.session.scalar(query) or 0
+
+    async def all_for_version(self, version_id: uuid.UUID) -> list[DocumentBlock]:
+        """Every block of a version, in reading order (to chunk them again)."""
+        query = (
+            select(DocumentBlock)
+            .where(DocumentBlock.document_version_id == version_id)
+            .order_by(DocumentBlock.block_index)
+        )
+        return list(await self.session.scalars(query))
+
+
+class ChunkRepository(Repository[Chunk]):
+    model = Chunk
+
+    async def replace(self, version_id: uuid.UUID, chunks: list[Chunk]) -> None:
+        """Remove a version's old chunks (and so their embeddings) and add the new ones."""
+        await self.session.execute(delete(Chunk).where(Chunk.document_version_id == version_id))
+        self.session.add_all(chunks)
+        await self.flush()
+
+    async def list_for_version(self, version_id: uuid.UUID, limit: int, offset: int) -> list[Chunk]:
+        """One page of a version's chunks, in reading order."""
+        query = (
+            select(Chunk)
+            .where(Chunk.document_version_id == version_id)
+            .order_by(Chunk.chunk_index)
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(await self.session.scalars(query))
+
+    async def count_for_version(self, version_id: uuid.UUID) -> int:
+        query = select(func.count()).where(Chunk.document_version_id == version_id)
         return await self.session.scalar(query) or 0
 
 

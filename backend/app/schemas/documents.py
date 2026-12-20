@@ -1,11 +1,21 @@
-"""Response shapes for the document endpoints. Storage locations are never shown."""
+"""Request and response shapes for the document endpoints. Storage locations are never shown."""
 
 import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.chunking.config import (
+    DEFAULT_CHUNK_OVERLAP_TOKENS,
+    DEFAULT_CHUNK_SIZE_TOKENS,
+    DEFAULT_METADATA_AWARE,
+    DEFAULT_STRATEGY,
+    MAX_CHUNK_SIZE_TOKENS,
+    MIN_CHUNK_SIZE_TOKENS,
+    ChunkingConfig,
+    ChunkingStrategy,
+)
 from app.models import BlockKind, DocumentStatus
 
 
@@ -87,6 +97,89 @@ class DocumentContentResponse(BaseModel):
     # What was found while reading: title, author, word count, pages without text, ...
     metadata: dict[str, Any]
     blocks: list[DocumentBlockResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class ChunkResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    chunk_index: int
+    content: str
+    token_count: int
+    # The page the chunk starts on (PDFs only).
+    page_number: int | None
+    # Where the chunk is in the version's whole text, like the blocks' positions.
+    start_char: int | None
+    end_char: int | None
+    # section, pages and block_kinds.
+    metadata: dict[str, Any] = Field(validation_alias=AliasChoices("chunk_metadata", "metadata"))
+
+
+class DocumentChunksResponse(BaseModel):
+    document_id: uuid.UUID
+    version_number: int
+    # How the chunks were made (strategy, sizes, token counter). None if the version was
+    # processed before chunking existed: process it again to get chunks.
+    chunking: dict[str, Any] | None
+    chunks: list[ChunkResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class ChunkPreviewRequest(BaseModel):
+    """Chunking settings to try. Leave a value out to use its default."""
+
+    strategy: ChunkingStrategy = DEFAULT_STRATEGY
+    chunk_size_tokens: int = Field(
+        default=DEFAULT_CHUNK_SIZE_TOKENS, ge=MIN_CHUNK_SIZE_TOKENS, le=MAX_CHUNK_SIZE_TOKENS
+    )
+    chunk_overlap_tokens: int = Field(default=DEFAULT_CHUNK_OVERLAP_TOKENS, ge=0)
+    metadata_aware: bool = DEFAULT_METADATA_AWARE
+
+    @model_validator(mode="after")
+    def _overlap_is_smaller_than_a_chunk(self) -> "ChunkPreviewRequest":
+        if self.chunk_overlap_tokens >= self.chunk_size_tokens:
+            raise ValueError("chunk_overlap_tokens must be smaller than chunk_size_tokens")
+        return self
+
+    def to_config(self) -> ChunkingConfig:
+        return ChunkingConfig(
+            strategy=self.strategy,
+            chunk_size_tokens=self.chunk_size_tokens,
+            chunk_overlap_tokens=self.chunk_overlap_tokens,
+            metadata_aware=self.metadata_aware,
+        )
+
+
+class ChunkMetricsResponse(BaseModel):
+    """What the chunks look like. Search quality is measured later, with retrieval."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    chunk_count: int
+    tokens_min: int
+    tokens_mean: float
+    tokens_median: float
+    tokens_p95: int
+    tokens_max: int
+    over_limit: int
+    small_share: float
+    sentence_end_share: float
+    tables_split: int
+    section_crossings: int
+    overlap_ratio: float
+    coverage: float
+
+
+class ChunkPreviewResponse(BaseModel):
+    document_id: uuid.UUID
+    version_number: int
+    chunking: dict[str, Any]
+    metrics: ChunkMetricsResponse
+    chunks: list[ChunkResponse]
     total: int
     limit: int
     offset: int
