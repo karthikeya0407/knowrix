@@ -943,7 +943,7 @@ only with a new entry that explains the reason and the migration impact.
   the question in a worker thread (with the same model and version as the chunks), checks
   the vector, and calls `EmbeddingRepository.nearest` (HNSW, owner and metadata filters,
   newest version of ready documents). Every retriever returns the same `RetrievedChunk`
-  (rank, 0–1 score, chunk, document, version, positions, pages, section), so Phase 9 (sparse),
+  (rank, score (0–1 for dense; since Phase 9 each retriever keeps its own scale, TD-080), chunk, document, version, positions, pages, section), so Phase 9 (sparse),
   10 (hybrid) and 11 (reranking) plug in beside it. `SearchService` applies the visibility
   rule (TD-045) and turns a model failure into 503; `POST /search` is a thin endpoint.
   Settings: `KNOWRIX_SEARCH_DEFAULT_TOP_K` (10), `KNOWRIX_SEARCH_HNSW_EF_SEARCH` (unset =
@@ -1006,6 +1006,50 @@ only with a new entry that explains the reason and the migration impact.
   endpoint that starts background work (easy to forget); starting processing with
   `asyncio.create_task` (loses the test client's wait for background tasks; the job queue of
   Phase 15 replaces in-process background work anyway).
+
+## TD-079: Keyword search with PostgreSQL full-text search and BM25 computed in SQL
+
+- **Date:** 2026-12-20 (Phase 9)
+- **Decision:** a stored generated column `chunks.search_vector` (`tsvector`) with a GIN
+  index (migration `1e74b5a864ca`). Two SQL functions decide the words, used both for chunks
+  and for questions: `knowrix_search_vector(text)` = the `english` configuration (stemming,
+  stop words removed) **plus whole identifiers** from `knowrix_identifiers(text)` (letters and
+  digits joined by `_ . / : -` written without the joiners: `TD-075` → `td075`,
+  `KNOWRIX_MAX_UPLOAD_BYTES` → `knowrixmaxuploadbytes`). A chunk matches when it contains
+  **any** of the question's words; words in double quotes must also appear as that exact
+  phrase (`phraseto_tsquery`). Matches are ranked by **BM25** (k1 1.2, b 0.75,
+  `KNOWRIX_SEARCH_BM25_K1` / `_B`) computed in SQL from the stored vectors
+  (`app/repositories/text_search.py`): document frequency, chunk count and average length
+  come from **the caller's own searchable chunks**, so other users' documents never change a
+  score. `SparseRetriever` returns the shared `RetrievedChunk`; `POST /search` takes
+  `"retriever": "sparse"` (TD-080).
+- **Measured (EXPERIMENT_LOG EXP-A-1):** on 45 paraphrased and 25 keyword questions:
+  requiring every word (AND, `websearch_to_tsquery`) found nothing for 39 of 45 questions;
+  PostgreSQL's `ts_rank_cd` (no word rarity) reached MRR 0.29 / 0.50 against BM25's 0.44 /
+  0.85; the identifiers raised keyword MRR from 0.75 to 0.85 at no cost on paraphrased
+  questions; `simple` (no stemming) was slightly better on paraphrased questions and clearly
+  worse on keywords. Standard BM25 parameters were kept: other values moved results both
+  ways, and tuning on 70 questions would fit the test set.
+- **Why SQL and not an extension:** no BM25 extension is in the `pgvector/pgvector:pg18`
+  image (checked: only `pg_trgm`, `unaccent`, `citext`, `vector`); real BM25 indexes such as
+  ParadeDB `pg_search` need a custom image, reconsidered with the Docker images (Phase 19)
+  because the SQL version reads every matched chunk (KNOWN_ISSUES KI-048).
+- **Alternatives:** `ts_rank` / `ts_rank_cd` (no word rarity, measured worse); a separate
+  search engine such as Elasticsearch or OpenSearch (another service to run, secure and keep
+  in sync with the access rules); trigram similarity (`pg_trgm`, for typos, not ranking).
+
+## TD-080: One search endpoint with a retriever choice; scores keep their own scale
+
+- **Date:** 2026-12-20 (Phase 9)
+- **Decision:** `POST /search` takes `"retriever": "dense"` (default, unchanged for existing
+  callers) or `"sparse"`; the response names the retriever, the model (dense) or the ranking
+  and its parameters (sparse), and step timings. Each retriever keeps its own score scale:
+  cosine similarity 0–1 for dense, a BM25 score of 0 or more for sparse. `min_score` is
+  accepted only with dense search (422 otherwise), because a BM25 score has no fixed scale.
+  Phase 10 adds `POST /search/hybrid`, which fuses by rank (RRF) and needs no common scale.
+- **Alternatives:** a separate endpoint per retriever (duplicated validation and filters);
+  squeezing BM25 into 0–1 (by the best result: the top result would always look perfect;
+  by a fixed formula: an arbitrary curve that looks like a probability and is not one).
 
 ## Pending decisions
 

@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 8.0, end of Backend Phase 8 (2026-12-20). The system-wide target design is in
+_Version 9.0, end of Backend Phase 9 (2026-12-20). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -85,7 +85,9 @@ backend/
 │       ├── tokens.py               # RefreshTokenRepository (locked lookup, revoke a family)
 │       ├── audit.py                # AuditEventRepository.record (with target type and ID)
 │       ├── documents.py            # Document (owner-limited), DocumentVersion, DocumentBlock, Chunk, ProcessingJob repositories
-│       └── embeddings.py           # EmbeddingRepository (store, counts per model, backfill queries, prune, nearest), nearest_query
+│       ├── embeddings.py           # EmbeddingRepository (store, counts per model, backfill queries, prune, nearest), nearest_query
+│       ├── search_scope.py         # searchable() and filtered(): what a search may return (shared by dense and sparse)
+│       └── text_search.py          # TextSearchRepository: analyse a question, BM25 over the GIN matches (bm25_query)
 │   └── ingestion/                  # no database, no web framework: bytes in, blocks out
 │       ├── results.py              # Block, ParsedDocument, IngestionError and its subclasses
 │       ├── cleaning.py             # normalize_text, unwrap_lines, page numbers, repeated lines
@@ -112,13 +114,16 @@ backend/
 │   └── retrieval/                  # finding the chunks that answer a question (no web framework)
 │       ├── base.py                 # SearchFilters, RetrievedChunk (shared by every retriever), RetrievalResult
 │       ├── dense.py                # DenseRetriever: embed the question, nearest vectors, 0–1 scores, timings
+│       ├── sparse.py               # SparseRetriever: question words and phrases, BM25 ranking, timings
+│       ├── text_search.py          # the SQL functions that make text searchable; phrases; safe tsquery text
 │       ├── metrics.py              # Precision@K, Recall@K, reciprocal rank, NDCG@K
 │       └── evaluation.py           # question sets, evidence located in the text, relevance by overlap, scoring
 ├── alembic/
 │   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows; ignores ix_embeddings_hnsw_*
 │   ├── script.py.mako              # template for new migrations
 │   └── versions/                   # 5d4173b6cd21 (initial schema), 839f67df9b62 (refresh tokens, roles),
-│                                   # 5ae1e4bc35c6 (document blocks), 72fe9ed984fc (embedding indexes)
+│                                   # 5ae1e4bc35c6 (document blocks), 72fe9ed984fc (embedding indexes),
+│                                   # 1e74b5a864ca (chunk search vectors: functions, column, GIN index)
 ├── alembic.ini                     # Alembic settings (no database URL), Ruff post-write hooks
 ├── tests/
 │   ├── conftest.py                 # settings, database (fake), app, client fixtures
@@ -134,7 +139,8 @@ backend/
 │   ├── test_parsers.py             # 29 tests
 │   ├── test_chunking.py            # 44 tests
 │   ├── test_embedding_engine.py    # 18 tests (one uses the real model if downloaded)
-│   ├── test_retrieval.py           # 19 tests (one checks the question set against the pinned docs)
+│   ├── test_retrieval.py           # 19 tests (one checks both question sets against the pinned docs)
+│   ├── test_text_search.py         # 7 tests (one checks the migration's SQL)
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 10 tests
@@ -143,14 +149,18 @@ backend/
 │       ├── test_ingestion.py       # 18 tests
 │       ├── test_chunks.py          # 11 tests
 │       ├── test_embeddings.py      # 11 tests
-│       └── test_search.py          # 9 tests
+│       ├── test_search.py          # 9 tests
+│       └── test_sparse_search.py   # 9 tests
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
 │   ├── vector_index_benchmark.sql  # HNSW vs IVFFlat vs exact search (run with psql in knowrix_scratch)
-│   └── retrieval_evaluation.py     # Experiments E/D part 2 (memory) and the search service (service)
+│   ├── retrieval_evaluation.py     # Experiments E/D part 2 (memory); the search service, dense and sparse (service, EXP-A-2)
+│   └── sparse_variants.py          # Experiment A part 1: keyword-search designs in knowrix_scratch
 ├── evaluation/
-│   └── datasets/knowrix_docs_v1.json  # 45 questions with evidence quotes in docs/ at f0aabfe
+│   └── datasets/                   # questions with evidence quotes in docs/ at f0aabfe
+│       ├── knowrix_docs_v1.json    # 45 paraphrased questions
+│       └── knowrix_keywords_v1.json  # 25 keyword questions (names, codes, IDs, acronyms)
 ├── .env.example                    # documented configuration template (committed)
 ├── .env                            # local configuration (ignored by Git)
 ├── uploads/                        # uploaded files, created on the first upload (ignored by Git)
@@ -162,8 +172,8 @@ backend/
 Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: sparse and hybrid retrieval
-and reranking in `retrieval/` (9–11), `generation/` (12–13), the evaluation engine (14),
+Planned additions follow the modules in the master instruction: hybrid retrieval and
+reranking in `retrieval/` (10–11), `generation/` (12–13), the evaluation engine (14),
 `workers/` (15).
 
 ## Request lifecycle
@@ -383,6 +393,32 @@ experiments/retrieval_evaluation.py
 | `DenseRetriever` | Independent of FastAPI; takes a session and a model, so it can run in workers or evaluations |
 | `evaluation.py` | Relevance by evidence passages in the text, not by chunk IDs, so different chunkings are comparable (TD-076) |
 
+## Sparse (keyword) retrieval (Phase 9)
+
+```
+upload ─► ChunkRepository.replace ─► INSERT chunks ─► PostgreSQL computes search_vector =
+          knowrix_search_vector(content) (english words + whole identifiers), GIN index
+
+POST /search {"retriever": "sparse"} ─► SearchRequest (min_score refused) ─► SearchService
+   ─► SparseRetriever.retrieve
+        ├─► split_phrases ("…" phrases)
+        ├─► TextSearchRepository.analyse: lexemes = knowrix_search_vector(question),
+        │   phrases = phraseto_tsquery (empty ones dropped)   [nothing found ─► no results]
+        ├─► TextSearchRepository.search ─► bm25_query:
+        │     stats (N, average length: caller's searchable chunks)
+        │     matched (searchable chunks with any word, GIN)
+        │     frequencies (ts_filter(setweight(...)) keeps the question's words, tf)
+        │     document_frequency ─► scored (BM25 k1, b) ─► filters, phrases ─► top K
+        └─► RetrievedChunk per row: rank, BM25 score, provenance
+   ─► SearchResponse (retriever "sparse", model null, ranking {bm25, k1, b}, timings)
+```
+
+| Piece | Role |
+|---|---|
+| `knowrix_search_vector` (SQL) | The single definition of searchable words, used for chunks and questions (TD-079) |
+| `search_scope.py` | One visibility rule for both retrievers, so they cannot disagree on what a user may see |
+| `SparseRetriever` | Same interface and result type as `DenseRetriever`; Phase 10 runs both and fuses them |
+
 ## Configuration
 
 `Settings` in `app/core/config.py` reads, in priority order: values passed in code (tests),
@@ -424,6 +460,8 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_EMBEDDING_QUERY_PREFIX` | empty | text put before every search question before embedding, at most 200 characters (TD-077) |
 | `KNOWRIX_SEARCH_DEFAULT_TOP_K` | `10` | 1 – 50: results when a request gives no `top_k` |
 | `KNOWRIX_SEARCH_HNSW_EF_SEARCH` | unset | 1 – 1000: HNSW candidates per search; unset = pgvector's 40 |
+| `KNOWRIX_SEARCH_BM25_K1` | `1.2` | above 0, at most 10: how fast repeated words stop adding to a keyword score (TD-079) |
+| `KNOWRIX_SEARCH_BM25_B` | `0.75` | 0 – 1: how much longer chunks are held back in keyword search |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -445,7 +483,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 8
+## Design principles applied in Phases 1 to 9
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.

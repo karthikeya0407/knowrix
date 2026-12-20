@@ -115,6 +115,17 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Privacy | The question text is never logged or audited: logs hold result counts and timings only | `SearchService` | code review; server log of the live check |
 | Error handling | A model that cannot load gives 503 with a fixed message; no stack trace or model detail | `SearchService` | `test_search_answers_503_when_the_model_cannot_be_loaded` |
 
+### Added in Backend Phase 9 (sparse retrieval)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Query injection | The question is never pasted into SQL or into a tsquery string: it is a bound parameter to `knowrix_search_vector`, and each resulting word is quoted (`'` and `\` escaped) before the OR query is built, so `& \| ! : ( )` are only text. Phrases go through `phraseto_tsquery`, which takes plain text | `text_search.py`, `TextSearchRepository` | `test_words_are_quoted_so_no_character_is_an_operator` (4 cases), `test_questions_without_searchable_words_find_nothing` (operator-only queries answer 200), live check |
+| Access filtering | The same visibility rule as dense search, now one shared function (`search_scope.searchable`): owner (administrators: all), newest version of ready documents; another user's document ID finds nothing | `search_scope.py` | `test_users_only_find_their_own_documents_and_scores_ignore_others`, `test_filters_versions_and_deletion_limit_what_is_found`, live check |
+| No cross-user signal | BM25 word statistics (how many chunks, how many contain each word, average length) come only from the caller's searchable chunks, so another user's uploads cannot change a score or reveal that a word exists elsewhere | `bm25_query` | the same isolation test compares scores before and after another user uploads matching documents |
+| Input validation | `retriever` limited to `dense` / `sparse`; `min_score` refused with `sparse` (no fixed scale) | `SearchRequest` | `test_search_requests_are_checked`, `test_min_score_and_unknown_retrievers_are_refused` |
+| Privacy | Neither the question nor the words taken from it are logged; the log records the retriever, counts and timings | `SearchService` | server log of the live check searched for the code, its normalised form and a phrase: none found |
+| Resource limits | 1000-character questions, `top_k` ≤ 50; the cost of a keyword search grows with matched chunks (KNOWN_ISSUES KI-048) | `SearchRequest`, `bm25_query` | PERFORMANCE_REPORT, Phase 9 |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:

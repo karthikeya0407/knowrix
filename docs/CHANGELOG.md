@@ -126,6 +126,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   73 evidence passages in `docs/` at `f0aabfe`) and `experiments/retrieval_evaluation.py`.
 - 2026-12-20: Experiments EXP-E-2 (models and query prefixes) and EXP-D-2 (chunking) on
   search quality; the defaults stay (TD-077).
+- 2026-12-20: Keyword (sparse) search: `POST /api/v1/search` with `"retriever": "sparse"`,
+  BM25 over PostgreSQL full-text search with whole identifiers and exact phrases
+  (`SparseRetriever`, `TextSearchRepository`; TD-079, TD-080).
+- 2026-12-20: Migration `1e74b5a864ca`: SQL functions `knowrix_identifiers` and
+  `knowrix_search_vector`, generated column `chunks.search_vector`, GIN index.
+- 2026-12-20: Settings `KNOWRIX_SEARCH_BM25_K1`, `KNOWRIX_SEARCH_BM25_B`.
+- 2026-12-20: Question set `knowrix_keywords_v1.json` (25 keyword questions);
+  `experiments/sparse_variants.py`; the service evaluation compares retrievers and question
+  sets (EXP-A-1, EXP-A-2).
 
 ### Changed
 
@@ -173,6 +182,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   content type and version number.
 - 2026-12-20: A request's database session now closes before its background tasks run
   (TD-078).
+- 2026-12-20: Search responses carry `ranking` (sparse) and may have `model: null`; a
+  result's `score` scale depends on the retriever (TD-080). The visibility rule for searches
+  moved to `app/repositories/search_scope.py`, shared by dense and sparse search.
 
 ### Fixed
 

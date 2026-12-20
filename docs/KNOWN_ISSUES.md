@@ -446,6 +446,9 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   passage answering in other words may be missing, which can only lower the scores.
   45 questions give coarse numbers: one question is 2.2 percentage points of Recall, so
   differences of a few points between configurations are within noise.
+  Phase 9 added a second set by the same author, 25 keyword questions
+  (`knowrix_keywords_v1.json`, 35 passages), each containing the exact term it asks about:
+  it shows where keyword search wins, and is equally small.
 - **Fix:** Phase 14 adds versioned golden datasets with more questions, other file types
   (PDF, Word, HTML) and, if a model is available, generated questions; compare again then.
 
@@ -458,6 +461,39 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   service never decides from the score alone that nothing relevant exists.
 - **Fix:** abstention (Phase 13) is decided with measured thresholds on the evaluation set,
   after reranking (Phase 11), whose scores separate better.
+
+### KI-048: Keyword search time grows with the number of matched chunks
+
+- **Status:** Open (measured; fine at the current size)
+- **Detail:** BM25 is computed in SQL from the stored word lists (TD-079), so every chunk
+  containing any of the question's words is read. Natural questions contain common words
+  ("use", "old"), which match about half of all chunks. Measured on copies of the docs corpus
+  (PERFORMANCE_REPORT, Phase 9): p50 10 ms at 451 chunks, 96 ms at 4,510, 435 ms at 22,550
+  chunks searchable by one user. Dense search stays fast (HNSW).
+- **Fix (Phase 16 or 19):** a real inverted index with term frequencies (a BM25 extension
+  such as ParadeDB `pg_search` in the project's own database image, Phase 19), or leaving
+  very common words out of the candidate search (scoring them only for chunks found by rarer
+  words), measured against the current results on both question sets.
+
+### KI-049: Very short chunks are favoured by BM25's length normalisation
+
+- **Status:** Accepted
+- **Detail:** with b = 0.75, a chunk of a few tokens containing a question word scores high:
+  a test with 40-token chunks ranked a heading-only chunk ("Holidays") above the chunk with
+  the rarer word. With the default chunking only 1 of 451 corpus chunks is under 10 tokens
+  and 8 under 30, so the effect on EXP-A-1 is small.
+- **Fix:** if tiny chunks become common (other documents, smaller chunk sizes), merge them
+  in chunking or lower `KNOWRIX_SEARCH_BM25_B`, measured on the question sets.
+
+### KI-050: Keyword search is tuned for English
+
+- **Status:** Accepted
+- **Detail:** the `english` configuration stems and drops English stop words; text in other
+  languages is matched word for word only. Codes are split oddly by the parser (`TD-075` →
+  `td`, `-075`): the whole-identifier words fix exact codes, but "TD 075" written with a space
+  does not match `TD-075`.
+- **Fix:** a per-document language and configuration if documents in other languages
+  arrive (needs a migration; the master instruction asks for English first).
 
 ## Bugs
 

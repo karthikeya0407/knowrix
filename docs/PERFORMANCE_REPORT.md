@@ -167,6 +167,32 @@ was not tuned: at 451 vectors the results already equal exact search; it matters
 thousands of vectors (Phase 7 benchmark: `ef_search` 40 already gave recall@10 1.000 at
 20,000 clustered vectors).
 
+## Backend Phase 9
+
+**No load benchmarks were run.** Single measurements on the same laptop:
+
+| Observation | Value | How |
+|---|---|---|
+| `POST /search` sparse, live server, 451 chunks, 70 questions × 3 | server p50 16.09 / p95 20.76 ms (paraphrased), 13.73 / 18.90 ms (keywords); a single live-check search 16.48 ms (analysis 2.57, search 13.91) | EXPERIMENT_LOG EXP-A-2 |
+| `POST /search` dense, same run | 18.30 / 23.55 ms and 17.96 / 20.17 ms | EXP-A-2 |
+| BM25 query alone (scratch database, copies of the corpus, 70 questions) | **451 chunks: p50 9.8 ms**, p95 13.0; **4,510: 95.6 ms**, p95 134.1; **22,550: 435.0 ms**, p95 653.3 | below |
+| Same before keeping only the question's words with `setweight` + `ts_filter` | 13.3 / 122.9 / 612.4 ms p50 at the same sizes | below |
+| First BM25 draft, statistics step inlined by PostgreSQL | 150–1500 ms at 451 chunks; 7–12 ms with `MATERIALIZED` | EXP-A-1 |
+| Adding `search_vector` to existing chunks | part of the migration (the development database had no chunks at the time) | migration `1e74b5a864ca` |
+| Full test suite (295 tests) | 41.63 s | `pytest` summary |
+
+**Scaling method:** the 451 chunks of the docs corpus copied 1, 10 and 50 times into a
+temporary table in `knowrix_scratch` with the production word function and a GIN index,
+`ANALYZE`d, then the 70 questions ranked by the same BM25 SQL, timed from Python (one round
+trip each). At 22,550 chunks the plan showed why: a typical natural question ("…refresh
+token…already used…") matched 12,650 chunks (56%) through common words, and every matched
+chunk's word list is read. The GIN index finds matches but cannot skip that work.
+
+**What this means:** at the sizes this project has today, keyword search is as fast as
+dense search (under 20 ms). It grows linearly with the chunks one user can search: about
+0.1 s at 5,000 chunks and 0.4 s at 22,000. KNOWN_ISSUES KI-048 records the options (a real
+inverted index in the project's own database image, or pruning very common words).
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`
@@ -204,6 +230,10 @@ thousands of vectors (Phase 7 benchmark: `ef_search` 40 already gave recall@10 1
 - **Search** (Phase 8) embeds the question in a worker thread and runs one SQL query (HNSW
   order, owner and metadata filters, joins for the document's title, type and version).
   `top_k` is capped at 50 and the question at 1000 characters.
+- **Keyword search** (Phase 9) uses two queries: one turns the question into words with the
+  same SQL function as the chunks, one ranks with BM25. The searchable words are stored
+  (generated column), so nothing is parsed at search time except the question; a GIN index
+  finds the matching chunks; each step is `MATERIALIZED` so PostgreSQL computes it once.
 
 - Readiness checks run concurrently (`asyncio.gather`), so total time is the slowest check,
   not the sum.
@@ -219,7 +249,8 @@ thousands of vectors (Phase 7 benchmark: `ef_search` 40 already gave recall@10 1
 | Metric | Phase |
 |---|---|
 | `hnsw.ef_search` against recall on a larger real corpus | 14 |
-| Retrieval latency (sparse, hybrid, reranking; dense done in Phase 8) | 9–11 |
+| Retrieval latency (hybrid, reranking; dense and sparse done in Phases 8–9) | 10–11 |
+| Keyword search on a large corpus after KI-048 is addressed | 16, 19 |
 | LLM latency, token usage, cost per query | 12 |
 | p50 / p95 latency, throughput, error rate, resource usage | 16 |
 | Login throughput with hashing moved off the event loop (KI-014) | 16 |

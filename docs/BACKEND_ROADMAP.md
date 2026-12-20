@@ -123,18 +123,33 @@ search, 23.7 ms p50 on the server), which found and fixed a connection-pool exha
 bursts of uploads (TD-078); 30 new tests (279 in total); documentation.
 Report: [phase-reports/BACKEND_PHASE_8_REPORT.md](phase-reports/BACKEND_PHASE_8_REPORT.md).
 
-## Phase 9 preview
+## Phase 9 scope (delivered)
 
-- **Builds on Phase 8:** `RetrievedChunk`, `SearchFilters` and the evaluation framework; the
-  question set and its baseline (dense recall@10 0.804, MRR 0.622).
-- **New:** a sparse (keyword) retriever on PostgreSQL full-text search: a `tsvector` per
-  chunk with a GIN index (a migration), ranking, exact phrases, technical terms, codes and
-  acronyms, the same filters and owner rule; a way to call it through the API.
-- **Must be measured, not assumed:** Experiment A (dense against sparse) on the same
-  questions, where each wins (exact terms against paraphrases); latency; index size.
-- **Decisions to make:** ranking function (`ts_rank_cd` against a BM25 extension, which must
-  be available for PostgreSQL 18 on Windows and later Linux), text-search configuration
-  (`english` stemming against `simple` for codes), and how identifiers are tokenized.
+Keyword (sparse) search: a stored generated `tsvector` per chunk with a GIN index, built by
+one SQL function for chunks and questions (`english` words plus whole identifiers such as
+`TD-075`), BM25 ranking computed in SQL with word statistics from the caller's own chunks,
+OR matching with exact phrases in double quotes (migration `1e74b5a864ca`, TD-079);
+`SparseRetriever` with the shared result type; `POST /search` with `"retriever": "sparse"`,
+scores on each retriever's own scale and `min_score` for dense only (TD-080); one shared
+visibility rule for both retrievers; a 25-question keyword set; Experiment A (EXP-A-1:
+design, EXP-A-2: dense against sparse end to end); a scaling measurement (KI-048); 16 new
+tests (295 in total); documentation.
+Report: [phase-reports/BACKEND_PHASE_9_REPORT.md](phase-reports/BACKEND_PHASE_9_REPORT.md).
+
+## Phase 10 preview
+
+- **Builds on Phase 9:** `DenseRetriever` and `SparseRetriever` with one result type and one
+  visibility rule; both question sets and their baselines (paraphrased: dense recall@10
+  0.804, MRR 0.622; keywords: sparse 0.980, MRR 0.846).
+- **New:** `POST /api/v1/search/hybrid`: both retrievers run concurrently (each with its own
+  database session), results fused with Reciprocal Rank Fusion, duplicates removed, top K;
+  configurable fusion (the RRF constant, candidates per retriever, optional weights).
+- **Must be measured, not assumed:** Experiment B (dense only, sparse only, hybrid) on both
+  question sets; Experiment G (RRF constant and candidate counts); hybrid latency against the
+  slower retriever.
+- **Decisions to make:** the RRF constant (60 is the usual start), how many candidates each
+  retriever contributes, whether weights help, and whether hybrid becomes the default for
+  answers (Phase 12).
 
 ## Required experiments
 

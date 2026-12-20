@@ -542,13 +542,23 @@ An invalid ID (not a UUID) in any of these URLs answers 422 `validation_error`.
 
 ## Search endpoints
 
-### `POST /api/v1/search`: semantic search over your documents
+### `POST /api/v1/search`: semantic or keyword search over your documents
 
-Needs `Authorization: Bearer <access_token>`. Finds the chunks closest in meaning to a
-question (dense retrieval, TECHNICAL_DECISIONS TD-075): the question is embedded with the
-same model as the chunks, and the nearest chunk vectors are found through the model's HNSW
-index. Only the newest version of **ready** documents is searched, and only your own
-documents (every user's for administrators, the same rule as the document endpoints).
+Needs `Authorization: Bearer <access_token>`. Two retrievers, chosen with `retriever`:
+
+- **`dense`** (default, Phase 8, TD-075): the chunks closest in **meaning**. The question is
+  embedded with the same model as the chunks, and the nearest chunk vectors are found through
+  the model's HNSW index. Best for questions written in your own words.
+- **`sparse`** (Phase 9, TD-079): the chunks containing the question's **words**, ranked by
+  BM25 (rarer words count more). Words are stemmed ("embeddings" finds "embedding"), very
+  common words are ignored, and names and codes also match whole (`TD-075`,
+  `KNOWRIX_MAX_UPLOAD_BYTES`). Words in double quotes must appear as that exact phrase:
+  `"business class" approval`. Best for exact names, codes, IDs and rare terms.
+
+Which one wins depends on the question (EXPERIMENT_LOG EXP-A-2); hybrid search, combining
+both, follows in Phase 10. Either way only the newest version of **ready** documents is
+searched, and only your own documents (every user's for administrators, the same rule as
+the document endpoints).
 
 **Request** (a full request; only `query` is required):
 
@@ -567,8 +577,9 @@ documents (every user's for administrators, the same rule as the document endpoi
 | Field | Rules | Default |
 |---|---|---|
 | `query` | 1–1000 characters after trimming spaces; not only spaces | required |
+| `retriever` | `dense` or `sparse` | `dense` |
 | `top_k` | 1–50 | `KNOWRIX_SEARCH_DEFAULT_TOP_K` (10) |
-| `min_score` | 0–1; results scoring lower are left out, so fewer than `top_k` may come back | none |
+| `min_score` | **dense only** (422 with `sparse`, TD-080); 0–1; results scoring lower are left out, so fewer than `top_k` may come back | none |
 | `filters.document_ids` | 1–100 document IDs; documents you may not see are simply never found | all your documents |
 | `filters.content_types` | 1–5 of the five accepted types (see "Accepted files") | all types |
 
@@ -626,10 +637,10 @@ Unknown fields are refused (422), so a misspelt filter never silently searches e
 }
 ```
 
-- `score` is the cosine similarity between the question and the chunk, from 0 to 1 (higher
-  is closer; negative similarity, which does not occur in practice, becomes 0). It ranks
-  results for one question; it is **not** a probability, and the same number does not mean
-  the same quality for different questions or models.
+- `score` (dense) is the cosine similarity between the question and the chunk, from 0 to 1
+  (higher is closer; negative similarity, which does not occur in practice, becomes 0). It
+  ranks results for one question; it is **not** a probability, and the same number does not
+  mean the same quality for different questions or models.
 - `start_char` / `end_char` locate the chunk in the version's text (`GET /content`), and
   `page_number` / `metadata.pages` give PDF pages, so answers can cite their source.
 - `timings_ms`: embedding the question, the database search, and both together.
@@ -637,11 +648,55 @@ Unknown fields are refused (422), so a misspelt filter never silently searches e
   below `min_score`, or the filters matched nothing).
 - The question text is never logged; the server logs only counts and timings.
 
+**200 OK with `"retriever": "sparse"`** (a real response from the Phase 9 live check:
+`{"query": "TRV-204", "retriever": "sparse", "top_k": 2}` against a travel policy that
+mentions form TRV-204; one chunk contains the code):
+
+```json
+{
+  "retriever": "sparse",
+  "model": null,
+  "ranking": {"method": "bm25", "k1": 1.2, "b": 0.75},
+  "top_k": 2,
+  "results": [
+    {
+      "rank": 1,
+      "score": 1.765118,
+      "chunk_id": "01a29432-4ab5-76dc-90a6-d134c84bd91a",
+      "document_id": "01a29432-4a42-79bc-8a9f-c1d9ef3c5158",
+      "document_title": "travel-policy",
+      "filename": "travel-policy.md",
+      "content_type": "text/markdown",
+      "version_number": 1,
+      "chunk_index": 0,
+      "content": "Travel policy\n\nForm TRV-204 is used for every booking; set TRAVEL_DESK_EMAIL in the booking tool.\n\nEmployees book flights through the travel desk at least ten days before the trip.\nEconomy class is the rule; business class needs approval from a director.",
+      "token_count": 61,
+      "page_number": null,
+      "start_char": 0,
+      "end_char": 254,
+      "metadata": {"pages": [], "section": "Travel policy", "block_kinds": ["heading", "paragraph"]}
+    }
+  ],
+  "timings_ms": {"analysis": 2.57, "search": 13.91, "total": 16.48}
+}
+```
+
+- `score` (sparse) is a BM25 score: 0 or more, **no upper limit**, higher is better. It
+  depends on the question's words and on your documents (how rare each word is among them,
+  never among other users' documents), so compare it only within one result list.
+- `model` is `null` for sparse search; `ranking` names the method and its parameters
+  (`KNOWRIX_SEARCH_BM25_K1`, `KNOWRIX_SEARCH_BM25_B`). For dense search it is the other way
+  round (`ranking` is `null`).
+- `timings_ms` for sparse search: turning the question into searchable words (`analysis`),
+  the database search, and both together.
+- A question made only of very common words ("what is the") finds nothing with sparse
+  search. Characters such as `& | ! : ( )` are treated as text, never as query operators.
+
 | Status | `code` | When |
 |---|---|---|
 | 401 | `authentication_failed` | No or invalid access token |
-| 422 | `validation_error` | A rule above broken, or an unknown field |
-| 503 | `service_unavailable` | "Search is not available right now. Try again later." (the embedding model could not be loaded, e.g. no network for its first download) |
+| 422 | `validation_error` | A rule above broken, an unknown field or retriever, or `min_score` with `sparse` |
+| 503 | `service_unavailable` | "Search is not available right now. Try again later." (dense search: the embedding model could not be loaded, e.g. no network for its first download) |
 
 ## Endpoints
 
@@ -774,12 +829,12 @@ back, because it might be a password or token.
 ## Planned endpoints
 
 From the master instruction. Each is designed and documented in the phase that builds it.
-The auth group (Phase 3), the documents group (Phases 4 to 7) and `POST /search` (Phase 8)
-are built and documented above.
+The auth group (Phase 3), the documents group (Phases 4 to 7) and `POST /search` (dense in
+Phase 8, sparse in Phase 9) are built and documented above.
 
 | Group | Endpoints | Phase |
 |---|---|---|
-| Search | `POST /search/hybrid`, `POST /search/retrieve` (`POST /search` is built, Phase 8) | 10–11 |
+| Search | `POST /search/hybrid`, `POST /search/retrieve` (`POST /search` is built, Phases 8–9) | 10–11 |
 | Chat | `POST /chat`, `GET /chat/conversations`, `GET /chat/conversations/{conversation_id}`, `GET /chat/conversations/{conversation_id}/messages` | 12–13 |
 | Evaluation | `POST /evaluation/run`, `GET /evaluation/runs`, `GET /evaluation/runs/{run_id}` | 14 |
 

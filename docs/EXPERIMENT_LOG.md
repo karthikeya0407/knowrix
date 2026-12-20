@@ -26,7 +26,7 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 
 | ID | Comparison | Status |
 |---|---|---|
-| A | Dense vs sparse retrieval | Not run |
+| A | Dense vs sparse retrieval | Run: keyword-search design (EXP-A-1), dense against sparse end to end (EXP-A-2) |
 | B | Dense-only vs hybrid retrieval | Not run |
 | C | Hybrid vs hybrid + reranking | Not run |
 | D | Chunking strategies | Run: chunk shape (EXP-D-1), search quality (EXP-D-2) |
@@ -319,3 +319,105 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 - **Conclusion:** keep the default (**recursive, 512 / 64, metadata-aware**, TD-066); it now
   rests on search quality, not only chunk shape. Revisit on PDFs and other files without
   headings in Phase 14.
+
+## EXP-A-1: Keyword-search designs in PostgreSQL
+
+- **Date:** 2026-12-20 (run by Claude)
+- **Phase:** Backend Phase 9
+- **Git commit:** code `15be0cf` (`backend/experiments/sparse_variants.py`); corpus `f0aabfe`
+- **Dataset versions:** `knowrix-docs-retrieval` v1 (45 paraphrased questions, 73 evidence
+  passages; EXP-E-2) and the new **`knowrix-docs-keywords` v1**
+  (`backend/evaluation/datasets/knowrix_keywords_v1.json`): 25 keyword-style questions, 35
+  evidence passages, each question containing the exact term it asks about: setting and
+  function names (`KNOWRIX_EMBEDDING_THREADS`, `recover_interrupted_jobs`), decision and issue
+  IDs (`TD-048`, `KI-026`), codes (`os error 4551`, SQLSTATE `23505`, migration
+  `72fe9ed984fc`), acronyms (`HS256`, `HNSW`, `RFC 9106`) and rare words (`PyMuPDF`). Same
+  corpus (`docs/` at `f0aabfe`), same author (Claude), same evidence rules (TD-076); every
+  quote is checked against the pinned corpus by a test.
+- **Question:** which full-text design to build: text configuration, AND or OR matching,
+  and PostgreSQL's ranking functions or BM25?
+- **Method:** the corpus chunked with the defaults (451 chunks) and loaded into a temporary
+  table in `knowrix_scratch` with one `tsvector` column per configuration and GIN indexes;
+  each question ranked by every variant (top 10), scored as in EXP-E-2. "english +
+  identifiers" adds the whole identifiers (`TD-075` → `td075`); BM25 is computed in SQL
+  (TD-079). Nothing is kept after the run.
+
+**Paraphrased questions (45):**
+
+| Variant | recall@1 | recall@3 | recall@5 | recall@10 | precision@5 | MRR | NDCG@10 | No result | Query ms p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| english, AND, ts_rank_cd | 0.033 | 0.033 | 0.033 | 0.033 | 0.013 | 0.067 | 0.041 | 39 | 1.0 |
+| english, OR, ts_rank | 0.185 | 0.415 | 0.500 | 0.715 | 0.156 | 0.411 | 0.473 | 0 | 2.7 |
+| english, OR, ts_rank_cd | 0.089 | 0.289 | 0.400 | 0.530 | 0.129 | 0.294 | 0.324 | 0 | 4.1 |
+| english, OR, ts_rank_cd, length-normalised | 0.133 | 0.311 | 0.467 | 0.607 | 0.142 | 0.344 | 0.383 | 0 | 3.8 |
+| english, OR, BM25 | **0.230** | 0.448 | 0.567 | 0.667 | 0.164 | 0.449 | 0.479 | 0 | 11.5 |
+| simple, OR, BM25 | 0.211 | 0.430 | **0.593** | **0.722** | **0.182** | **0.480** | **0.503** | 0 | 20.4 |
+| **english + identifiers, OR, BM25** (chosen) | 0.207 | 0.448 | 0.567 | 0.667 | 0.164 | 0.442 | 0.473 | 0 | 11.8 |
+| simple + identifiers, OR, BM25 | 0.211 | 0.430 | **0.593** | **0.722** | **0.182** | 0.477 | 0.500 | 0 | 20.9 |
+| english + identifiers, OR, BM25 k1 0.9 b 0.4 | 0.185 | 0.404 | 0.556 | 0.659 | 0.164 | 0.421 | 0.458 | 0 | 11.9 |
+| english + identifiers, OR, BM25 k1 1.5 b 0.9 | 0.218 | **0.489** | 0.556 | 0.689 | 0.160 | 0.457 | 0.491 | 0 | 12.4 |
+
+**Keyword questions (25):**
+
+| Variant | recall@1 | recall@3 | recall@5 | recall@10 | precision@5 | MRR | NDCG@10 | No result | Query ms p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| english, AND, ts_rank_cd | 0.327 | 0.587 | 0.627 | 0.627 | 0.160 | 0.537 | 0.503 | 4 | 1.1 |
+| english, OR, ts_rank | 0.367 | 0.720 | 0.880 | 0.980 | 0.248 | 0.674 | 0.715 | 0 | 2.3 |
+| english, OR, ts_rank_cd | 0.313 | 0.440 | 0.600 | 0.747 | 0.168 | 0.497 | 0.525 | 0 | 2.9 |
+| english, OR, ts_rank_cd, length-normalised | 0.333 | 0.560 | 0.653 | 0.760 | 0.184 | 0.523 | 0.555 | 0 | 2.9 |
+| english, OR, BM25 | 0.527 | 0.760 | 0.880 | 0.980 | 0.248 | 0.754 | 0.781 | 0 | 7.1 |
+| simple, OR, BM25 | 0.387 | 0.640 | 0.880 | 0.980 | 0.248 | 0.659 | 0.700 | 0 | 10.5 |
+| **english + identifiers, OR, BM25** (chosen) | **0.627** | **0.880** | 0.900 | 0.980 | 0.256 | **0.846** | **0.847** | 0 | 8.5 |
+| simple + identifiers, OR, BM25 | 0.507 | 0.840 | 0.980 | 0.980 | 0.272 | 0.759 | 0.782 | 0 | 10.4 |
+| english + identifiers, OR, BM25 k1 0.9 b 0.4 | 0.547 | **0.880** | **1.000** | **1.000** | **0.280** | 0.798 | 0.821 | 0 | 6.7 |
+| english + identifiers, OR, BM25 k1 1.5 b 0.9 | 0.587 | 0.840 | 0.900 | 0.980 | 0.256 | 0.816 | 0.824 | 0 | 7.9 |
+
+- **Latency:** inside PostgreSQL plus one round trip, 451 chunks. A first BM25 draft took
+  150–1500 ms because PostgreSQL inlined the word-statistics step into every row; marking
+  the steps `MATERIALIZED` brought it to 7–12 ms. Scaling: PERFORMANCE_REPORT, Phase 9.
+- **Token usage and cost:** none.
+- **Observations:**
+  - **AND matching is unusable for questions:** no chunk contains every word of a natural
+    question, so 39 of 45 found nothing.
+  - **Word rarity matters:** BM25 beats `ts_rank_cd` by 0.15–0.35 MRR. `ts_rank` (counts
+    words, no rarity) reaches similar recall@10 but ranks the answer lower.
+  - **Whole identifiers fix exact terms:** keyword MRR 0.754 → 0.846 and recall@1 0.53 →
+    0.63; on paraphrased questions they change nothing beyond noise.
+  - **Stemming helps keywords, not paraphrases, here:** `simple` is 5 points better at recall@10
+    on paraphrased questions, 9 points worse on keyword MRR. Within noise on 45 questions.
+  - **BM25 parameters move results both ways** (k1 0.9 / b 0.4 is better at keyword recall@5,
+    worse at MRR and on paraphrases); not tuned on these 70 questions.
+- **Conclusion:** build **english + identifiers, OR matching, BM25 (k1 1.2, b 0.75)**, with
+  quoted phrases as a must-match filter (TD-079).
+
+## EXP-A-2: Dense against sparse retrieval, end to end
+
+- **Date:** 2026-12-20 (run by Claude)
+- **Phase:** Backend Phase 9
+- **Git commit:** code `15be0cf` (`retrieval_evaluation.py service --retriever dense sparse`);
+  corpus `f0aabfe`
+- **Dataset versions:** as EXP-A-1.
+- **Question:** where does each retriever win, through the real API (indexes, scope, filters)?
+- **Configurations compared:** `POST /api/v1/search` on the live server, `top_k` 10, default
+  settings: dense (bge-small, HNSW) and sparse (TD-079); 23 documents uploaded once
+  (processed in 39.8 s), each question asked 3 times for latency.
+
+| Retriever | Questions | recall@1 | recall@3 | recall@5 | recall@10 | precision@5 | MRR | NDCG@10 | Server p50 / p95 ms | Client p50 / p95 ms |
+|---|---|---|---|---|---|---|---|---|---|---|
+| dense | paraphrased (45) | **0.370** | **0.496** | **0.633** | **0.804** | **0.191** | **0.622** | **0.614** | 18.30 / 23.55 | 44.4 / 56.5 |
+| sparse | paraphrased (45) | 0.207 | 0.448 | 0.567 | 0.667 | 0.164 | 0.442 | 0.473 | 16.09 / 20.76 | 44.9 / 56.1 |
+| dense | keywords (25) | 0.320 | 0.460 | 0.553 | 0.793 | 0.144 | 0.479 | 0.533 | 17.96 / 20.17 | 42.6 / 55.2 |
+| sparse | keywords (25) | **0.627** | **0.880** | **0.900** | **0.980** | **0.256** | **0.846** | **0.847** | 13.73 / 18.90 | 41.2 / 60.2 |
+
+- **Latency:** server time per search (question analysis or embedding, plus the database);
+  the client adds HTTP and the login check.
+- **Token usage and cost:** none.
+- **Observations:**
+  - The API reproduces EXP-A-1 and EXP-E-2 exactly (same chunks, same rankings).
+  - **Each wins where the other is weak:** dense is better on paraphrased questions (MRR
+    0.62 against 0.44); sparse is far better on exact terms (MRR 0.85 against 0.48,
+    recall@1 0.63 against 0.32). Dense still finds 79% of keyword evidence somewhere in the
+    top 10, but rarely first.
+  - Both take under 20 ms at this size; sparse grows with the corpus (KI-048).
+- **Conclusion:** neither retriever is enough alone, which is the case for hybrid retrieval
+  with Reciprocal Rank Fusion (Phase 10, Experiment B), measured on both question sets.

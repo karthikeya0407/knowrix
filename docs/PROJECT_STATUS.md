@@ -4,9 +4,9 @@ _Last updated: 2026-12-20_
 
 ## Current phase
 
-**Backend Phase 8: Dense Retrieval Engine**: complete (2026-12-20). Report:
-[phase-reports/BACKEND_PHASE_8_REPORT.md](phase-reports/BACKEND_PHASE_8_REPORT.md).
-**Next: Backend Phase 9 (Sparse Retrieval Engine).**
+**Backend Phase 9: Sparse Retrieval Engine**: complete (2026-12-20). Report:
+[phase-reports/BACKEND_PHASE_9_REPORT.md](phase-reports/BACKEND_PHASE_9_REPORT.md).
+**Next: Backend Phase 10 (Hybrid Retrieval and RRF).**
 
 **Working mode since 2026-12-20:** the user told Claude to complete every phase itself
 ("COMPLETE ALL PHASES BY YOUR OWN … COMPLETE EVERY MINUTE STEP OF THE PROJECT BY YOUR
@@ -31,6 +31,28 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 6: Intelligent Chunking Engine | Complete (2026-12-20) |
 | Backend Phase 7: Embedding Engine and Vector Storage | Complete (2026-12-20, built by Claude) |
 | Backend Phase 8: Dense Retrieval Engine | Complete (2026-12-20, built by Claude) |
+| Backend Phase 9: Sparse Retrieval Engine | Complete (2026-12-20, built by Claude) |
+
+## Backend Phase 9 checklist
+
+Started and finished 2026-12-20, built by Claude. Decisions: TECHNICAL_DECISIONS TD-079 and
+TD-080.
+
+- [x] Text-search options checked: no BM25 extension in the database image; parser
+      behaviour on codes and identifiers probed
+- [x] Keyword question set `knowrix_keywords_v1.json` (25 questions, 35 passages, pinned)
+- [x] Experiment A part 1 (EXP-A-1): 10 designs on both question sets; BM25 query fixed
+      from 150–1500 ms to 7–12 ms (`MATERIALIZED`)
+- [x] Migration `1e74b5a864ca` (functions, generated column, GIN index); upgrade, downgrade,
+      upgrade; `alembic check` clean
+- [x] `search_scope.py` (shared visibility rule), `TextSearchRepository`, `SparseRetriever`,
+      `retriever` in `POST /search`, BM25 settings, `.env.example`
+- [x] 16 new tests; **295 passed**; Ruff clean
+- [x] Experiment A part 2 (EXP-A-2) on the live server; scaling measured (KI-048);
+      `ts_filter` speed-up (identical results)
+- [x] Live check on port 8001; throwaway accounts removed
+- [x] Documentation and the Phase 9 report
+- [x] Code and documentation committed and pushed (secret scan clean)
 
 ## Backend Phase 8 checklist
 

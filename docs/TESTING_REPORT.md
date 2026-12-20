@@ -540,6 +540,41 @@ No new dependencies. Built, run and checked by Claude.
 
 **Changed tests:** none. All 249 earlier tests still pass. 30 new tests, 279 in total.
 
+## Backend Phase 9 results
+
+Windows 11, Python 3.12.10, pytest 9.2.0, PostgreSQL 18.7 with pgvector 0.8.7 in Docker.
+No new dependencies. Built, run and checked by Claude.
+
+| Run | Result |
+|---|---|
+| 2026-12-20, new unit tests | **26 passed** (text search and the extended retrieval tests) |
+| 2026-12-20, sparse integration tests, first run | 1 failed, 8 passed: `test_rare_words_count_more_than_common_ones` expected the chunk with the rare word first, but with 40-token chunks a heading-only chunk ("Holidays", 1 token) won through BM25's length normalisation. The test now compares four one-chunk documents of the same length; the effect is recorded as KNOWN_ISSUES KI-049 |
+| 2026-12-20, full suite | **295 passed, 0 failed, 0 skipped** in 41.75 s; again 41.63 s after the `ts_filter` change |
+| 2026-12-20, migration | upgrade, downgrade, upgrade on the development database; `alembic check` clean |
+| 2026-12-20, Experiment A on the live server | 23 documents, 4 × 70 × 3 searches, 0 errors; the API reproduces EXP-A-1 exactly; rerun after the `ts_filter` change: identical metrics |
+| 2026-12-20, live check | code `TRV-204` found first; quoted phrase returns only exact matches; another user 0 results (also by document ID); no login 401; `min_score` with sparse 422; operator-only query 200; delete 204; neither the question, its normalised word nor the phrase in the server log |
+
+### New tests
+
+| File | Test | Checks | Result |
+|---|---|---|---|
+| test_text_search.py | `test_phrases_are_the_text_in_double_quotes` | phrases found, empty and unclosed quotes ignored | ✅ |
+| test_text_search.py | `test_words_are_quoted_so_no_character_is_an_operator` (4 cases) | `'`, `\`, `& \| ! : *` written as text | ✅ × 4 |
+| test_text_search.py | `test_any_word_matches_with_or`, `test_migration_creates_exactly_the_functions_the_module_describes` | OR query text; migration SQL = module SQL | ✅ × 2 |
+| integration/test_sparse_search.py | `test_exact_names_and_codes_are_found_first` | a setting name and a decision code ranked first; response fields, ranking, timings; ranks 1..n; scores falling and above 0 | ✅ |
+| integration/test_sparse_search.py | `test_rare_words_count_more_than_common_ones` | BM25 word rarity with equal counts and lengths | ✅ |
+| integration/test_sparse_search.py | `test_quoted_phrases_must_appear_word_for_word` | a scattered "holiday … paid" is found loosely, not by `"paid holiday"` | ✅ |
+| integration/test_sparse_search.py | `test_questions_without_searchable_words_find_nothing` | stop words only → no results; 5 operator-heavy queries answer 200 | ✅ |
+| integration/test_sparse_search.py | `test_filters_versions_and_deletion_limit_what_is_found` | document and type filters; a new version without the code removes it from results; deleted documents vanish | ✅ |
+| integration/test_sparse_search.py | `test_users_only_find_their_own_documents_and_scores_ignore_others` | isolation; scores identical before and after another user uploads matching text; administrators see all | ✅ |
+| integration/test_sparse_search.py | `test_min_score_and_unknown_retrievers_are_refused` | 422 for `min_score` with sparse and for `hybrid`; 401 without login | ✅ |
+| integration/test_sparse_search.py | `test_the_database_makes_identifiers_searchable`, `test_keyword_matches_can_use_the_gin_index` | the SQL functions' output; the planner can use `ix_chunks_search_vector` for `@@` | ✅ × 2 |
+
+**Changed tests:** `test_search_requests_are_checked` (2 more invalid requests: unknown
+retriever, `min_score` with sparse), `test_the_question_set_is_well_formed` and
+`test_every_evidence_quote_is_in_the_pinned_corpus` (also the 25 keyword questions and their
+35 quotes). 16 new tests, 295 in total; all 279 earlier tests still pass.
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),
