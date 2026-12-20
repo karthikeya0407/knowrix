@@ -129,6 +129,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   chunks are saved; a failed run removes the version's chunks. Versions record `chunk_count`
   and `chunking`; `document.processed` audit events record a `chunks` count.
 - 2026-12-20: `/content`, `/chunks` and `/chunks/preview` share one "document is ready" check.
+- 2026-12-20: Project moved to `D:\dev\knowrix`; uv's cache and Docker's disk image
+  moved to D: as well (TD-069). Docs updated with the new paths.
 
 ### Fixed
 

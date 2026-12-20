@@ -59,7 +59,7 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 - **How to reproduce** (from `backend`, any folder for the export):
 
   ```powershell
-  git -C C:\dev\knowrix archive --format=zip -o "$env:TEMP\docs-91fafcd.zip" 91fafcd docs
+  git -C D:\dev\knowrix archive --format=zip -o "$env:TEMP\docs-91fafcd.zip" 91fafcd docs
   Expand-Archive "$env:TEMP\docs-91fafcd.zip" "$env:TEMP\corpus-d1"
   uv run python -m experiments.chunking_comparison "$env:TEMP\corpus-d1\docs"
   ```

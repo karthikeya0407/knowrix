@@ -4,7 +4,7 @@ _Updated at the end of every backend phase._
 
 ## How to run
 
-From `C:\dev\knowrix\backend`:
+From `D:\dev\knowrix\backend`:
 
 ```powershell
 uv run python -m pytest -v
@@ -16,7 +16,7 @@ uv run ruff format --check .
 Control (KNOWN_ISSUES KI-005).
 
 The 70 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
-`docker compose up -d` in `C:\dev\knowrix`). Without it they are **skipped**, not failed.
+`docker compose up -d` in `D:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
 

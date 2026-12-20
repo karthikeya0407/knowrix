@@ -6,7 +6,7 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-001: Low free disk space
 
-- **Status:** Open, getting worse
+- **Status:** Mitigated (2026-12-20)
 - **Detail:** 33.2 GB free on C: on 2026-11-30, 23.7 GB on 2026-12-07 after Docker and the
   PostgreSQL image (Docker now uses about 4 GB: images 2.2 GB, volumes 1.1 GB, build cache
   0.4 GB, stopped containers 0.3 GB), **23.0 GB at the end of Phase 4** (same day), and
@@ -15,8 +15,15 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   Uploaded files also go to C: by default (KI-022). PyTorch and ML models (Phase 7) will need
   roughly 10–20 GB more, and Docker's disk does not shrink automatically. Drives D: and E:
   each have 99.9 GB free.
-- **Action:** Before Phase 7, either free C: to ~50 GB or move Docker Desktop's disk image to D:
-  (Docker Desktop → Settings → Resources → Advanced → Disk image location).
+- **Mitigation (2026-12-20):** the project moved to `D:\dev\knowrix` with a fresh virtual
+  environment, uv's download cache moved to `D:\uv-cache` (user variable `UV_CACHE_DIR`),
+  and Docker Desktop's disk image (7.8 GB) moved to `D:\DockerDesktop` (classic Settings →
+  Resources → Advanced → Disk image location; the new Settings layout of Docker Desktop
+  4.101 does not show this option). C: went from 21 GB to **28 GB free**; D: has 93 GB.
+  See TD-069.
+- **Action:** In Phase 7, point the model cache (Hugging Face's `HF_HOME`) to D: before the
+  first model download; it defaults to the user folder on C:. Uploaded files now go to D:
+  with the project (KI-022). Check C: again at the end of each phase.
 
 ### KI-002: Several Python versions installed
 
@@ -192,8 +199,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 - **Status:** Open
 - **Detail:** Each file is limited to 25 MB, but nothing limits how many files a user uploads.
-  The default upload folder is on C:, which has little free space (KI-001: 23.0 GB on
-  2026-12-07).
+  The default upload folder (`backend/uploads`) was on C:, which has little free space
+  (KI-001); since the move on 2026-12-20 it is on D: with the project (TD-069).
 - **Fix:** Per-user quotas with the rate limits in Phase 16. Locally, `KNOWRIX_UPLOAD_DIR` can
   point to another drive (for example `D:\knowrix-uploads`).
 

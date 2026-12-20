@@ -111,8 +111,9 @@ Report: [phase-reports/BACKEND_PHASE_6_REPORT.md](phase-reports/BACKEND_PHASE_6_
 - **Decisions to make:** the embedding model and whether it runs on CPU or GPU (pending
   decision), how its libraries pass Smart App Control (they are large and native: tested in a
   throwaway environment first), and whether embedding runs in the ingestion job.
-- **Before it starts:** free space on C: (21 GB left; PyTorch and models need roughly
-  10–20 GB, KNOWN_ISSUES KI-001).
+- **Before it starts:** disk space is handled: the project, uv's cache and Docker's disk
+  moved to D: on 2026-12-20 (TD-069). Point the model cache (`HF_HOME`) to D: before the
+  first model download (KNOWN_ISSUES KI-001).
 
 ## Required experiments
 

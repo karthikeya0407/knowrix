@@ -284,7 +284,7 @@ of work that is saved or undone together.
 
 ## Working with migrations
 
-All commands run from `C:\dev\knowrix\backend`, with Docker running.
+All commands run from `D:\dev\knowrix\backend`, with Docker running.
 
 | Task | Command |
 |---|---|

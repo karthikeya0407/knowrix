@@ -50,7 +50,9 @@ compared with the drafts. Decisions: TECHNICAL_DECISIONS TD-060 to TD-068.
 - [x] Live check on port 8001 (chunks, preview, 422, 404, 401, delete)
 - [x] Code committed and pushed (`655810c`, 22 files; secret scan clean)
 - [x] Documentation and the Phase 6 report
-- [ ] Documentation commit (next step)
+- [x] Documentation committed and pushed (`e0405c1`, 14 files; secret scan clean)
+- [x] Project moved to `D:\dev\knowrix`, with uv's cache and Docker's disk on D:
+      (2026-12-20, TD-069); **221 passed** again from D: (user's run)
 - [ ] Gate approval: **"PHASE COMPLETED — START NEXT PHASE"**
 
 ## Backend Phase 5 checklist
@@ -143,13 +145,13 @@ Start **Docker Desktop** first. Then:
 
 | Task | Folder | Command |
 |---|---|---|
-| Start PostgreSQL | `C:\dev\knowrix` | `docker compose up -d` |
-| Apply migrations | `C:\dev\knowrix\backend` | `uv run python -m alembic upgrade head` |
-| Start the server | `C:\dev\knowrix\backend` | `uv run python -m uvicorn app.main:app --reload --port 8001` |
-| Run the tests | `C:\dev\knowrix\backend` | `uv run python -m pytest -v` |
-| Lint | `C:\dev\knowrix\backend` | `uv run ruff check .` |
-| Format | `C:\dev\knowrix\backend` | `uv run ruff format .` |
-| Git | `C:\dev\knowrix` | `git status`, `git add`, `git commit`, `git push` |
+| Start PostgreSQL | `D:\dev\knowrix` | `docker compose up -d` |
+| Apply migrations | `D:\dev\knowrix\backend` | `uv run python -m alembic upgrade head` |
+| Start the server | `D:\dev\knowrix\backend` | `uv run python -m uvicorn app.main:app --reload --port 8001` |
+| Run the tests | `D:\dev\knowrix\backend` | `uv run python -m pytest -v` |
+| Lint | `D:\dev\knowrix\backend` | `uv run ruff check .` |
+| Format | `D:\dev\knowrix\backend` | `uv run ruff format .` |
+| Git | `D:\dev\knowrix` | `git status`, `git add`, `git commit`, `git push` |
 
 - Use `python -m` for uvicorn, pytest and alembic: their `.exe` launchers are blocked by Smart
   App Control (KNOWN_ISSUES KI-005).
@@ -175,37 +177,45 @@ Verified 2026-11-30; backend Python re-verified 2026-12-05; disk re-checked 2026
 | CPU | AMD Ryzen 7 7445HS (6 cores / 12 threads) |
 | RAM | 15.2 GB usable |
 | GPU | NVIDIA GeForce RTX 4050 Laptop GPU, 6 GB, driver 610.91; AMD Radeon 740M (integrated) |
-| Free disk | C: 21 GB (2026-12-20, end of Phase 6), D: 99.9 GB, E: 99.9 GB (see KNOWN_ISSUES KI-001) |
+| Free disk | C: 28 GB, D: 93 GB, E: 99.9 GB (2026-12-20, after the move to D:; see KNOWN_ISSUES KI-001) |
+| Project folder | `D:\dev\knowrix` (moved from `C:\dev\knowrix` on 2026-12-20, TD-069) |
+| uv cache | `D:\uv-cache` (user environment variable `UV_CACHE_DIR`) |
 | Shell | PowerShell 7.7.0 (Windows Terminal default profile) |
 | Git | 2.56.1.windows.1 |
 | Backend Python | 3.12.10 (python.org build, pinned via `.python-version`; reinstalled with winget on 2026-12-20 after it had been uninstalled, KNOWN_ISSUES KI-002) |
 | uv | 0.13.5 |
 | GitHub CLI | 2.106.0 |
-| Docker | Client 29.9.2, Compose v5.6.0, on WSL 2 |
+| Docker | Docker Desktop 4.101.0, client 29.9.2, Compose v5.6.0, on WSL 2; disk image in `D:\DockerDesktop\DockerDesktopWSL` (moved 2026-12-20) |
 | PostgreSQL | 18.7 with pgvector 0.8.7 (container `knowrix-postgres`) |
 | VS Code | 1.143.0 |
 | Node.js | v26.13.1 (needed for the frontend) |
 
 ## Resume point
 
-**Backend Phase 6 is complete (2026-12-20) and waits for the gate approval.** The code is
-committed and pushed (`655810c`). The Phase 6 documentation is written (TD-060 to TD-068,
-KI-033 to KI-039, EXP-D-1, all reports, this file and
-[the Phase 6 report](phase-reports/BACKEND_PHASE_6_REPORT.md)) and **not committed yet**:
-the next step is the documentation commit (secret scan first, leave out
-`.vscode/settings.json`), then the user's approval phrase.
+**Backend Phase 6 is complete (2026-12-20) and waits for the gate approval.** The code
+(`655810c`) and the documentation (`e0405c1`, with
+[the Phase 6 report](phase-reports/BACKEND_PHASE_6_REPORT.md)) are committed and pushed.
+The next step is the user's approval phrase.
 
-**After the approval: Phase 7 (Embedding Engine and Vector Storage).** First free space on
-C: (21 GB left; PyTorch and models need roughly 10–20 GB, KNOWN_ISSUES KI-001). Then choose
+**The project now lives in `D:\dev\knowrix`** (moved 2026-12-20, TD-069). Open VS Code
+there and run every command from D: (table above). The virtual environment was rebuilt
+there with `uv sync`, uv's download cache is `D:\uv-cache`, and Docker's disk is in
+`D:\DockerDesktop`. The old `C:\dev\knowrix` copy is kept until the user approves
+deleting it; do not work in it. A full database backup taken before the move is kept on
+D:, outside the repository (it holds test accounts' password hashes, so it stays local).
+
+**After the approval: Phase 7 (Embedding Engine and Vector Storage).** Disk space is
+handled (KI-001): packages go to D: through uv; before downloading a model, also point the
+model cache (Hugging Face's `HF_HOME`) to D:, since it defaults to C:. Then choose
 the embedding model (CPU or GPU), test its libraries against Smart App Control in a throwaway
 environment, plug its tokenizer in as a `TokenCounter` (KI-034) and its embeddings into
 semantic chunking (KI-035), process all documents again, and run Experiment D again
 (BACKEND_ROADMAP "Phase 7 preview").
 
-**Clean-up at the end of Phase 6:** Claude's draft copy (session scratchpad `p6`, which also
-holds a copy of `.env`) and its corpus export are deleted, and so is the backup folder
-`C:\dev\knowrix-phase6-drafts` (outside the repository), once the documentation commit is
-pushed. The experiment results are recorded in EXPERIMENT_LOG.
+**Clean-up at the end of Phase 6 (done 2026-12-20):** Claude's draft copy (which also held a
+copy of `.env`), its corpus export and the backup folder `C:\dev\knowrix-phase6-drafts`
+were deleted after the documentation commit was pushed. The experiment results are
+recorded in EXPERIMENT_LOG.
 
 The development database holds the Phase 4 test document (a small `.txt` file owned by the
 made-up account `tester2@example.com`); it has no processing job and stays "uploaded" until
@@ -218,9 +228,10 @@ processed again (KI-037).
 Open items carried forward: KNOWN_ISSUES KI-033 to KI-039 (chunking: overlap, approximate
 tokens, stand-in embedder, preview CPU, small chunks), KI-025 to KI-032 (ingestion: in-server
 jobs until Phase 15, no OCR, PDF layout limits), KI-021 to KI-023 (uploads), KI-014 to KI-020
-(authentication limits), free space on C: before Phase 7 (KI-001), delete
-`C:\dev\rag-platform` (KI-006). The throwaway database `knowrix_scratch` (used to test the
-Phase 3 drafts) is kept for now at the user's request; it can be dropped at any time.
+(authentication limits), delete `C:\dev\rag-platform` (KI-006) and, once the user
+approves, the old `C:\dev\knowrix` copy (TD-069). The throwaway database
+`knowrix_scratch` (used to test the Phase 3 drafts) is kept for now at the user's request;
+it can be dropped at any time.
 
 `.vscode/settings.json` has an uncommitted change made by VS Code itself
 (`"python.terminal.useEnvFile": true`); it is deliberately left out of commits.

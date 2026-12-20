@@ -27,6 +27,7 @@ only with a new entry that explains the reason and the migration impact.
 - **Decision:** Keep the repository at a short path outside OneDrive-synced folders.
 - **Reason:** Avoids Windows path-length errors (e.g. `node_modules`) and file locking or
   corruption caused by cloud sync.
+- **Update (2026-12-20):** the drive changed to D: (TD-069); the reasons above still apply.
 
 ## TD-004: LF line endings in the repository
 
@@ -807,6 +808,27 @@ only with a new entry that explains the reason and the migration impact.
   (KNOWN_ISSUES KI-036).
 - **Rules:** both follow TD-045 (someone else's document answers 404) and share one service
   check for "ready" (`_ready_version`), also used by `/content` now.
+
+## TD-069: Project, uv cache and Docker disk on D:
+
+- **Date:** 2026-12-20 (between Phase 6 and Phase 7)
+- **Decision:** Move the repository from `C:\dev\knowrix` to `D:\dev\knowrix`, uv's
+  download cache to `D:\uv-cache` (user environment variable `UV_CACHE_DIR`) and Docker
+  Desktop's disk image to `D:\DockerDesktop`. Python 3.12 itself stays on C: (small,
+  shared).
+- **Reason:** C: had 21 GB free and Phase 7 adds PyTorch and models (roughly 10–20 GB,
+  KNOWN_ISSUES KI-001); D: had 100 GB free. With the cache and the virtual environment on
+  the same drive, uv links files instead of copying them, so large packages are stored
+  once.
+- **How:** `robocopy` of the whole folder except `backend\.venv` and tool caches (the
+  virtual environment holds absolute C: paths, so it was rebuilt with `uv sync` from
+  `uv.lock`: same 57 packages); every compiled package was loaded from D: twice without a
+  Smart App Control block; a `pg_dumpall` backup was taken before Docker's disk moved.
+- **Checked:** the copy is file-for-file identical to C: (apart from the skipped folders);
+  221 tests passed from D:; after the disk move the database had the same users and
+  documents and Alembic was still at head.
+- **Alternatives:** freeing C: only (not enough for Phase 7); moving only Docker's disk
+  (packages and models would still fill C:).
 
 ## Pending decisions
 
