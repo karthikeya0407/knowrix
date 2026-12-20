@@ -13,7 +13,7 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 3 | Authentication and Authorization | Registration, login, access/refresh tokens, roles | Complete (approved 2026-12-07) |
 | 4 | Document Management API | Upload, list, get, delete, versioning, ownership checks | Complete (approved 2026-12-08) |
 | 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | Complete (approved 2026-12-08) |
-| 6 | Intelligent Chunking Engine | Configurable, measured chunking strategies | **In progress** |
+| 6 | Intelligent Chunking Engine | Configurable, measured chunking strategies | Complete, awaiting approval (2026-12-20) |
 | 7 | Embedding Engine and Vector Storage | Versioned embeddings in pgvector | Not started |
 | 8 | Dense Retrieval Engine | Semantic search with Recall@K, Precision@K, MRR, NDCG@K | Not started |
 | 9 | Sparse Retrieval Engine | PostgreSQL full-text / BM25-style search | Not started |
@@ -79,21 +79,40 @@ out within one owner; processing in the background after each upload, tracked in
 and recovery after a restart; 66 new tests (166 in total); documentation.
 Report: [phase-reports/BACKEND_PHASE_5_REPORT.md](phase-reports/BACKEND_PHASE_5_REPORT.md).
 
-## Phase 6 preview
+## Phase 6 scope (delivered)
 
-- **Builds on Phase 5:** the text blocks of each `ready` version, with their kind, page,
-  section and positions, and the version's text hash.
-- **Builds on Phase 2:** the `chunks` table (`content`, `token_count`, `page_number`,
-  `start_char` / `end_char`, `chunk_metadata`).
-- **New:** splitting each version's text into chunks with several configurable strategies,
-  keeping provenance (pages, section, positions) so answers can cite their source; chunking
-  as a step after text extraction.
-- **Must be measured, not assumed:** chunk sizes and strategies are compared with recorded
-  numbers (experiment D in [ROADMAP.md](ROADMAP.md)); token counts need a tokenizer.
-- **Decisions to make:** the strategies and default sizes, how to count tokens (a tokenizer
-  library would be a new dependency, tested against Smart App Control first), whether
-  Markdown emphasis markers are stripped (KNOWN_ISSUES KI-031), and whether chunking runs in
-  the same background job as ingestion.
+A chunking package independent of the database and the web framework (`app/chunking/`):
+fixed, recursive, sentence and semantic strategies with overlap, metadata-aware grouping
+(sections never mixed, tables kept whole when they fit), an approximate token counter and a
+rule-based sentence splitter (no new dependencies; the user's decisions), semantic chunking
+against an embedder interface with a stand-in embedder until Phase 7 (the user's decision);
+every chunk an exact slice of the version's text with pages, section and block kinds; chunks
+made in the ingestion job and saved before a document is `ready`; settings
+`KNOWRIX_CHUNKING_*` / `KNOWRIX_CHUNK_*` with defaults recursive, 512, 64, metadata-aware
+(the user's decision, provisional until Phase 8); `GET /documents/{id}/chunks` and
+`POST /documents/{id}/chunks/preview` with chunk metrics; Experiment D part 1 (24
+configurations, recorded in EXPERIMENT_LOG); 55 new tests (221 in total); no migration
+needed; documentation.
+Report: [phase-reports/BACKEND_PHASE_6_REPORT.md](phase-reports/BACKEND_PHASE_6_REPORT.md).
+
+## Phase 7 preview
+
+- **Builds on Phase 6:** every `ready` version has chunks with exact positions, and records
+  how they were made (`chunking`, including the token counter). The `TokenCounter` and
+  `Embedder` interfaces are where the real model plugs in.
+- **Builds on Phase 2:** the `embeddings` table (`chunk_id`, `model_name`, `model_version`,
+  `dimensions`, `embedding` without a fixed size yet).
+- **New:** choosing and running an embedding model, storing versioned embeddings per chunk,
+  fixing the vector size and adding a vector index (HNSW vs IVFFlat, measured).
+- **Must be measured, not assumed:** embedding models compared (experiment E); the
+  approximate token counter against the model's own tokenizer (KNOWN_ISSUES KI-034);
+  Experiment D's semantic strategy again with the real model (KI-035); index build time and
+  query latency.
+- **Decisions to make:** the embedding model and whether it runs on CPU or GPU (pending
+  decision), how its libraries pass Smart App Control (they are large and native: tested in a
+  throwaway environment first), and whether embedding runs in the ingestion job.
+- **Before it starts:** free space on C: (21 GB left; PyTorch and models need roughly
+  10–20 GB, KNOWN_ISSUES KI-001).
 
 ## Required experiments
 

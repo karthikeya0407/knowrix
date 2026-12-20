@@ -10,7 +10,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Detail:** 33.2 GB free on C: on 2026-11-30, 23.7 GB on 2026-12-07 after Docker and the
   PostgreSQL image (Docker now uses about 4 GB: images 2.2 GB, volumes 1.1 GB, build cache
   0.4 GB, stopped containers 0.3 GB), **23.0 GB at the end of Phase 4** (same day), and
-  23.1 GB at the end of Phase 5 (2026-12-08).
+  23.1 GB at the end of Phase 5 (2026-12-08), and **21 GB at the end of Phase 6**
+  (2026-12-20).
   Uploaded files also go to C: by default (KI-022). PyTorch and ML models (Phase 7) will need
   roughly 10–20 GB more, and Docker's disk does not shrink automatically. Drives D: and E:
   each have 99.9 GB free.
@@ -25,6 +26,15 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Mitigation:** `.python-version` pins 3.12 (repository root and `backend/`); project code
   always runs via `uv run` (TECHNICAL_DECISIONS TD-001, TD-014). On 2026-11-30 the backend
   virtual environment was found on 3.15.1 and rebuilt on the python.org 3.12.10.
+- **2026-12-20:** every `uv run` failed with "No Python at
+  `...\Programs\Python\Python312\python.exe`". Python 3.12 (and the python.org 3.15) had
+  been uninstalled on 2026-12-14 around 10:00 (only empty `Lib` and `Scripts` folders were
+  left; the cause is not known). Python 3.10 and the uv-managed 3.15.1 were still there.
+  Fixed by reinstalling the same signed python.org build into the same folder
+  (`winget install --id Python.Python.3.12 --exact --scope user`, 3.12.10); the virtual
+  environment worked again without being rebuilt, and all 221 tests passed. A uv-managed
+  Python was not used: Smart App Control blocks its unsigned launcher on this machine.
+- **How to check:** `uv run python --version` in `backend` should print `Python 3.12.10`.
 
 ### KI-003: Celery does not officially support Windows
 
@@ -33,7 +43,7 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-004: PostgreSQL full-text ranking is not true BM25
 
-- **Status:** Open, to be investigated in Phase 6
+- **Status:** Open, to be investigated in Phase 9 (sparse retrieval)
 - **Detail:** `ts_rank` / `ts_rank_cd` do not implement BM25's term-frequency saturation and
   document-length normalisation.
 - **Action:** Compare PostgreSQL full-text search with a true BM25 implementation on the golden
@@ -88,15 +98,18 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   is never touched.
 - **Action:** None for Knowrix. Use `--port 8001` locally.
 
-### KI-013: Smart App Control blocked psycopg's bundled OpenSSL DLL once
+### KI-013: Smart App Control sometimes blocks psycopg's bundled OpenSSL DLL
 
-- **Status:** Open, watching
+- **Status:** Open, watching (seen twice)
 - **Detail:** On 2026-12-07 at 15:45, the first test run of the day failed to import psycopg:
   "DLL load failed while importing pq: An Application Control policy has blocked this file".
   The Windows Code Integrity log shows one enforced block (events 3077 and 3033) of
   `libcrypto-3-x64-...dll`, which `psycopg-binary` bundles. The next full run passed (26 of 26),
   and 8 further imports in fresh processes all loaded the binary implementation. No earlier
   block of these files appears in the log.
+- **Second time, 2026-12-20 at 15:30:** right after Python 3.12 was reinstalled (KI-002),
+  the same file was blocked once (events 3077 and 3033). The next three imports, the full
+  test run and the server all loaded it normally. Smart App Control stayed on.
 - **Likely cause:** Smart App Control decides from cloud reputation; a slow or failed lookup
   can block an unsigned file that is normally allowed. Not confirmed.
 - **Workaround:** Run the command again. If it starts happening regularly, the options are a
@@ -266,8 +279,10 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Detail:** the Markdown reader turns links and images into their text, but keeps `**bold**`,
   `_italic_` and list markers (`- item`) as written. Found in the Phase 5 manual check.
   Search still finds the words; only the stored text is less clean.
-- **Fix:** strip emphasis and list markers when chunking is designed (Phase 6), if
-  measurements show it matters.
+- **Phase 6:** left as it is. Chunks must be exact slices of the stored text (TD-060), so
+  cleaning has to happen when the text is read, not when it is chunked.
+- **Fix:** strip emphasis and list markers in the Markdown reader if retrieval measurements
+  (Phase 8) show that it matters.
 
 ### KI-032: A processing job has no time limit
 
@@ -278,9 +293,90 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Fix:** a time limit per job in separate worker processes (Phase 15), where a stuck parse
   can be stopped safely; a thread cannot be.
 
+## Chunking (Backend Phase 6)
+
+### KI-033: Real overlap is much smaller than the configured overlap
+
+- **Status:** Open (by design, measured)
+- **Detail:** overlap repeats whole units (sentences, lines, rows), never half of one
+  (TD-061). When the last sentence of a chunk is bigger than `chunk_overlap_tokens`, the
+  next chunk starts with no overlap at all. In Experiment D (overlap set to 12.5% of the
+  size), the extra text from overlap was 0.5–10% for the recursive, sentence and semantic
+  strategies and only 1.2–1.6% for recursive with metadata-awareness (EXP-D-1). Fixed-size
+  chunks overlap by whole tokens and reach 12–14% without metadata-awareness; with it, short
+  sections leave little to overlap (1.4–6.7%).
+- **Fix:** decide with retrieval measurements (Phase 8) whether overlap helps at all; if it
+  does, allow cutting the overlap inside a sentence (at a word) when no whole sentence fits.
+
+### KI-034: Token counts are approximate
+
+- **Status:** Open, until Phase 7
+- **Detail:** chunk sizes use `approximate-v1` (TD-063), not the embedding model's own
+  tokenizer. How far it is from a real tokenizer has not been measured, so a 512-token chunk
+  could be somewhat bigger or smaller for the real model. Non-English text is counted as one
+  token per letter, which may overestimate.
+- **Fix:** in Phase 7, plug in the model's tokenizer as a `TokenCounter`, measure the
+  difference on the test corpus, and process the documents again. Every version records which
+  counter made its chunks (`chunking.token_counter`).
+
+### KI-035: Semantic chunking uses a stand-in embedder
+
+- **Status:** Open, until Phase 7
+- **Detail:** the semantic strategy finds topic changes with `HashingEmbedder`, a bag of words
+  (TD-065). It reacts to changed vocabulary, not changed meaning: two sentences about the same
+  thing in different words look unrelated. Its Experiment D numbers describe this stand-in,
+  not real semantic chunking.
+- **Fix:** use the real embedding model in Phase 7 and run Experiment D again.
+
+### KI-036: The preview chunks in the API process
+
+- **Status:** Open (bounded)
+- **Detail:** `POST /documents/{id}/chunks/preview` chunks the whole document again in a
+  worker thread of the API server (TD-068). It is fast (the 74,000-token test corpus takes
+  0.1–0.5 s with any strategy, EXP-D-1) and bounded by the page and upload limits, but many
+  previews at once would slow other requests, and there is no rate limiting yet (KI-015 covers
+  login; none of the API is limited).
+- **Fix:** rate limiting with Redis (Phase 16); move CPU work to workers (Phase 15) if measurements show
+  it is needed.
+
+### KI-037: Documents processed before Phase 6 have no chunks
+
+- **Status:** Open (development data only)
+- **Detail:** chunks are made while processing (TD-067). Documents that were `ready` before
+  Phase 6 answer `GET /chunks` with `total: 0` and `chunking: null`.
+- **Fix:** process them again with `POST /api/v1/documents/{id}/process`. In Phase 7, all
+  documents are processed again anyway, with the real token counter.
+
+### KI-038: Metadata-aware chunking makes many small chunks from short sections
+
+- **Status:** Open, measure in Phase 8
+- **Detail:** a chunk never mixes sections (TD-062), so a short section becomes a small chunk.
+  On the project's own documents, 28% of chunks are under a quarter of the size at 512 tokens
+  and 68% at 1024 (EXP-D-1). Small chunks may carry too little context for good retrieval,
+  or may be exactly what makes it precise; that is not measured yet.
+- **Fix:** compare in Phase 8 (Recall@K, MRR) against merging neighbouring small sections or
+  adding the section path to each chunk's text.
+
+### KI-039: `--reload` also watches the `.venv` folder
+
+- **Status:** Open (low impact)
+- **Detail:** `uvicorn --reload` watches the whole `backend` folder, including `.venv`. On
+  2026-12-20 a change inside `.venv` (most likely Windows or the antivirus touching a file
+  after the Python reinstall) restarted the server once, right after it started.
+- **Fix:** if it happens again, start the server with `--reload-dir app` so only the
+  application code is watched.
+
 ## Bugs
 
 None open.
+
+Fixed in Phase 6, all found by Claude's draft tests before any code was written by the user:
+the sentence splitter searched back to the start of the text for every full stop, so a long
+text took more than 120 s (now a fixed 40-character look-back; TD-064); the `tables_split`
+metric compared every table with every chunk (now a sorted search); and
+`test_deleting_a_user_deletes_their_documents` counted every document in the test database, so
+it failed when the new chunk tests had left documents behind (now it counts only its own
+user's documents).
 
 Fixed in Phase 5, found by Claude's draft tests and review before any code was committed:
 an HTML `<title>` outside `<head>` appeared as a paragraph (now removed and used only as the

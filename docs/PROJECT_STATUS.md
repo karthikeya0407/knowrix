@@ -1,10 +1,12 @@
 # Project Status
 
-_Last updated: 2026-12-09_
+_Last updated: 2026-12-20_
 
 ## Current phase
 
-**Backend Phase 6: Intelligent Chunking Engine**: in progress (started 2026-12-08).
+**Backend Phase 6: Intelligent Chunking Engine**: complete, **awaiting the gate approval**
+(started 2026-12-08, finished 2026-12-20). Report:
+[phase-reports/BACKEND_PHASE_6_REPORT.md](phase-reports/BACKEND_PHASE_6_REPORT.md).
 
 Backend Phase 5 is complete and approved (2026-12-08). Report:
 [phase-reports/BACKEND_PHASE_5_REPORT.md](phase-reports/BACKEND_PHASE_5_REPORT.md).
@@ -22,44 +24,34 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 3: Authentication and Authorization | Complete (approved 2026-12-07) |
 | Backend Phase 4: Document Management API | Complete (approved 2026-12-08) |
 | Backend Phase 5: Document Ingestion Pipeline | Complete (approved 2026-12-08) |
-| Backend Phase 6: Intelligent Chunking Engine | **In progress** |
+| Backend Phase 6: Intelligent Chunking Engine | Complete, **awaiting approval** (2026-12-20) |
 
-## Backend Phase 6 plan
+## Backend Phase 6 checklist
 
-Goal (master instruction): a reusable, configurable and **measured** chunking engine with
-fixed-size, recursive, sentence-based, semantic, overlapping and metadata-aware chunking.
-Every chunk keeps its document, version, chunk ID, sequence, page(s), source location
-(character positions) and relevant metadata (section, strategy).
+Started 2026-12-08, after the Phase 5 approval. The whole phase was drafted and tested on a
+throwaway copy first (221 tests passed), then written by the user one file at a time and
+compared with the drafts. Decisions: TECHNICAL_DECISIONS TD-060 to TD-068.
 
-Design (decisions recorded in TECHNICAL_DECISIONS when the phase is documented):
-
-- **A `chunking` package** next to `ingestion`, with no database or web code: blocks in,
-  chunks out. One configuration (strategy, chunk size, overlap) and one interface for every
-  strategy, so they can be swapped and compared.
-- **Strategies:** fixed-size (token windows); recursive (split by paragraph, then line, then
-  sentence, then word until a piece fits); sentence-based (whole sentences packed up to the
-  size); semantic (split where the meaning changes between neighbouring sentences);
-  overlap as an option for all of them; metadata-aware (chunks never cross a heading's
-  section, tables are kept whole when they fit, and each chunk records its section and pages).
-- **Semantic chunking (user's decision, 2026-12-08): build it now against an "embedder"
-  interface**, tested with a small word-overlap embedder that needs no new library; the real
-  embedding model is plugged in during Phase 7 and the comparison is run again.
-- **Token counting (user's decision, 2026-12-08): approximate now, exact in Phase 7.** A
-  pluggable token counter with a simple built-in estimate; the embedding model's own
-  tokenizer replaces it in Phase 7.
-- **No new dependencies;** sentence splitting is a tested rule-based splitter.
-- **Storage:** the existing `chunks` table (content, token count, page, positions, metadata);
-  a migration only if a column or index turns out to be missing.
-- **Running it:** after the text is read, in the same background job; the document becomes
-  `ready` only when its chunks are saved. Default strategy and sizes come from new settings
-  (with `.env.example` entries).
-- **API:** read a document's chunks, paged, like `/content`.
-- **Experiment D (part 1):** a script compares every strategy on the same documents (the
-  project's own Markdown docs plus generated PDFs) and records measured numbers: chunk
-  counts, size distribution, chunks over the limit, chunks that end mid-sentence, tables cut
-  apart, chunks crossing sections, text repeated by overlap, coverage of the whole text, and
-  time. Retrieval quality per strategy needs embeddings and an evaluation set, so it is
-  measured later (Phases 8 and 14); no result is reported before it is measured.
+- [x] User's decisions (2026-12-08): semantic chunking now against an embedder interface
+      (TD-065); approximate token counting now, exact in Phase 7 (TD-063); defaults
+      recursive, 512 tokens, 64 overlap, metadata-aware, provisional until Phase 8 (TD-066)
+- [x] 6.1–6.7 `app/chunking/`: `__init__`, `tokens`, `sentences`, `embeddings`, `config`,
+      `engine`, `metrics` (no new dependencies)
+- [x] 6.8 `tests/test_chunking.py`: 44 passed (user's run, 2026-12-09)
+- [x] 6.9–6.10 Settings `KNOWRIX_CHUNKING_*` / `KNOWRIX_CHUNK_*`; `.env.example`
+- [x] 6.11–6.15 `ChunkRepository`, `IngestionRunner` (chunks in the ingestion job),
+      `DocumentService` (`get_chunks`, `preview_chunks`, `_ready_version`), schemas, endpoints
+- [x] 6.16–6.18 Tests: `test_ingestion.py` (audit `chunks`), `test_database.py` (count
+      limited to its own user), new `test_chunks.py` (11 end-to-end)
+- [x] 6.19 `experiments/chunking_comparison.py`; Experiment D part 1 (EXP-D-1), also run by
+      the user
+- [x] All 36 files identical to the drafts; Ruff clean; **221 passed** (user's run,
+      2026-12-20); `alembic check` clean (no migration needed)
+- [x] Live check on port 8001 (chunks, preview, 422, 404, 401, delete)
+- [x] Code committed and pushed (`655810c`, 22 files; secret scan clean)
+- [x] Documentation and the Phase 6 report
+- [ ] Documentation commit (next step)
+- [ ] Gate approval: **"PHASE COMPLETED — START NEXT PHASE"**
 
 ## Backend Phase 5 checklist
 
@@ -168,7 +160,8 @@ Start **Docker Desktop** first. Then:
 - Uploaded files go to `backend/uploads/` (ignored by Git). In `/docs`, log in, then paste the
   `access_token` into **Authorize** (only the token: no quotes, no `Bearer`) before calling
   document endpoints; tokens last 15 minutes.
-- Since Phase 5 every upload is read in the background: check `/status`, then `/content`.
+- Since Phase 5 every upload is read in the background: check `/status`, then `/content`;
+  since Phase 6 also `/chunks` (and `/chunks/preview` to try other settings).
   Run **one** server process (no `--workers`), and expect a restart (including `--reload`)
   to mark unfinished processing as failed; `POST /process` starts it again (KI-025, KI-026).
 
@@ -182,10 +175,10 @@ Verified 2026-11-30; backend Python re-verified 2026-12-05; disk re-checked 2026
 | CPU | AMD Ryzen 7 7445HS (6 cores / 12 threads) |
 | RAM | 15.2 GB usable |
 | GPU | NVIDIA GeForce RTX 4050 Laptop GPU, 6 GB, driver 610.91; AMD Radeon 740M (integrated) |
-| Free disk | C: 23.1 GB (2026-12-08, end of Phase 5), D: 99.9 GB, E: 99.9 GB (see KNOWN_ISSUES KI-001) |
+| Free disk | C: 21 GB (2026-12-20, end of Phase 6), D: 99.9 GB, E: 99.9 GB (see KNOWN_ISSUES KI-001) |
 | Shell | PowerShell 7.7.0 (Windows Terminal default profile) |
 | Git | 2.56.1.windows.1 |
-| Backend Python | 3.12.10 (python.org build, pinned via `.python-version`) |
+| Backend Python | 3.12.10 (python.org build, pinned via `.python-version`; reinstalled with winget on 2026-12-20 after it had been uninstalled, KNOWN_ISSUES KI-002) |
 | uv | 0.13.5 |
 | GitHub CLI | 2.106.0 |
 | Docker | Client 29.9.2, Compose v5.6.0, on WSL 2 |
@@ -195,48 +188,36 @@ Verified 2026-11-30; backend Python re-verified 2026-12-05; disk re-checked 2026
 
 ## Resume point
 
-**Backend Phase 6 has started (2026-12-08).** The plan above is agreed, including the user's
-two decisions (semantic chunking against an embedder interface now; approximate token counts
-now, exact in Phase 7). Phase 5 is committed and pushed (code `478cda7`, docs `91fafcd`); the
-Phase 5 approval and this plan are uncommitted doc edits that go into the first Phase 6 commit.
+**Backend Phase 6 is complete (2026-12-20) and waits for the gate approval.** The code is
+committed and pushed (`655810c`). The Phase 6 documentation is written (TD-060 to TD-068,
+KI-033 to KI-039, EXP-D-1, all reports, this file and
+[the Phase 6 report](phase-reports/BACKEND_PHASE_6_REPORT.md)) and **not committed yet**:
+the next step is the documentation commit (secret scan first, leave out
+`.vscode/settings.json`), then the user's approval phrase.
 
-**The whole phase is drafted and tested on a throwaway copy (2026-12-08):** 221 tests pass
-(44 new chunking unit tests, 11 new end-to-end chunk tests), Ruff is clean, and no migration
-is needed. Experiment D part 1 has been run (results to be written into EXPERIMENT_LOG with
-the phase docs). The copy lives in Claude's session scratchpad (`p6`); a reboot can clear
-it, and then it must be drafted again. **Default chunking settings (user's decision,
-2026-12-08): recursive, 512 tokens, 64 overlap, metadata-aware** (provisional until retrieval
-quality is measured in Phase 8). Next: the user writes the 19 files one per step in this order:
+**After the approval: Phase 7 (Embedding Engine and Vector Storage).** First free space on
+C: (21 GB left; PyTorch and models need roughly 10–20 GB, KNOWN_ISSUES KI-001). Then choose
+the embedding model (CPU or GPU), test its libraries against Smart App Control in a throwaway
+environment, plug its tokenizer in as a `TokenCounter` (KI-034) and its embeddings into
+semantic chunking (KI-035), process all documents again, and run Experiment D again
+(BACKEND_ROADMAP "Phase 7 preview").
 
-1. `app/chunking/__init__.py`, `tokens.py`, `sentences.py`, `embeddings.py`, `config.py`,
-   `engine.py`, `metrics.py` (new)
-2. `tests/test_chunking.py` (new; checkpoint: 44 passed)
-3. `app/core/config.py`, `.env.example`
-4. `app/repositories/documents.py`, `app/services/ingestion.py`, `app/services/documents.py`,
-   `app/schemas/documents.py`, `app/api/v1/endpoints/documents.py`
-5. `tests/integration/test_ingestion.py` (audit details gain `chunks`),
-   `tests/integration/test_database.py` (a count limited to the test's own user),
-   `tests/integration/test_chunks.py` (new)
-6. `experiments/chunking_comparison.py` (new)
-
-**Progress (2026-12-09): 16 of the 19 files are written and match the drafts exactly** (groups
-1 to 4 and `test_ingestion.py`; `tests/test_chunking.py` ran: 44 passed). **Next: step 17,
-`tests/integration/test_database.py`** (not started; the file is unchanged), then step 18
-`test_chunks.py` and step 19 the experiment script. Backup copies of these three remaining
-drafts and the Experiment D part 1 results are in `C:\dev\knowrix-phase6-drafts` (outside the
-repository, so never committed), in case the scratchpad is cleared; delete that folder when
-Phase 6 is finished.
-
-Then Ruff, the full test run, the experiment, a manual check, the commit, and the docs.
+**Clean-up at the end of Phase 6:** Claude's draft copy (session scratchpad `p6`, which also
+holds a copy of `.env`) and its corpus export are deleted, and so is the backup folder
+`C:\dev\knowrix-phase6-drafts` (outside the repository), once the documentation commit is
+pushed. The experiment results are recorded in EXPERIMENT_LOG.
 
 The development database holds the Phase 4 test document (a small `.txt` file owned by the
 made-up account `tester2@example.com`); it has no processing job and stays "uploaded" until
 `POST /api/v1/documents/{id}/process` is called for it (KNOWN_ISSUES KI-028). The made-up
 test accounts `tester3@example.com` and `claude-check-…@example.com` were created for the
-Phase 5 manual check (the second one's password was random and never kept).
+Phase 5 and Phase 6 manual checks (the `claude-check` passwords were random and never kept;
+their check documents were deleted). Documents processed before Phase 6 have no chunks until
+processed again (KI-037).
 
-Open items carried forward: KNOWN_ISSUES KI-025 to KI-032 (ingestion: in-server jobs until
-Phase 15, no OCR, PDF layout limits), KI-021 to KI-023 (uploads), KI-014 to KI-020
+Open items carried forward: KNOWN_ISSUES KI-033 to KI-039 (chunking: overlap, approximate
+tokens, stand-in embedder, preview CPU, small chunks), KI-025 to KI-032 (ingestion: in-server
+jobs until Phase 15, no OCR, PDF layout limits), KI-021 to KI-023 (uploads), KI-014 to KI-020
 (authentication limits), free space on C: before Phase 7 (KI-001), delete
 `C:\dev\rag-platform` (KI-006). The throwaway database `knowrix_scratch` (used to test the
 Phase 3 drafts) is kept for now at the user's request; it can be dropped at any time.

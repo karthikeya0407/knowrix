@@ -15,7 +15,7 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 59 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 70 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `C:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
@@ -367,6 +367,69 @@ operations; `alembic current`: `5ae1e4bc35c6 (head)`.
 | Live server, checked by Claude with HTTP requests from a script (a throwaway account whose random password was never shown or kept) | ✅ 2026-12-08: a Markdown file → `ready`, 5 blocks with sections and positions, paging; a 3-page PDF → `ready`, 6 header and footer lines removed, table and page numbers kept; password-protected, scanned, damaged and empty files → `failed` with their reasons, `/content` 409; `/process` 202 → `ready` (2 attempts); someone else's document 404 on status, content and process; no login 401; database rows (blocks, jobs, text hashes) and audit details checked; all 7 check documents deleted (204, files and rows gone) |
 | Staged diff before the commit: no `.env`, `uploads` or `.vscode`; neither real secret; no tokens; no private email | ✅ 2026-12-08 |
 
+## Backend Phase 6 results
+
+Windows 11, Python 3.12.10 (reinstalled on 2026-12-20, KNOWN_ISSUES KI-002), pytest 9.2.0,
+PostgreSQL 18.7 in Docker. No new dependencies.
+
+| Run | Result |
+|---|---|
+| 2026-12-08, draft of the whole phase on a throwaway copy | The draft tests found real problems before any file was handed out: wrong expected token counts in the first unit tests (words longer than 6 letters count as 2 tokens; the tests now use words of at most 6 letters), a semantic test where the minimum-distance rule skipped the real topic change (breaks are now chosen least-similar first), a preview test that sent an overlap not smaller than its size, a sentence splitter and a `tables_split` metric that took quadratic time (a test hung for more than 120 s), and `test_database.py` failing only in the full run (see below). All fixed; then **221 passed** and Ruff clean |
+| 2026-12-09, user's run of the unit tests after writing `app/chunking/` | **44 passed** in 0.19 s |
+| 2026-12-20, final (user's run) | **221 passed, 0 failed, 0 skipped** in 21.39 s |
+| 2026-12-20, fast tests only (`-m "not integration"`) | 151 passed, 70 deselected in 1.26 s |
+
+### Test design added in Phase 6
+
+- `tests/test_chunking.py` needs no database: blocks are built in memory exactly as ingestion
+  returns them. Sentences are made of words of at most 6 letters, so every sentence is exactly
+  5 tokens and every expected chunk border can be worked out by hand.
+- Rules that must hold for **every** strategy (exact slices, nothing over the size, all text
+  covered, same input → same chunks) are parametrized over all four strategies, with and
+  without metadata-awareness.
+- `tests/integration/test_chunks.py` runs the real upload → processing → chunks path against
+  `knowrix_test` with small chunks (40 tokens, 8 overlap), so a short test document still gives
+  several chunks. A test-only route counts a version's chunks directly in the database, also
+  after its document has been deleted.
+
+### New tests
+
+| File | Test | Checks | Result |
+|---|---|---|---|
+| test_chunking.py | `test_short_words_are_one_token_and_long_words_are_cut_every_six_letters`, `test_numbers_are_one_token_per_three_digits_and_punctuation_is_one_token_each`, `test_letters_outside_ascii_are_one_token_each`, `test_tokens_never_include_spaces_and_empty_text_has_none` | the `approximate-v1` rules (TD-063) | ✅ × 4 |
+| test_chunking.py | `test_sentences_end_at_full_stops_question_and_exclamation_marks`, `test_abbreviations_initials_and_decimals_do_not_end_a_sentence`, `test_a_lowercase_word_after_a_full_stop_continues_the_sentence`, `test_quotes_after_the_full_stop_stay_with_the_sentence`, `test_wrapped_lines_are_not_sentence_ends_but_list_items_and_blank_lines_are` | the sentence splitter (TD-064) | ✅ × 5 |
+| test_chunking.py | `test_hashing_embeddings_are_repeatable_and_similar_for_shared_words`, `test_text_with_only_common_words_has_an_empty_vector` | the stand-in embedder (TD-065) | ✅ × 2 |
+| test_chunking.py | `test_impossible_sizes_and_overlaps_are_refused` (4 cases), `test_the_configuration_is_described_for_storage` | `ChunkingConfig` limits; the saved description | ✅ × 5 |
+| test_chunking.py | `test_every_chunk_is_an_exact_slice_within_the_limit_and_all_text_is_covered` (8 cases), `test_the_same_input_always_gives_the_same_chunks` (4 cases), `test_no_blocks_give_no_chunks`, `test_blocks_out_of_order_are_refused` | rules for every strategy (TD-060) | ✅ × 14 |
+| test_chunking.py | `test_fixed_chunks_have_exactly_the_size_and_share_exactly_the_overlap`, `test_recursive_keeps_paragraphs_whole_when_they_fit`, `test_recursive_cuts_a_paragraph_that_is_too_long_at_sentence_ends`, `test_sentence_chunks_contain_whole_sentences_even_across_paragraphs`, `test_a_sentence_bigger_than_a_chunk_is_cut_between_words`, `test_semantic_starts_a_new_chunk_where_the_topic_changes`, `test_sentence_strategy_ignores_topics_and_fills_chunks` | each strategy's own behaviour (TD-061, TD-065) | ✅ × 7 |
+| test_chunking.py | `test_metadata_aware_chunks_never_mix_sections`, `test_a_heading_with_no_text_of_its_own_joins_the_next_section`, `test_a_table_that_fits_is_never_split_when_metadata_aware`, `test_a_table_that_is_too_big_is_cut_between_rows`, `test_chunks_remember_their_pages_section_and_kinds_of_blocks` | metadata-awareness and chunk metadata (TD-062) | ✅ × 5 |
+| test_chunking.py | `test_metrics_describe_sizes_overlap_and_section_crossings`, `test_metrics_notice_chunks_that_end_inside_a_sentence` | the metrics used by the preview and Experiment D | ✅ × 2 |
+| integration/test_chunks.py | `test_processing_splits_the_text_into_chunks_that_point_back_to_it` | chunks made while processing; `chunking` description; exact slices of the `/content` text; ≤ 40 tokens; sections never mixed; the table whole; `chunk_count` in the metadata | ✅ |
+| integration/test_chunks.py | `test_pdf_chunks_know_their_pages` | a 3-page PDF: `page_number` 1, `pages` [1, 2, 3] | ✅ |
+| integration/test_chunks.py | `test_chunks_are_paged` | `limit`, `offset`, `total` | ✅ |
+| integration/test_chunks.py | `test_processing_again_replaces_the_chunks`, `test_failed_processing_removes_the_old_chunks`, `test_deleting_a_document_deletes_its_chunks` | chunks follow the document's life (TD-067); 409 once failed | ✅ × 3 |
+| integration/test_chunks.py | `test_preview_tries_other_settings_without_changing_the_stored_chunks` | fixed 32-token preview: exact sizes, metrics, one page of 3; stored chunks unchanged | ✅ |
+| integration/test_chunks.py | `test_preview_refuses_impossible_settings` (3 cases) | overlap = size, size 8, unknown strategy → 422 | ✅ × 3 |
+| integration/test_chunks.py | `test_chunks_of_someone_elses_document_are_not_found` | another user: 404 on chunks and preview; no login: 401 | ✅ |
+
+**Changed tests:** `integration/test_ingestion.py`: the audit details of `document.processed`
+now include `"chunks": 1` (still no document text). `integration/test_database.py`:
+`test_deleting_a_user_deletes_their_documents` counted every document in the test database
+and failed in the full run, because the chunk tests leave documents behind; it now counts
+only its own user's documents. All 166 earlier tests still pass.
+
+**Static checks:** `ruff format .`: 82 files left unchanged. `ruff check .`: all checks
+passed. `alembic check`: no new upgrade operations; `alembic current`: `5ae1e4bc35c6 (head)`.
+
+### Manual verification (Backend Phase 6)
+
+| Check | Result |
+|---|---|
+| Every file the user wrote compared with the tested draft | ✅ all 36 files identical (2026-12-20). Three needed a second try: the first `.env.example` save had not reached the disk; a hand edit of `test_database.py` lost a line break and then a bracket (fixed by copying the tested file); and the step-18 tests were pasted into `tests/test_chunking.py` instead of a new `test_chunks.py` (found by the final comparison; both files restored from the tested copies) |
+| Experiment D part 1 run by the user | ✅ 24 rows; over limit 0 and coverage 100% in all; same patterns as the recorded run (EXPERIMENT_LOG EXP-D-1) |
+| Live server on port 8001, checked by Claude with HTTP requests from a script (a throwaway account whose random password was never shown or kept) | ✅ 2026-12-20: a two-section Markdown handbook → `ready`; `GET /chunks` 200 with 2 chunks (one per section, the table whole, positions 0–176 and 178–309) and the default `chunking` description; fixed 32-token preview 200 (3 chunks, max 32, coverage 1.0, 1 section crossing); stored chunks unchanged afterwards; overlap = size → 422; another user 404; no login 401; delete 204, then chunks 404 |
+| Staged diff before the commit: no `.env`, `uploads` or `.vscode`; no real secret value; no tokens; no private email | ✅ 2026-12-20 (the scan script was first found to skip staged files and was fixed; the one match, the public environment name, is not a secret) |
+
 ## Gaps
 
 - Not tested automatically in Phase 4: two versions uploaded at the same moment (the row lock),
@@ -377,6 +440,10 @@ operations; `alembic current`: `5ae1e4bc35c6 (head)`.
   lock), the runner's "unexpected error" path (for example the database failing mid-run), a
   restart **while** a real parse is running (simulated by marking a job `running`), and
   startup recovery with the database down. Each was reviewed in code.
+- Not tested automatically in Phase 6: chunking very large documents (timed once in
+  PERFORMANCE_REPORT, not part of the suite), non-English text with the token counter, and
+  a chunking setting changed between two runs of the same document (the saved `chunking`
+  description shows it; reviewed in code).
 - Phase 5 tests use small synthetic documents. Real-world PDFs (multi-column layouts, scans,
   forms, unusual fonts), large Word files and real web pages are not part of the suite; the
   evaluation data set (Phase 14) should include some (KI-030).
@@ -387,8 +454,8 @@ operations; `alembic current`: `5ae1e4bc35c6 (head)`.
   requests using one refresh token at the same moment (the row lock), and the timing of
   unknown-email logins. Each was reviewed in code.
 - Repositories exist for users, roles, refresh tokens, audit events, documents, versions,
-  text blocks and processing jobs; tests for the other tables' repositories come with the
-  phases that add them (6–7, 12, 14).
+  text blocks, processing jobs and chunks; tests for the other tables' repositories come with
+  the phases that add them (7, 12, 14).
 - Enum `CHECK`s, the vector-size `CHECK` and `SET NULL` rules were verified on a throwaway
   database but have no permanent automated test yet. Add them with the repositories that write
   those tables.

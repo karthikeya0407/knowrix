@@ -1,6 +1,6 @@
 # Security
 
-_Updated at the end of every backend phase. Last update: Backend Phase 5 (2026-12-08)._
+_Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-12-20)._
 
 ## Security controls in place
 
@@ -79,6 +79,18 @@ _Updated at the end of every backend phase. Last update: Backend Phase 5 (2026-1
 | Concurrency | The same job cannot run twice: it starts only from `queued`, under row locks taken in a fixed order (document, then job); processing a document that is being processed answers 409 | `IngestionRunner._load`, `DocumentService.process_again` (TD-055) | `test_document_being_processed_cannot_be_started_again` |
 | New dependencies | pdfplumber, python-docx, beautifulsoup4 (and their compiled parts) tested against Smart App Control in a throwaway environment before installing | TD-049 | throwaway-environment test, 2026-12-08 |
 
+### Added in Backend Phase 6 (chunking)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Ownership | The new `/chunks` and `/chunks/preview` endpoints follow the same rule: someone else's document answers 404, no login answers 401 | `DocumentService._ready_version` (TD-045, TD-068) | `test_chunks_of_someone_elses_document_are_not_found`; manual check on the live server (404 and 401), 2026-12-20 |
+| Input validation | Preview settings are checked before any work: strategy from a fixed list, size 32–8192, overlap below the size, page size at most 100; server settings are checked the same way at startup | `ChunkPreviewRequest`, `Settings`, `ChunkingConfig` | `test_preview_refuses_impossible_settings` (3 cases), `test_impossible_sizes_and_overlaps_are_refused`; manual check (422) |
+| Resource limits | A preview only re-chunks text already stored (bounded by the page and upload limits) and runs in a worker thread; nothing it computes is saved | `DocumentService.preview_chunks` (TD-068) | `test_preview_tries_other_settings_without_changing_the_stored_chunks`; timing in EXP-D-1 (the whole 74,000-token test corpus in under 0.5 s) |
+| Consistency | Chunks are saved in the same commit that marks a document `ready`; a failed run removes the version's chunks; deleting a document deletes its chunks | `IngestionRunner._finish`, database cascade (TD-067) | `test_failed_processing_removes_the_old_chunks`, `test_deleting_a_document_deletes_its_chunks`, `test_processing_again_replaces_the_chunks` |
+| Information exposure | The audit event gets a chunk **count** only; no chunk text is logged; the unexpected-error log keeps only the error type | `IngestionRunner` (TD-057) | `test_processed_event_is_audited_without_any_document_text` (now with `chunks`) |
+| Dependencies | **None added**: token counting, sentence splitting and the stand-in embedder are written in the project (TD-063 to TD-065) | `app/chunking/` | `uv.lock` unchanged |
+| Machine | Python 3.12 had disappeared (uninstalled on 2026-12-14); reinstalled from the **signed** python.org installer with winget rather than an unsigned build, and Smart App Control stayed on when it blocked psycopg's DLL once more (KI-002, KI-013) | — | 221 tests passed afterwards, 2026-12-20 |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
@@ -91,7 +103,7 @@ These are planned and **must not** be assumed to exist:
 | Malware scanning of uploads; safe download headers before any download endpoint (KI-023) | 18 / with a download endpoint |
 | A time limit per processing job (a pathological PDF could keep a worker thread busy) (KI-032) | 15 |
 | Isolating parsers from the API process (separate workers) (KI-025 to KI-027) | 15 |
-| Rate limiting on login and registration (KNOWN_ISSUES KI-015) | 16 |
+| Rate limiting on login and registration (KNOWN_ISSUES KI-015), and on CPU-heavy endpoints such as the chunk preview (KI-036) | 16 |
 | Password hashing off the event loop (KI-014) | 16 |
 | A way to create administrators (KI-016) | With the first admin feature |
 | Clean-up of old refresh tokens (KI-018) | 15 |

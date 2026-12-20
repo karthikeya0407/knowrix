@@ -132,13 +132,18 @@ Header: `Authorization: Bearer <access_token>`.
 
 ## Document endpoints
 
-All eight need `Authorization: Bearer <access_token>`; without it they answer 401.
+All ten need `Authorization: Bearer <access_token>`; without it they answer 401.
 
 **Processing (since Phase 5):** every upload and new version is read in the background right
 after the response is sent: its text is extracted, cleaned and stored as blocks. The status
 goes `uploaded` → `processing` → `ready` or `failed`. Follow it with
 `GET /{document_id}/status`, then read the text with `GET /{document_id}/content`
 (TECHNICAL_DECISIONS TD-050 to TD-059).
+
+**Chunking (since Phase 6):** in the same background run, the text is split into chunks, the
+pieces that search will use. A document becomes `ready` only once its chunks are saved. Read
+them with `GET /{document_id}/chunks`, or try other settings with
+`POST /{document_id}/chunks/preview` (TECHNICAL_DECISIONS TD-060 to TD-068).
 
 **Who sees what:** a user sees only their own documents. Another user's document answers
 **404**, exactly like a document that does not exist (TECHNICAL_DECISIONS TD-045). Users with
@@ -340,10 +345,134 @@ blocks, in reading order. **200 OK**:
 | 409 | `conflict` | "The document's text is not available: its status is failed." (or `uploaded` / `processing`) |
 | 422 | `validation_error` | `limit` or `offset` out of range |
 
+### `GET /api/v1/documents/{document_id}/chunks`: the chunks search will use
+
+Query: `limit` 1–200 (default 50), `offset` ≥ 0 (default 0). The newest version's chunks, in
+order. They are made while the document is processed, with the server's chunking settings
+(TECHNICAL_DECISIONS TD-066, TD-067). **200 OK**:
+
+```json
+{
+  "document_id": "…",
+  "version_number": 1,
+  "chunking": {
+    "strategy": "recursive",
+    "chunk_size_tokens": 512,
+    "chunk_overlap_tokens": 64,
+    "metadata_aware": true,
+    "token_counter": "approximate-v1"
+  },
+  "chunks": [
+    {
+      "chunk_index": 0,
+      "content": "Holidays\n\nEveryone gets 25 days of paid holiday each year. …",
+      "token_count": 43,
+      "page_number": null,
+      "start_char": 0,
+      "end_char": 176,
+      "metadata": {
+        "section": "Holidays",
+        "pages": [],
+        "block_kinds": ["heading", "paragraph"]
+      }
+    }
+  ],
+  "total": 2,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+- `content` is exactly the version's whole text from `start_char` to `end_char` (the same
+  positions as the blocks in `/content`), so a chunk can always be found in the document.
+- `token_count` uses the counter named in `chunking.token_counter`; `approximate-v1` is an
+  estimate until the embedding model's tokenizer is used (KNOWN_ISSUES KI-034).
+- `page_number` is the page the chunk starts on and `metadata.pages` every page it covers
+  (PDFs only). `metadata.section` is the section's heading; `block_kinds` says whether the
+  chunk holds headings, paragraphs or tables.
+- `chunking` is `null` and `total` is `0` for a version processed before Phase 6: process it
+  again with `POST /process` (KNOWN_ISSUES KI-037).
+- With the default metadata-aware setting, a chunk never mixes two sections, and a table that
+  fits in one chunk is never split.
+
+| Status | `code` | When |
+|---|---|---|
+| 404 | `not_found` | Missing, or someone else's |
+| 409 | `conflict` | "The document's text is not available: its status is processing." (or `uploaded` / `failed`) |
+| 422 | `validation_error` | `limit` or `offset` out of range |
+
+### `POST /api/v1/documents/{document_id}/chunks/preview`: try other chunking settings
+
+Query: `limit` 1–100 (default 20), `offset` ≥ 0 (default 0). Chunks the newest version's text
+again with the settings in the body and measures the result. **Nothing is saved**: the stored
+chunks stay as they are (TD-068). Body (every field optional; a missing one uses the default):
+
+```json
+{
+  "strategy": "fixed",
+  "chunk_size_tokens": 32,
+  "chunk_overlap_tokens": 0,
+  "metadata_aware": false
+}
+```
+
+| Field | Values | Default |
+|---|---|---|
+| `strategy` | `fixed` (exact token windows, cut anywhere), `recursive` (whole paragraphs, else sentences, lines, words), `sentence` (whole sentences), `semantic` (whole sentences, plus a new chunk where the topic seems to change) | `recursive` |
+| `chunk_size_tokens` | 32–8192 | 512 |
+| `chunk_overlap_tokens` | 0 or more, smaller than `chunk_size_tokens` | 64 |
+| `metadata_aware` | `true` / `false` | `true` |
+
+**200 OK**: the same shape as `GET /chunks` (with `chunking` describing the settings you
+sent and `total` the number of preview chunks), plus `metrics`. For the small two-section
+handbook in the `GET /chunks` example (stored as 2 chunks), the body above gives 3 chunks;
+the second one runs from the first section into the second, and the table stays whole
+(measured with the Phase 6 code):
+
+```json
+{
+  "metrics": {
+    "chunk_count": 3,
+    "tokens_min": 9,
+    "tokens_mean": 24.3,
+    "tokens_median": 32,
+    "tokens_p95": 32,
+    "tokens_max": 32,
+    "over_limit": 0,
+    "small_share": 0.0,
+    "sentence_end_share": 0.6667,
+    "tables_split": 0,
+    "section_crossings": 1,
+    "overlap_ratio": 0.0,
+    "coverage": 1.0
+  }
+}
+```
+
+| Metric | Meaning |
+|---|---|
+| `tokens_*` | Chunk sizes; `tokens_p95` is the size 95% of chunks do not exceed |
+| `over_limit` | Chunks bigger than `chunk_size_tokens` (always 0) |
+| `small_share` | Share of chunks under a quarter of the size |
+| `sentence_end_share` | Share of chunks that end where a sentence, table row or block ends |
+| `tables_split` | Tables small enough for one chunk that were still cut |
+| `section_crossings` | Chunks with text from more than one section |
+| `overlap_ratio` | Extra tokens caused by overlap: 0.1 = 10% more than the document |
+| `coverage` | Share of the document's visible characters in some chunk (always 1.0) |
+
+These describe the chunks, not search quality (that is measured from Phase 8). The preview
+runs on the server's CPU (KNOWN_ISSUES KI-036).
+
+| Status | `code` | When |
+|---|---|---|
+| 404 | `not_found` | Missing, or someone else's |
+| 409 | `conflict` | The document is not `ready` |
+| 422 | `validation_error` | Unknown strategy, size out of range, overlap not smaller than the size, or `limit` / `offset` out of range |
+
 ### `DELETE /api/v1/documents/{document_id}`: delete a document
 
 **204 No Content**. Deletes the document, all its versions, their files, extracted text
-blocks and processing jobs (and, in later phases, its chunks and embeddings). **404** as
+blocks, chunks and processing jobs (and, in later phases, its embeddings). **404** as
 above. It cannot be undone. A delete while the document is being processed is safe: the
 background run finds the document gone and saves nothing.
 
@@ -480,7 +609,7 @@ back, because it might be a password or token.
 ## Planned endpoints
 
 From the master instruction. Each is designed and documented in the phase that builds it.
-The auth group (Phase 3) and the documents group (Phases 4 and 5) are built and documented
+The auth group (Phase 3) and the documents group (Phases 4 to 6) are built and documented
 above.
 
 | Group | Endpoints | Phase |

@@ -85,6 +85,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-08: `tests/pdf_factory.py` and 66 new tests (166 in total).
 - 2026-12-08: Phase 5 documentation: TD-049 to TD-059, KI-025 to KI-032; Backend Phase 5
   report.
+- 2026-12-20: Chunking package `app/chunking/`: fixed, recursive, sentence and semantic
+  strategies with overlap and metadata-aware grouping; approximate token counter; rule-based
+  sentence splitter; stand-in embedder; chunk metrics.
+- 2026-12-20: Settings `KNOWRIX_CHUNKING_STRATEGY`, `KNOWRIX_CHUNK_SIZE_TOKENS`,
+  `KNOWRIX_CHUNK_OVERLAP_TOKENS`, `KNOWRIX_CHUNKING_METADATA_AWARE` and their `.env.example`
+  entries.
+- 2026-12-20: `ChunkRepository`; `DocumentBlockRepository.all_for_version`.
+- 2026-12-20: Endpoints `GET /api/v1/documents/{id}/chunks` and
+  `POST /api/v1/documents/{id}/chunks/preview`.
+- 2026-12-20: `experiments/chunking_comparison.py` and Experiment D part 1 (EXP-D-1).
+- 2026-12-20: 55 new tests (221 in total).
+- 2026-12-20: Phase 6 documentation: TD-060 to TD-068, KI-033 to KI-039, EXP-D-1; Backend
+  Phase 6 report.
 
 ### Changed
 
@@ -112,6 +125,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   include `page_count`.
 - 2026-12-08: Phase 4 document tests use real PDFs built in memory; the status test expects
   `ready`.
+- 2026-12-20: Processing also chunks the text; a document becomes `ready` only once its
+  chunks are saved; a failed run removes the version's chunks. Versions record `chunk_count`
+  and `chunking`; `document.processed` audit events record a `chunks` count.
+- 2026-12-20: `/content`, `/chunks` and `/chunks/preview` share one "document is ready" check.
 
 ### Fixed
 
@@ -120,6 +137,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-07: Endpoints read the settings the app was created with instead of the cached
   `.env` settings (`get_app_settings`, TD-048).
 - 2026-12-08: DOCX decompression is limited before parsing (KI-024 resolved).
+- 2026-12-20: `test_deleting_a_user_deletes_their_documents` counts only its own user's
+  documents, so it no longer fails when other tests leave documents behind.
 
 ### Security
 

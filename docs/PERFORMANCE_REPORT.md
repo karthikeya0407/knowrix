@@ -87,6 +87,27 @@ upload request (TD-055), and why it must move to separate worker processes (KNOW
 KI-027, Phase 15). The 100-page PDF is synthetic; real documents with images, many fonts or
 large tables were not measured.
 
+## Backend Phase 6
+
+**No load benchmarks were run.** Single measurements on the development laptop (AMD Ryzen 7
+7445HS, Windows 11, Python 3.12.10, one process, `time.perf_counter`, data in memory):
+
+| Observation | Value | How |
+|---|---|---|
+| Chunking the 21-file documentation corpus (73,631 tokens), per configuration | 0.15–0.31 s for fixed, recursive and sentence; 0.34–0.47 s for semantic (whole corpus, median of 5 runs) | Experiment D part 1, 24 configurations (EXPERIMENT_LOG EXP-D-1), 2026-12-08 |
+| The same corpus as **one** document (251,928 bytes of Markdown, 777 blocks), 512 tokens, 64 overlap, metadata-aware | recursive median 116 ms (runs 115, 116, 144, 130, 116); sentence 120 ms; fixed 144 ms; semantic 263 ms. Reading the text first took 67 ms (once) | 5 runs each in one process, 2026-12-20 |
+| Full test suite (221 tests, 70 against PostgreSQL) | 21.39 s (user's run) | `pytest` summary |
+| Fast tests only (151) | 1.26 s | `pytest -m "not integration"` |
+| Chunking unit tests (44) | 0.19 s (user's run) | `pytest tests/test_chunking.py` |
+
+**What this means:** chunking costs about 1.5–4 ms per 1,000 tokens (3.5–6.5 ms for semantic),
+tiny next to reading a PDF (about 70 ms per page, Phase 5). It therefore runs inside the
+existing ingestion job without a job of its own (TD-067), and the preview can chunk a whole
+document during a request (TD-068). Single timings vary by up to about 2× between runs on
+this laptop (EXP-D-1), so only large differences are meaningful. The semantic numbers use the
+stand-in embedder; a real embedding model (Phase 7) will make semantic chunking much slower,
+and will be measured then.
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`
@@ -107,6 +128,13 @@ large tables were not measured.
   (TD-055). A run's blocks are added in one flush; content is paged (at most 200 blocks per
   page), and the unique (`document_version_id`, `block_index`) constraint gives an index that
   matches the content query's filter and order (query plans not checked yet).
+- **Chunking** runs in the same worker thread as parsing, right after it (TD-067). Its
+  sentence splitter and `tables_split` metric are linear: the first drafts were quadratic
+  and took more than 120 s on a long text, which a test caught. A version's chunks are
+  replaced with one `DELETE` and one flush; the unique (`document_version_id`,
+  `chunk_index`) constraint gives an index matching the chunk list's filter and order (query
+  plans not checked yet). The preview re-reads the stored blocks in one query
+  (`all_for_version`) and chunks them in a worker thread.
 
 - Readiness checks run concurrently (`asyncio.gather`), so total time is the slowest check,
   not the sum.
@@ -122,6 +150,7 @@ large tables were not measured.
 | Metric | Phase |
 |---|---|
 | Vector index build time and query latency (HNSW vs IVFFlat) | 7 |
+| Embedding time per chunk; semantic chunking with the real embedding model; token counter accuracy | 7 |
 | Retrieval latency (dense, sparse, hybrid, reranking) | 8–11 |
 | LLM latency, token usage, cost per query | 12 |
 | p50 / p95 latency, throughput, error rate, resource usage | 16 |

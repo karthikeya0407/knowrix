@@ -663,6 +663,151 @@ only with a new entry that explains the reason and the migration impact.
   total. Only for `ready` documents; otherwise **409** naming the current status.
 - Both follow TD-045: another user's document answers 404.
 
+## TD-060: A separate chunking package; every chunk is an exact slice of the text
+
+- **Date:** 2026-12-08 (Backend Phase 6)
+- **Decision:** chunking lives in `app/chunking/` with no database or web code: text blocks
+  in (`SourceBlock`: kind, text, `start_char`, page, section), chunks out (`TextChunk`). One
+  `ChunkingConfig` (strategy, `chunk_size_tokens` 32–8192, `chunk_overlap_tokens` from 0 to
+  below the size, `metadata_aware`) drives every strategy, so strategies can be swapped and
+  compared on the same input.
+- **Provenance:** a chunk is always exactly `whole_text[start_char:end_char]`, where the whole
+  text is the version's blocks joined by blank lines (TD-050). So every chunk can be traced
+  back to its place, and to its pages (`page_number` = the first page; `metadata.pages` =
+  all of them), section and block kinds. Tested for every strategy.
+- **Recorded:** `config.describe(counter)` (strategy, sizes, metadata-aware, token counter
+  name) is saved in the version's `extracted_metadata.chunking`, so it is always known how a
+  version's chunks were made.
+- **Why:** the engine can run anywhere (request, background job, later a Celery worker,
+  experiments) and be unit-tested without a database (44 tests in 0.2 s).
+
+## TD-061: Four strategies built from one packing step
+
+- **Date:** 2026-12-08 (Backend Phase 6)
+- **Units:** each strategy only decides how a block is cut into *units* no bigger than a
+  chunk:
+  - **fixed:** tokens. Chunks are exactly the size (the last one smaller), cut anywhere.
+  - **recursive:** the whole paragraph if it fits; otherwise sentences, then lines, then
+    words, going one level finer only for the piece that does not fit.
+  - **sentence:** sentences (lines, then words, only for a sentence bigger than a chunk).
+  - **semantic:** like sentence, plus marked topic changes (TD-065).
+  - Tables: cut between rows in the recursive, sentence and semantic strategies (into tokens
+    for fixed); with metadata-awareness a table that fits stays one unit (TD-062).
+- **Packing:** units are added to a chunk until the next one would not fit. The next chunk
+  starts with the last *whole* units of the previous one, as many as fit in
+  `chunk_overlap_tokens`. No overlap is added after a semantic break.
+- **Consequence:** overlap is whole sentences (or tokens for fixed), never half a sentence.
+  When a sentence is bigger than the overlap, there is none; measured overlap is therefore
+  far below the configured share (KNOWN_ISSUES KI-033).
+- **Alternatives:** a library such as LangChain's text splitters (rejected: a new dependency
+  for about 700 lines of code, no exact character positions for every strategy).
+
+## TD-062: Metadata-aware chunking: sections are never mixed, tables kept whole
+
+- **Date:** 2026-12-08 (Backend Phase 6)
+- **Decision:** with `metadata_aware` on, blocks are grouped by section and a chunk never
+  crosses a group border. A section made only of headings (for example a title directly
+  followed by the first subheading) joins the next group, so a heading is never a chunk on
+  its own. A table that
+  fits in one chunk is never split; a bigger one is split between rows. Each chunk records
+  `section`, `pages` and `block_kinds`. With it off, the whole document is one group.
+- **Measured (EXPERIMENT_LOG EXP-D-1):** 0 tables split and 0 chunks mixing sections in every
+  metadata-aware run, against 10–43 tables split and 84–228 mixed chunks without. The cost:
+  many small chunks where sections are short (28% of chunks under a quarter of the size at
+  512 tokens, 68% at 1024; KNOWN_ISSUES KI-038).
+
+## TD-063: Approximate token counting until the embedding model is chosen
+
+- **Date:** 2026-12-08 (Backend Phase 6). **User's decision.**
+- **Decision:** chunk sizes are in tokens, counted by a pluggable `TokenCounter`. For now
+  `ApproximateTokenCounter` (`approximate-v1`): one token per 6 ASCII letters, per 3 digits,
+  per punctuation mark or symbol, and per letter outside ASCII. Spaces are never part of a
+  token, so cutting between tokens never splits one. No library; the same result everywhere.
+- **Why:** the exact count depends on the embedding model's tokenizer, chosen in Phase 7.
+  Installing a tokenizer now would add a dependency (and a Smart App Control test) that may
+  be thrown away.
+- **Limit:** how close it is to a real tokenizer is not measured (KNOWN_ISSUES KI-034). The
+  counter's name is saved with every version's chunks, so chunks counted the old way can be
+  found and made again in Phase 7.
+
+## TD-064: A rule-based sentence splitter
+
+- **Date:** 2026-12-08 (Backend Phase 6)
+- **Decision:** `split_sentences` ends a sentence at `.`, `!` or `?` (with closing quotes or
+  brackets) followed by a space, but not after common abbreviations ("e.g.", "Dr.", "No.")
+  or single capital initials, and not when the next word starts with a small letter ("3.5"
+  is never cut, because no space follows the point); it also cuts at blank lines and before
+  list items. It returns character positions, never changed text.
+- **Linear time:** it only looks back a fixed 40 characters for the abbreviation test. The
+  first draft searched back to the start of the text each time and took more than 120 s on a
+  long test text; this was found and fixed before any code was written by the user.
+- **Alternatives:** NLTK punkt or spaCy (rejected for now: new dependencies with downloads and
+  native parts, for a task where rules work on the project's documents). Revisit if
+  sentence ends turn out to matter for retrieval (Phase 8).
+
+## TD-065: Semantic chunking now, against an embedder interface
+
+- **Date:** 2026-12-08 (Backend Phase 6). **User's decision.**
+- **Decision:** the semantic strategy is built and tested now against an `Embedder` interface.
+  Each border between two sentences is scored by the cosine similarity of the 2 sentences
+  before it and the 2 after it. Up to 20% of the borders, least similar first, become chunk
+  borders, but never closer than a quarter of the chunk size to another border or to the end
+  of the group. Chunks still never exceed the size.
+- **Stand-in embedder:** `HashingEmbedder` (bag of words hashed into 256 numbers, stop words
+  removed). It needs no library and finds changes in vocabulary, not in meaning
+  (KNOWN_ISSUES KI-035). The real embedding model replaces it in Phase 7, and Experiment D is
+  run again.
+- **Cost:** about 2.5 times slower than the other strategies (EXP-D-1), still well under a
+  second for the whole 74,000-token test corpus.
+
+## TD-066: Default chunking settings: recursive, 512 tokens, 64 overlap, metadata-aware
+
+- **Date:** 2026-12-08 (Backend Phase 6). **User's decision**, provisional.
+- **Settings:** `KNOWRIX_CHUNKING_STRATEGY=recursive`, `KNOWRIX_CHUNK_SIZE_TOKENS=512`
+  (32–8192), `KNOWRIX_CHUNK_OVERLAP_TOKENS=64` (must be smaller than the size; checked at
+  startup), `KNOWRIX_CHUNKING_METADATA_AWARE=true`; all in `.env.example`.
+- **Why these (EXP-D-1):** recursive ends 98.8% of chunks at a sentence end; metadata-aware
+  splits no tables and mixes no sections; 512 is a common input size for embedding models and
+  leaves room for several chunks in a language model's context.
+- **Provisional:** the experiment measured the shape of chunks, not search quality. The
+  defaults are checked again with Recall@K and MRR when retrieval exists (Phase 8), and with
+  the real token counter (Phase 7). Changing them applies to documents processed afterwards;
+  the saved `chunking` description shows which settings each version used.
+
+## TD-067: Chunks are made in the ingestion job, before the document is ready
+
+- **Date:** 2026-12-08 (Backend Phase 6)
+- **Decision:** `IngestionRunner` chunks the text right after reading it, in the same worker
+  thread (`_read_and_chunk`), and saves blocks and chunks in the same commit that marks the
+  document `ready`. So a `ready` document always has its chunks. A failed run clears the
+  version's chunks along with its blocks, so stale chunks never stay behind. Processing again
+  replaces them (`ChunkRepository.replace`).
+- **Recorded:** `extracted_metadata.chunk_count` and `.chunking` on the version; the
+  `document.processed` audit event gains a `chunks` count (counts only, never text).
+- **Not changed:** chunking settings are read once per runner; there is no per-document
+  setting yet.
+- **No migration:** the `chunks` table from Phase 2 already had every column needed
+  (content, token count, page, positions, `chunk_metadata`); `alembic check` is clean.
+- **Alternatives:** a separate chunking job (rejected for now: one more job state to manage
+  for work that takes milliseconds; it can be split off in Phase 15 if needed).
+
+## TD-068: Reading chunks and previewing other settings
+
+- **Date:** 2026-12-08 (Backend Phase 6)
+- **`GET /api/v1/documents/{id}/chunks?limit=50&offset=0`:** the newest version's stored
+  chunks, at most 200 per page, with the version number, the `chunking` description and the
+  total. Only for `ready` documents (409 otherwise). A version processed before Phase 6 has
+  `total: 0` and `chunking: null` until it is processed again.
+- **`POST /api/v1/documents/{id}/chunks/preview?limit=20&offset=0`:** chunks the stored
+  blocks again with the settings in the body (any left out use the defaults), measures them
+  and returns the metrics and one page of chunks (at most 100). **Nothing is saved.** POST,
+  because the settings are a JSON object; it changes nothing on the server. Bad settings
+  (size out of range, overlap not below size, unknown strategy) answer 422.
+- **Where the work runs:** the preview's chunking runs in a worker thread of the API process
+  (KNOWN_ISSUES KI-036).
+- **Rules:** both follow TD-045 (someone else's document answers 404) and share one service
+  check for "ready" (`_ready_version`), also used by `/content` now.
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |
@@ -677,4 +822,5 @@ Decided: repository visibility is **public** (Phase 0); async SQLAlchemy with ps
 (TD-025) and UUID v7 primary keys (TD-027) (Phase 2); token storage and revocation (TD-036)
 and the password-hashing library (TD-034) (Phase 3); file storage for uploads (TD-042)
 (Phase 4); parsing libraries (TD-049) and in-server background processing until Phase 15
-(TD-055) (Phase 5).
+(TD-055) (Phase 5); chunking strategies and defaults (TD-061, TD-066), token counting (TD-063) and
+semantic chunking against an embedder interface (TD-065) (Phase 6).

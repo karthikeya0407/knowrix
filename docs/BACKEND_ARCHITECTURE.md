@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 5.0, end of Backend Phase 5 (2026-12-08). The system-wide target design is in
+_Version 6.0, end of Backend Phase 6 (2026-12-20). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -51,15 +51,17 @@ backend/
 │   │       └── endpoints/
 │   │           ├── health.py       # /health, /health/ready
 │   │           ├── auth.py         # /auth/register, /login, /refresh, /logout, /me
-│   │           └── documents.py    # /documents: upload, versions, list, get, status, process, content, delete
+│   │           └── documents.py    # /documents: upload, versions, list, get, status, process, content, chunks, chunks/preview, delete
 │   ├── schemas/
 │   │   ├── health.py               # HealthResponse, CheckResult, ReadinessResponse
 │   │   ├── auth.py                 # Register/Login/Refresh requests, TokenResponse, UserResponse
-│   │   └── documents.py            # Document(Detail|List|Status|Content|Block)Response, DocumentVersionResponse
+│   │   └── documents.py            # Document(Detail|List|Status|Content|Block|Chunks)Response, DocumentVersionResponse,
+│   │                               # ChunkResponse, ChunkPreviewRequest / Response, ChunkMetricsResponse
 │   ├── services/
 │   │   ├── auth.py                 # AuthService: register, login, refresh, logout
-│   │   ├── documents.py            # DocumentService: upload, add_version, get, status, process_again, get_content, list, delete
-│   │   └── ingestion.py            # IngestionRunner (one background run), recover_interrupted_jobs
+│   │   ├── documents.py            # DocumentService: upload, add_version, get, status, process_again, get_content,
+│   │   │                           # get_chunks, preview_chunks, list, delete
+│   │   └── ingestion.py            # IngestionRunner (one background run: read, chunk, save), recover_interrupted_jobs
 │   ├── db/
 │   │   ├── interface.py            # Database Protocol (ping, close, session_factory) + attach_database()
 │   │   ├── postgres.py             # PostgresDatabase: async engine, pool, session factory
@@ -78,7 +80,7 @@ backend/
 │       ├── users.py                # RoleRepository, UserRepository (get_by_email, get_with_role)
 │       ├── tokens.py               # RefreshTokenRepository (locked lookup, revoke a family)
 │       ├── audit.py                # AuditEventRepository.record (with target type and ID)
-│       └── documents.py            # Document (owner-limited), DocumentVersion, DocumentBlock, ProcessingJob repositories
+│       └── documents.py            # Document (owner-limited), DocumentVersion, DocumentBlock, Chunk, ProcessingJob repositories
 │   └── ingestion/                  # no database, no web framework: bytes in, blocks out
 │       ├── results.py              # Block, ParsedDocument, IngestionError and its subclasses
 │       ├── cleaning.py             # normalize_text, unwrap_lines, page numbers, repeated lines
@@ -87,6 +89,13 @@ backend/
 │       ├── webpage.py              # Beautiful Soup (html.parser): visible text only
 │       ├── plain_text.py           # TXT and Markdown
 │       └── pipeline.py             # extract_document: pick the parser, positions, text hash, metadata
+│   └── chunking/                   # no database, no web framework: blocks in, chunks out
+│       ├── config.py               # ChunkingStrategy, ChunkingConfig, defaults and limits
+│       ├── tokens.py               # TokenCounter Protocol, ApproximateTokenCounter ("approximate-v1")
+│       ├── sentences.py            # split_sentences (rule-based, character positions)
+│       ├── embeddings.py           # Embedder Protocol, HashingEmbedder (stand-in), cosine_similarity
+│       ├── engine.py               # chunk_blocks: groups, units, topic changes, packing with overlap
+│       └── metrics.py              # measure: sizes, sentence ends, split tables, mixed sections, overlap, coverage
 ├── alembic/
 │   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows
 │   ├── script.py.mako              # template for new migrations
@@ -105,12 +114,16 @@ backend/
 │   ├── test_storage.py             # 6 tests
 │   ├── test_cleaning.py            # 19 tests
 │   ├── test_parsers.py             # 29 tests
+│   ├── test_chunking.py            # 44 tests
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 9 tests
 │       ├── test_auth.py            # 15 tests
 │       ├── test_documents.py       # 17 tests
-│       └── test_ingestion.py       # 18 tests
+│       ├── test_ingestion.py       # 18 tests
+│       └── test_chunks.py          # 11 tests
+├── experiments/
+│   └── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 ├── .env.example                    # documented configuration template (committed)
 ├── .env                            # local configuration (ignored by Git)
 ├── uploads/                        # uploaded files, created on the first upload (ignored by Git)
@@ -121,7 +134,7 @@ backend/
 Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: `chunking/` (6), `embeddings/` (7), `retrieval/` (8–11), `generation/`
+Planned additions follow the modules in the master instruction: `embeddings/` (7), `retrieval/` (8–11), `generation/`
 (12–13), `evaluation/` (14), `workers/` (15).
 
 ## Request lifecycle
@@ -253,6 +266,36 @@ Startup (lifespan): recover_interrupted_jobs ─► queued / running jobs marked
 Locks are always taken document first, then job, in both the runner and the service, so they
 cannot deadlock. Only the newest version changes the document's status.
 
+## Chunking (Phase 6)
+
+```
+IngestionRunner._extract ─► worker thread: _read_and_chunk
+     ├─► extract_document (Phase 5): blocks with positions, pages, sections
+     └─► chunk_blocks(blocks, settings.chunking_config(), ApproximateTokenCounter())
+           1. groups:  one per section when metadata-aware (heading-only sections join the
+                       next), else the whole document
+           2. units:   per block, by strategy: tokens (fixed); paragraph → sentences → lines →
+                       words (recursive); sentences (sentence, semantic); table rows, or a
+                       whole table that fits (metadata-aware)
+           3. semantic only: mark topic changes (HashingEmbedder, window 2, up to 20%)
+           4. pack:    fill chunks up to the size; start the next with whole trailing units
+                       up to the overlap; every chunk = whole_text[start:end]
+IngestionRunner._finish ─► ChunkRepository.replace + blocks + metadata (chunk_count,
+                           chunking) ─► document ready ─► audit (chunks count) ─► commit
+
+GET  /documents/{id}/chunks          ─► DocumentService.get_chunks (stored, paged)
+POST /documents/{id}/chunks/preview  ─► DocumentService.preview_chunks: stored blocks ─►
+                                        chunk_blocks + measure in a worker thread; nothing saved
+```
+
+| Piece | Role |
+|---|---|
+| `app/chunking/` | Pure chunking: no database, no FastAPI; used by the runner, the preview and the experiment script (TD-060) |
+| `ChunkingConfig` | One configuration for every strategy; `describe()` is saved with each version's chunks (TD-060, TD-066) |
+| `TokenCounter`, `Embedder` | Protocols, so the Phase 7 tokenizer and embedding model plug in without changing the engine (TD-063, TD-065) |
+| `measure` | Chunk-shape metrics for the preview and Experiment D; not search quality (TD-068) |
+| `DocumentService._ready_version` | One check for "the document is ready" shared by content, chunks and preview (409 otherwise) |
+
 ## Configuration
 
 `Settings` in `app/core/config.py` reads, in priority order: values passed in code (tests),
@@ -282,6 +325,10 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_UPLOAD_DIR` | `uploads` | folder for uploaded files; relative paths are inside `backend/` |
 | `KNOWRIX_MAX_UPLOAD_BYTES` | `26214400` (25 MB) | 1 byte – 1 GiB |
 | `KNOWRIX_INGESTION_MAX_PAGES` | `2000` | 1 – 100,000; PDFs with more pages are refused when their text is read |
+| `KNOWRIX_CHUNKING_STRATEGY` | `recursive` | `fixed`, `recursive`, `sentence`, `semantic` (TD-061, TD-066) |
+| `KNOWRIX_CHUNK_SIZE_TOKENS` | `512` | 32 – 8192 |
+| `KNOWRIX_CHUNK_OVERLAP_TOKENS` | `64` | ≥ 0 and smaller than the chunk size (checked at startup) |
+| `KNOWRIX_CHUNKING_METADATA_AWARE` | `true` | bool: never mix sections, keep tables that fit whole (TD-062) |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -303,7 +350,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 5
+## Design principles applied in Phases 1 to 6
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.
@@ -321,5 +368,10 @@ to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers th
 - **Treat file contents as hostile:** every parser failure becomes a fixed, safe message;
   size, page and decompression limits are checked before the expensive work; slow work runs
   after the response, off the event loop.
-- **Keep the core independent:** the ingestion package knows nothing about HTTP or the
-  database, so the same code can run in a background worker later.
+- **Keep the core independent:** the ingestion and chunking packages know nothing about HTTP
+  or the database, so the same code can run in a background worker later.
+- **Keep provenance exact:** every block and chunk records where it is in the version's
+  text, and every chunk is an exact slice of it, so answers can always be traced back.
+- **Measure before deciding:** chunking strategies are compared with recorded numbers
+  (EXPERIMENT_LOG); decisions that depend on search quality stay provisional until it is
+  measured.
