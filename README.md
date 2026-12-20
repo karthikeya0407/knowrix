@@ -4,12 +4,14 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 7 (Embedding Engine and Vector Storage) is complete: a tested
+> **Status:** Backend Phase 8 (Dense Retrieval Engine) is complete: a tested
 > FastAPI backend on PostgreSQL + pgvector with registration, login, roles, document upload
 > and versioning with ownership checks, background reading of PDF, Word, HTML, Markdown and
 > text files into clean text blocks that remember their page and section, chunking with four
 > measured strategies, and a local embedding model (`BAAI/bge-small-en-v1.5`) whose versioned
-> vectors are stored with an HNSW index. There is no search endpoint yet (Phase 8). See
+> vectors are stored with an HNSW index, and semantic search (`POST /api/v1/search`) measured
+> on a 45-question evaluation set (recall@10 0.80). Keyword and hybrid search follow
+> (Phases 9–10). See
 > [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
@@ -97,10 +99,11 @@ PowerShell.
    `backend/.env.example`). Every chunk is embedded by a local model, downloaded from
    Hugging Face into `backend/.models/` on first use (67 MB, ignored by Git); see which model
    made a document's vectors with `GET /api/v1/documents/{id}/embeddings` (settings:
-   `KNOWRIX_EMBEDDING_*`). Run one server process only for now
+   `KNOWRIX_EMBEDDING_*`). Search your ready documents with `POST /api/v1/search`
+   (settings: `KNOWRIX_SEARCH_*`). Run one server process only for now
    ([KNOWN_ISSUES](docs/KNOWN_ISSUES.md) KI-026).
 
-3. Run the tests and checks (the 81 integration tests need the database; without it they are
+3. Run the tests and checks (the 91 integration tests need the database; without it they are
    skipped):
 
    ```powershell

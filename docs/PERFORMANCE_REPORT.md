@@ -144,11 +144,36 @@ clustered data. Random vectors show HNSW's limits (no structure to follow); real
 are clustered, and Phase 8 measures recall on the real corpus. Single timings vary by about
 30% between runs on this laptop.
 
+## Backend Phase 8
+
+**No load benchmarks were run.** Single measurements on the same laptop:
+
+| Observation | Value | How |
+|---|---|---|
+| `POST /search` on the live server, 135 searches (45 questions × 3), 451 chunks of 23 documents, bge-small, `top_k` 10 | server total p50 **23.65 ms**, p95 32.92 ms: question embedding 8.74 / 14.42 ms, database search 14.72 / 18.72 ms; client round trip 50.2 / 62.9 ms | EXPERIMENT_LOG EXP-E-2, `retrieval_evaluation.py service` |
+| Search quality of that service against exact search | identical (recall@10 0.804, MRR 0.622, NDCG@10 0.614) | EXP-E-2 |
+| 23 documents uploaded and processed (451 chunks embedded) | 39.8 s from the first upload to all ready | EXP-E-2 |
+| Same corpus, chunk and embed in one process: bge-small / arctic-embed-s / bge-base / MiniLM | 33.0 / 29.0 / 93.1 / 10.1 s | EXP-E-2 |
+| Question embedding plus exact search over 451 chunks (in memory) | 8.0 ms p50 (bge-small), 24.1 (bge-base), 4.0 (MiniLM) | EXP-E-2 |
+| Semantic chunking of the corpus (embeds every sentence) | 142.4 s against 32.1 s for recursive | EXP-D-2 |
+| Single search in the live check (2 chunks, first search after start) | 28.8 ms (embedding 18.03, search 10.77) | Phase 8 live check |
+| Full test suite (279 tests) | 37.29 s | `pytest` summary |
+
+**What this means:** a search costs about 25 ms on the server, a third of it embedding the
+question; the rest is the database query (filters, joins to documents and versions, HNSW).
+The client round trip doubles that because the evaluation script opens a new connection for
+each request and every request checks the access token against the database. `hnsw.ef_search`
+was not tuned: at 451 vectors the results already equal exact search; it matters at tens of
+thousands of vectors (Phase 7 benchmark: `ef_search` 40 already gave recall@10 1.000 at
+20,000 clustered vectors).
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`
   (one cheap check per checkout, so a restarted database does not cause errors). Configurable
-  with `KNOWRIX_DATABASE_POOL_SIZE`, `..._MAX_OVERFLOW`, `..._POOL_TIMEOUT`.
+  with `KNOWRIX_DATABASE_POOL_SIZE`, `..._MAX_OVERFLOW`, `..._POOL_TIMEOUT`. A request's
+  session returns its connection before background work starts (TD-078), so a burst of
+  uploads no longer holds one connection per processing run.
 - **UUID v7 keys** are time-ordered, so inserts append to the primary-key index instead of
   scattering like random UUIDs (TD-027).
 - **Every foreign key is indexed**, so joins and cascading deletes do not scan whole tables.
@@ -176,6 +201,9 @@ are clustered, and Phase 8 measures recall on the real corpus. Single timings va
   behind a lock. Vectors are inserted with one multi-row `INSERT`. Searches use the per-model
   HNSW index (TD-071) with `hnsw.iterative_scan = strict_order`, so filters (owner, document,
   type) keep scanning the index instead of returning too few results.
+- **Search** (Phase 8) embeds the question in a worker thread and runs one SQL query (HNSW
+  order, owner and metadata filters, joins for the document's title, type and version).
+  `top_k` is capped at 50 and the question at 1000 characters.
 
 - Readiness checks run concurrently (`asyncio.gather`), so total time is the slowest check,
   not the sum.
@@ -190,9 +218,8 @@ are clustered, and Phase 8 measures recall on the real corpus. Single timings va
 
 | Metric | Phase |
 |---|---|
-| Recall and latency of vector search on the real corpus, `hnsw.ef_search` | 8 |
-| Semantic chunking speed and quality with the real embedding model | 8 |
-| Retrieval latency (dense, sparse, hybrid, reranking) | 8–11 |
+| `hnsw.ef_search` against recall on a larger real corpus | 14 |
+| Retrieval latency (sparse, hybrid, reranking; dense done in Phase 8) | 9–11 |
 | LLM latency, token usage, cost per query | 12 |
 | p50 / p95 latency, throughput, error rate, resource usage | 16 |
 | Login throughput with hashing moved off the event loop (KI-014) | 16 |

@@ -287,7 +287,7 @@ role and email rules are covered by tests in `tests/integration/test_database.py
 | Repositories added in Phase 4 | `app/repositories/documents.py` | `DocumentRepository` (`get_visible` with optional versions and row lock, `list_visible`, `count_visible`, all limited by owner); `DocumentVersionRepository` (`latest_number`, `get_by_hash`, `storage_paths`). `AuditEventRepository.record` gained `target_type` and `target_id` |
 | Repositories added in Phase 5 | `app/repositories/documents.py` | `DocumentVersionRepository.latest` and `find_document_with_text` (same owner only); `DocumentBlockRepository` (`replace`, `list_for_version`, `count_for_version`); `ProcessingJobRepository` (`get_for_update`, `latest_for_version`, `unfinished`, the last two with fresh values and row locks where noted) |
 | Repositories added in Phase 6 | `app/repositories/documents.py` | `ChunkRepository` (`replace`, `list_for_version` in `chunk_index` order, `count_for_version`); `DocumentBlockRepository.all_for_version` (every block, for the chunk preview) |
-| Repositories added in Phase 7 | `app/repositories/embeddings.py` | `EmbeddingRepository`: `add_for_chunks` (replaces a model version's vectors for those chunks), `models_for_version` (counts per model), `chunks_without` and `versions_missing` (for the backfill), `delete_other_models` (pruning), `nearest` (closest chunks of ready documents, newest version only, optional owner, document and content-type filters; `SET LOCAL hnsw.iterative_scan = strict_order` so filters do not empty the result) |
+| Repositories added in Phase 7 | `app/repositories/embeddings.py` | `EmbeddingRepository`: `add_for_chunks` (replaces a model version's vectors for those chunks), `models_for_version` (counts per model), `chunks_without` and `versions_missing` (for the backfill), `delete_other_models` (pruning), `nearest` (closest chunks of ready documents, newest version only, optional owner, document and content-type filters; `SET LOCAL hnsw.iterative_scan = strict_order` so filters do not empty the result; since Phase 8 each row also carries the document's title, file name, content type and version number, for search results) |
 
 **Transaction rule:** nothing is saved until the caller (a service, since Phase 3) calls
 `await session.commit()`. Repositories only flush, so several repository calls form one unit
@@ -325,6 +325,7 @@ needed **no migration** either: the `chunks` table from the initial schema alrea
 column (`alembic check` clean, revision still `5ae1e4bc35c6`, 2026-12-20). The Phase 7
 migration was written by Claude, tested by the test database setup, applied to the
 development database, downgraded and applied again; `alembic check` clean (2026-12-20).
+Phase 8 needed **no migration**: search reads the existing tables and indexes.
 
 New migration files are formatted and linted by Ruff automatically (`alembic.ini` post-write hooks).
 The test `test_migrations_match_the_models` fails if a model changes without a migration.

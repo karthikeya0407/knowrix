@@ -434,9 +434,48 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   deleting folders recursively). Nothing uses them.
 - **Fix:** delete both folders in File Explorer.
 
+## Retrieval (Backend Phase 8)
+
+### KI-046: The retrieval question set is small and written by the builder
+
+- **Status:** Accepted, until Phase 14
+- **Detail:** the 45 questions (TD-076) were written by Claude, who also wrote the documents
+  and the system, about one corpus: 23 English Markdown files of technical documentation.
+  The questions are paraphrased, but the author knew where the answers were, so they may be
+  easier than real users' questions. Evidence passages were found by searching key terms; a
+  passage answering in other words may be missing, which can only lower the scores.
+  45 questions give coarse numbers: one question is 2.2 percentage points of Recall, so
+  differences of a few points between configurations are within noise.
+- **Fix:** Phase 14 adds versioned golden datasets with more questions, other file types
+  (PDF, Word, HTML) and, if a model is available, generated questions; compare again then.
+
+### KI-047: Search scores are not calibrated
+
+- **Status:** Accepted
+- **Detail:** `score` is cosine similarity. It orders results for one question, but the same
+  value does not mean the same relevance for another question or another model (bge models
+  give most chunks 0.4–0.9). `min_score` is therefore optional and unset by default; the
+  service never decides from the score alone that nothing relevant exists.
+- **Fix:** abstention (Phase 13) is decided with measured thresholds on the evaluation set,
+  after reranking (Phase 11), whose scores separate better.
+
 ## Bugs
 
 None open.
+
+Fixed in Phase 8, found by Claude's end-to-end evaluation (23 uploads in quick succession on
+the live server): **a burst of uploads exhausted the connection pool.** FastAPI closed each
+request's database session only after the request's background tasks had finished, so every
+upload kept one pooled connection for its whole processing run, while the run needed a second
+one for itself. After 15 uploads (pool of 5 plus 10 overflow) every run and the next upload
+waited for a connection, and after the 30 s pool timeout uploads answered 503 ("database
+temporarily unavailable") and the runs failed. The tests could not show it: the test client
+runs background tasks one at a time before returning. Fixed by closing the session as soon as
+the endpoint's response is built (`scope="function"`, TD-078); covered by
+`test_a_request_returns_its_connection_before_background_work_starts`, which checks that no
+connection is checked out when background work starts. The rerun processed all 23 documents
+with no error. The failed runs' throwaway accounts and their 30 failed documents and stored
+files were removed from the development database.
 
 Fixed in Phase 6, all found by Claude's draft tests before any code was written by the user:
 the sentence splitter searched back to the start of the text for every full stop, so a long

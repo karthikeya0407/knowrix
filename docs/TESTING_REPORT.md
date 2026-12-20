@@ -495,6 +495,51 @@ database.
 | Experiment E part 1 and the vector index benchmark | ✅ recorded in EXPERIMENT_LOG EXP-E-1 and PERFORMANCE_REPORT |
 | Staged diff before the commit: no `.env`, `.models` or `.vscode`; no real secret value; no tokens; no private email | ✅ 2026-12-20 (two matches, the public environment name and log format, are setting words, not secrets) |
 
+## Backend Phase 8 results
+
+Windows 11, Python 3.12.10, pytest 9.2.0, PostgreSQL 18.7 with pgvector 0.8.7 in Docker.
+No new dependencies. Built, run and checked by Claude.
+
+| Run | Result |
+|---|---|
+| 2026-12-20, new unit tests, first run | 2 failures, both mistakes in the tests: hand-counted character positions were off by one (the test now compares the matched text), and a case expected 60% overlap to be "not covered" although the rule is "at least half". The corpus test was skipped because `git archive` ran in `backend/` instead of the repository root; fixed, it now runs |
+| 2026-12-20, search integration tests, first run | **9 passed** |
+| 2026-12-20, full suite | **278 passed, 0 failed, 0 skipped** in 38.13 s |
+| 2026-12-20, end-to-end evaluation on the live server | 23 uploads in a row: uploads answered 503 after 30 s and processing runs failed (connection pool exhausted, KNOWN_ISSUES Bugs). Claude wrote `test_a_request_returns_its_connection_before_background_work_starts` first; it **failed** (1 connection still checked out), then passed after the fix (TD-078) |
+| 2026-12-20, full suite after the fix | **279 passed, 0 failed, 0 skipped** in 37.29 s |
+| 2026-12-20, service evaluation rerun | 23 documents ready in 39.8 s, 135 searches, 0 errors; metrics identical to exact search (EXP-E-2) |
+| 2026-12-20, live check (real model) | upload → ready; best chunk first (score 0.714); another user gets 0 results, also when naming the document's ID; no login 401; unknown field 422; delete 204; the question text is not in the server log |
+
+### Test design added in Phase 8
+
+- `tests/test_retrieval.py` checks every metric against values worked out by hand
+  (including NDCG with `1/log2(rank + 1)`), the evidence rules (white space ignored, quotes
+  found exactly once, at least half of a passage covered), and request validation.
+- `test_every_evidence_quote_is_in_the_pinned_corpus` exports `docs/` from the commit the
+  question set names (`git archive`), reads it with the real pipeline and locates all 73
+  quotes, so the questions can never silently drift from their corpus. It skips only when
+  git or the commit is missing.
+- `tests/integration/test_search.py` runs upload → processing → embedding → `POST /search`
+  against `knowrix_test` with the stand-in model, two documents per user (Markdown and
+  text) and small chunks, and a test-only route that makes a user an administrator.
+
+### New tests
+
+| File | Test | Checks | Result |
+|---|---|---|---|
+| test_retrieval.py | `test_precision_counts_relevant_results_in_the_top_k`, `test_recall_is_the_share_of_relevant_items_found`, `test_reciprocal_rank_uses_the_first_relevant_result`, `test_ndcg_rewards_relevant_results_near_the_top`, `test_mean_is_rounded_and_empty_is_zero` | the metric definitions and their input checks | ✅ × 5 |
+| test_retrieval.py | `test_quotes_are_found_whatever_the_line_breaks`, `test_every_quote_must_occur_exactly_once_in_its_file`, `test_a_result_covers_evidence_when_it_holds_at_least_half_of_it`, `test_question_scores_worked_out_by_hand`, `test_scores_are_averaged_over_questions`, `test_a_dataset_with_repeated_ids_is_refused` | evidence matching and scoring (TD-076) | ✅ × 6 |
+| test_retrieval.py | `test_the_question_set_is_well_formed`, `test_every_evidence_quote_is_in_the_pinned_corpus` | the dataset file and its corpus | ✅ × 2 |
+| test_retrieval.py | `test_cosine_distance_becomes_a_score_from_zero_to_one` (5 cases), `test_search_requests_are_checked` | scores; 9 invalid requests | ✅ × 6 |
+| test_embedding_engine.py | `test_the_query_prefix_setting_reaches_the_model` | `KNOWRIX_EMBEDDING_QUERY_PREFIX` reaches `FastEmbedModel` | ✅ |
+| integration/test_search.py | `test_search_returns_the_closest_chunks_with_their_source` | best chunk from the right document; every field; ranks 1..n; scores falling, within 0–1; model and timings | ✅ |
+| integration/test_search.py | `test_top_k_limits_the_results_and_has_a_server_default`, `test_low_scores_can_be_left_out`, `test_filters_limit_documents_and_file_types` | `top_k`, the default, `min_score`, document and type filters, an unknown document ID | ✅ × 3 |
+| integration/test_search.py | `test_users_only_find_their_own_documents_and_administrators_find_all`, `test_deleted_documents_are_no_longer_found`, `test_search_with_nothing_uploaded_finds_nothing` | access filtering and scope | ✅ × 3 |
+| integration/test_search.py | `test_search_needs_a_login_and_a_valid_request`, `test_search_answers_503_when_the_model_cannot_be_loaded` | 401, 6 × 422, 503 with the fixed message | ✅ × 2 |
+| integration/test_database.py | `test_a_request_returns_its_connection_before_background_work_starts` | no pooled connection is checked out when a request's background task runs, also after a commit and a further read (TD-078) | ✅ |
+
+**Changed tests:** none. All 249 earlier tests still pass. 30 new tests, 279 in total.
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),

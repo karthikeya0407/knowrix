@@ -29,9 +29,9 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 | A | Dense vs sparse retrieval | Not run |
 | B | Dense-only vs hybrid retrieval | Not run |
 | C | Hybrid vs hybrid + reranking | Not run |
-| D | Chunking strategies | Part 1 run (chunk shape, EXP-D-1); part 2 (search quality) in Phase 8 |
-| E | Embedding models | Part 1 run (speed, size, input limits, EXP-E-1); part 2 (search quality) in Phase 8 |
-| F | Top-K values | Not run |
+| D | Chunking strategies | Run: chunk shape (EXP-D-1), search quality (EXP-D-2) |
+| E | Embedding models | Run: speed, size, limits (EXP-E-1); search quality and query prefixes (EXP-E-2) |
+| F | Top-K values | Partly: recall and context size at K = 1, 3, 5, 10 for dense search (EXP-E-2, EXP-D-2); the final K with token budgets and answers in Phases 12–13 |
 | G | RRF parameters | Not run |
 | H | Reranking candidate sizes | Not run |
 | I | Context token budgets | Not run |
@@ -200,3 +200,122 @@ token usage, cost, observations and conclusion, so it can be reproduced.
   (KI-034). **Search quality is not measured here**: Experiment E part 2 (Phase 8) compares
   bge-small, snowflake-arctic-embed-s and bge-base on a question set with Recall@K, MRR and
   NDCG@K before the default is final.
+
+## EXP-E-2: Embedding models and query prefixes (search quality)
+
+- **Date:** 2026-12-20 (run by Claude)
+- **Phase:** Backend Phase 8
+- **Git commit:** code `bc8e5ce` (`backend/experiments/retrieval_evaluation.py`, suite
+  `models`); corpus `f0aabfe`
+- **Dataset version:** `knowrix-docs-retrieval` version 1
+  (`backend/evaluation/datasets/knowrix_docs_v1.json`): 45 paraphrased questions with 73
+  evidence passages (exact quotes) in the 23 Markdown files of `docs/` at commit `f0aabfe`
+  (export: `git archive --format=zip -o docs.zip f0aabfe docs`). Written by Claude
+  (KNOWN_ISSUES KI-046).
+- **Method:** `backend/experiments/retrieval_evaluation.py memory`: each file is read with
+  the real ingestion pipeline, chunked, every chunk embedded, and each question's 10 nearest
+  chunks found by **exact** cosine similarity (numpy), so the index plays no part. A result is
+  relevant when it covers at least half of an evidence passage (TD-076). Metrics are
+  averaged over the 45 questions: Recall@K (share of a question's passages in the top K),
+  Precision@5, MRR, NDCG@10. *Tokens in top 5:* approximate tokens in the five best chunks,
+  summed over questions and divided by 45 (the context an answer would get). *Prepare s:*
+  chunking and embedding the whole corpus. *Query ms p50:* embedding one question plus the
+  exact search.
+- **Question:** which model finds the evidence best on this corpus, and does the query
+  instruction recommended by some models help (`KNOWRIX_EMBEDDING_QUERY_PREFIX`)?
+- **Configurations compared:** chunking fixed at the default (recursive, 512 tokens, 64
+  overlap, metadata-aware): 451 chunks, 251 approximate tokens on average. Models from
+  EXP-E-1; "+ prefix" puts `Represent this sentence for searching relevant passages: `
+  before each question (chunks never get a prefix).
+
+| Configuration | recall@1 | recall@3 | recall@5 | recall@10 | precision@5 | MRR | NDCG@10 | Tokens in top 5 | Prepare s | Query ms p50 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **bge-small** (default) | 0.370 | 0.496 | 0.633 | **0.804** | 0.191 | 0.622 | 0.614 | 1474 | 33.0 | 8.0 |
+| bge-small + prefix | 0.356 | 0.518 | 0.644 | 0.767 | 0.196 | 0.622 | 0.600 | 1432 | 33.0 | 9.5 |
+| snowflake-arctic-embed-s | 0.078 | 0.144 | 0.207 | 0.363 | 0.058 | 0.197 | 0.215 | 846 | 29.0 | 8.3 |
+| snowflake-arctic-embed-s + prefix | **0.426** | 0.552 | 0.656 | 0.781 | 0.196 | **0.678** | 0.645 | 1330 | 29.0 | 9.2 |
+| bge-base | 0.385 | **0.570** | 0.678 | 0.800 | 0.213 | 0.668 | 0.643 | 1472 | 93.1 | 24.1 |
+| bge-base + prefix | 0.404 | 0.559 | **0.744** | **0.819** | **0.227** | 0.674 | **0.654** | 1446 | 93.1 | 27.9 |
+| all-MiniLM-L6-v2 | 0.326 | 0.563 | 0.622 | 0.689 | 0.191 | 0.586 | 0.563 | 1353 | 10.1 | 4.0 |
+
+- **End-to-end check of the search service** (`retrieval_evaluation.py service`, the same 45
+  questions through `POST /api/v1/search` on the live server with the default settings,
+  bge-small, HNSW, `top_k` 10): **identical metrics** to the bge-small row (recall@10 0.804,
+  MRR 0.622, NDCG@10 0.614), so the index, filters and API lose nothing against exact search
+  on this corpus. 23 documents uploaded and processed in 39.8 s. Latency over 135 searches
+  (3 rounds): server total p50 23.65 ms, p95 32.92 ms (question embedding 8.74 / 14.42,
+  database search 14.72 / 18.72); client round trip 50.2 / 62.9 ms (includes the login check
+  and a new HTTP connection per request).
+- **Latency:** see the table; laptop as in EXP-E-1.
+- **Token usage and cost:** none; local models already downloaded in EXP-E-1.
+- **Observations:**
+  - **bge-small without a prefix is as good as anything at 10 results** (0.804) and 3× faster
+    than bge-base. The prefix changes it little and in both directions (+2 points at K = 3
+    and 5, −4 at K = 10, same MRR): within the noise of 45 questions (KI-046).
+  - **snowflake-arctic-embed-s is unusable without its prefix** (recall@10 0.363) and among
+    the best with it (best recall@1 and MRR). The prefix is part of the model, not a tuning
+    knob: switching to this model without setting `KNOWRIX_EMBEDDING_QUERY_PREFIX` would
+    quietly break search (TD-077).
+  - **bge-base + prefix is best at K = 5 and 10** (+11 points recall@5 over bge-small) but
+    costs 3× the embedding time for every upload, 3× per question, and twice the storage.
+  - **all-MiniLM-L6-v2 is clearly worst** (0.689): it reads only 256 of the up to 512 tokens
+    of a chunk (EXP-E-1).
+  - Recall@10 is 0.80 at best: one passage in five is not in the top 10 by meaning alone,
+    typically exact terms (setting names, error codes) that dense search blurs. This is the
+    case for sparse search (Phase 9) and hybrid search (Phase 10).
+- **Conclusion:** keep **bge-small with no query prefix** (TD-072, TD-077). Revisit bge-base
+  + prefix after reranking (Phase 11), when it is clear whether the reranker already closes
+  the gap at K = 5.
+
+## EXP-D-2: Chunking strategies (search quality)
+
+- **Date:** 2026-12-20 (run by Claude)
+- **Phase:** Backend Phase 8
+- **Git commit:** code `bc8e5ce` (`backend/experiments/retrieval_evaluation.py`, suite
+  `chunking`); corpus `f0aabfe`
+- **Dataset version:** `knowrix-docs-retrieval` version 1
+  (`backend/evaluation/datasets/knowrix_docs_v1.json`): 45 paraphrased questions with 73
+  evidence passages (exact quotes) in the 23 Markdown files of `docs/` at commit `f0aabfe`
+  (export: `git archive --format=zip -o docs.zip f0aabfe docs`). Written by Claude
+  (KNOWN_ISSUES KI-046).
+- **Method:** `backend/experiments/retrieval_evaluation.py memory`: each file is read with
+  the real ingestion pipeline, chunked, every chunk embedded, and each question's 10 nearest
+  chunks found by **exact** cosine similarity (numpy), so the index plays no part. A result is
+  relevant when it covers at least half of an evidence passage (TD-076). Metrics are
+  averaged over the 45 questions: Recall@K (share of a question's passages in the top K),
+  Precision@5, MRR, NDCG@10. *Tokens in top 5:* approximate tokens in the five best chunks,
+  summed over questions and divided by 45 (the context an answer would get). *Prepare s:*
+  chunking and embedding the whole corpus. *Query ms p50:* embedding one question plus the
+  exact search.
+- **Question:** which chunking finds the evidence best, now measured by search results
+  rather than chunk shape (EXP-D-1)?
+- **Configurations compared:** bge-small, no prefix. Strategy, size / overlap in tokens;
+  "not aware" ignores headings and block boundaries (TD-066).
+
+| Configuration | Chunks | Mean tokens | recall@1 | recall@3 | recall@5 | recall@10 | precision@5 | MRR | NDCG@10 | Tokens in top 5 | Prepare s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| recursive 256/32 | 664 | 170 | 0.270 | **0.500** | 0.596 | 0.752 | 0.173 | 0.543 | 0.549 | 914 | 29.9 |
+| **recursive 512/64** (default) | 451 | 251 | **0.370** | 0.496 | 0.633 | **0.804** | 0.191 | 0.622 | **0.614** | 1474 | 32.1 |
+| recursive 1024/128 | 394 | 285 | **0.370** | 0.489 | **0.678** | 0.781 | **0.200** | **0.635** | 0.610 | 1822 | 28.7 |
+| recursive 512/64, not aware | 273 | 433 | 0.270 | 0.478 | 0.593 | 0.689 | 0.187 | 0.517 | 0.524 | 2212 | 36.4 |
+| sentence 512/64 | 451 | 252 | **0.370** | **0.507** | 0.633 | 0.748 | 0.187 | 0.609 | 0.596 | 1476 | 31.2 |
+| fixed 512/64 | 450 | 256 | 0.304 | 0.478 | 0.630 | 0.722 | 0.182 | 0.557 | 0.553 | 1542 | 32.0 |
+| fixed 512/64, not aware | 255 | 493 | 0.256 | 0.404 | 0.504 | 0.656 | 0.160 | 0.487 | 0.486 | 2540 | 36.9 |
+| semantic 512/64 | 473 | 238 | 0.348 | **0.507** | 0.600 | 0.737 | 0.182 | 0.602 | 0.583 | 1421 | 142.4 |
+
+- **Latency:** question embedding plus exact search 7.3–8.0 ms p50 for every configuration.
+- **Token usage and cost:** none.
+- **Observations:**
+  - **Following the document's structure matters most:** ignoring headings and blocks costs
+    11.5 points of recall@10 (recursive 0.804 → 0.689; fixed 0.722 → 0.656) and gives larger,
+    mixed chunks (50% more tokens in the top 5), which an answer would pay for.
+  - **512 tokens is the best size here.** 256 finds less at K = 1 (−10 points); 1024 is
+    equal or slightly better at K = 5 but sends 24% more tokens to the model for the same
+    evidence, and its chunks may exceed bge-small's 512-token input.
+  - **Recursive beats sentence and fixed at K = 10** (0.804 against 0.748 and 0.722); at
+    K ≤ 5 recursive and sentence are equal.
+  - **Semantic chunking is worse and 4.4× slower** (142 s: it embeds every sentence to find
+    topic changes); on these well-structured documents headings already mark the topics.
+- **Conclusion:** keep the default (**recursive, 512 / 64, metadata-aware**, TD-066); it now
+  rests on search quality, not only chunk shape. Revisit on PDFs and other files without
+  headings in Phase 14.

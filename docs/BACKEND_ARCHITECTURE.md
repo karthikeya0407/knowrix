@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 7.0, end of Backend Phase 7 (2026-12-20). The system-wide target design is in
+_Version 8.0, end of Backend Phase 8 (2026-12-20). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -51,18 +51,21 @@ backend/
 │   │       └── endpoints/
 │   │           ├── health.py       # /health, /health/ready
 │   │           ├── auth.py         # /auth/register, /login, /refresh, /logout, /me
-│   │           └── documents.py    # /documents: upload, versions, list, get, status, process, content, chunks, chunks/preview, embeddings, delete
+│   │           ├── documents.py    # /documents: upload, versions, list, get, status, process, content, chunks, chunks/preview, embeddings, delete
+│   │           └── search.py       # POST /search (dense retrieval)
 │   ├── schemas/
 │   │   ├── health.py               # HealthResponse, CheckResult, ReadinessResponse
 │   │   ├── auth.py                 # Register/Login/Refresh requests, TokenResponse, UserResponse
 │   │   └── documents.py            # Document(Detail|List|Status|Content|Block|Chunks)Response, DocumentVersionResponse,
 │   │                               # ChunkResponse, ChunkPreviewRequest / Response, ChunkMetricsResponse,
 │   │                               # DocumentEmbeddingsResponse, EmbeddingModelResponse
+│   │   └── search.py               # SearchRequest (+ filters), SearchResultResponse, SearchResponse
 │   ├── services/
 │   │   ├── auth.py                 # AuthService: register, login, refresh, logout
 │   │   ├── documents.py            # DocumentService: upload, add_version, get, status, process_again, get_content,
 │   │   │                           # get_chunks, preview_chunks, get_embeddings, list, delete
-│   │   └── ingestion.py            # IngestionRunner (one background run: read, chunk, embed, save), recover_interrupted_jobs
+│   │   ├── ingestion.py            # IngestionRunner (one background run: read, chunk, embed, save), recover_interrupted_jobs
+│   │   └── search.py               # SearchService: visibility rule, filters, 503 on model failure, logs without the question
 │   ├── db/
 │   │   ├── interface.py            # Database Protocol (ping, close, session_factory) + attach_database()
 │   │   ├── postgres.py             # PostgresDatabase: async engine, pool, session factory
@@ -106,6 +109,11 @@ backend/
 │       ├── validation.py           # validate_vectors (count, size, finite, non-zero, length 1), in_batches
 │       ├── indexing.py             # per-model HNSW index name and SQL, vector_expression
 │       └── backfill.py             # backfill(...) and the CLI: `uv run python -m app.embeddings.backfill [--prune]`
+│   └── retrieval/                  # finding the chunks that answer a question (no web framework)
+│       ├── base.py                 # SearchFilters, RetrievedChunk (shared by every retriever), RetrievalResult
+│       ├── dense.py                # DenseRetriever: embed the question, nearest vectors, 0–1 scores, timings
+│       ├── metrics.py              # Precision@K, Recall@K, reciprocal rank, NDCG@K
+│       └── evaluation.py           # question sets, evidence located in the text, relevance by overlap, scoring
 ├── alembic/
 │   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows; ignores ix_embeddings_hnsw_*
 │   ├── script.py.mako              # template for new migrations
@@ -125,19 +133,24 @@ backend/
 │   ├── test_cleaning.py            # 19 tests
 │   ├── test_parsers.py             # 29 tests
 │   ├── test_chunking.py            # 44 tests
-│   ├── test_embedding_engine.py    # 17 tests (one uses the real model if downloaded)
+│   ├── test_embedding_engine.py    # 18 tests (one uses the real model if downloaded)
+│   ├── test_retrieval.py           # 19 tests (one checks the question set against the pinned docs)
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
-│       ├── test_database.py        # 9 tests
+│       ├── test_database.py        # 10 tests
 │       ├── test_auth.py            # 15 tests
 │       ├── test_documents.py       # 17 tests
 │       ├── test_ingestion.py       # 18 tests
 │       ├── test_chunks.py          # 11 tests
-│       └── test_embeddings.py      # 11 tests
+│       ├── test_embeddings.py      # 11 tests
+│       └── test_search.py          # 9 tests
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
-│   └── vector_index_benchmark.sql  # HNSW vs IVFFlat vs exact search (run with psql in knowrix_scratch)
+│   ├── vector_index_benchmark.sql  # HNSW vs IVFFlat vs exact search (run with psql in knowrix_scratch)
+│   └── retrieval_evaluation.py     # Experiments E/D part 2 (memory) and the search service (service)
+├── evaluation/
+│   └── datasets/knowrix_docs_v1.json  # 45 questions with evidence quotes in docs/ at f0aabfe
 ├── .env.example                    # documented configuration template (committed)
 ├── .env                            # local configuration (ignored by Git)
 ├── uploads/                        # uploaded files, created on the first upload (ignored by Git)
@@ -149,8 +162,9 @@ backend/
 Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: `retrieval/` (8–11), `generation/`
-(12–13), `evaluation/` (14), `workers/` (15).
+Planned additions follow the modules in the master instruction: sparse and hybrid retrieval
+and reranking in `retrieval/` (9–11), `generation/` (12–13), the evaluation engine (14),
+`workers/` (15).
 
 ## Request lifecycle
 
@@ -195,7 +209,8 @@ Every log line written during the request carries the same `request_id`, because
 3. A service (or, for simple reads, the endpoint) uses repositories, which run queries and
    `flush`, so database rules are checked immediately.
 4. The caller runs `await session.commit()` when the unit of work is complete.
-5. If anything raises before that, `get_session` rolls back; the session is always closed.
+5. If anything raises before that, `get_session` rolls back; the session is always closed,
+   right after the response is built and before background tasks run (TD-078).
 
 | Failure | Becomes |
 |---|---|
@@ -343,6 +358,31 @@ python -m app.embeddings.backfill [--prune] ─► versions_missing ─► per d
 | `indexing.py` | Index name, index SQL and the search expression for a model, kept in one place so they always match (TD-071) |
 | `nearest_query` | The search query, separate from the session so tests can `EXPLAIN` it; Phase 8's search endpoint builds on it |
 
+## Dense retrieval (Phase 8)
+
+```
+POST /search ─► SearchRequest (checked) ─► SearchService (owner filter: caller, or all for
+                administrators; 503 on EmbeddingError; logs counts and timings only)
+             ─► DenseRetriever.retrieve
+                  ├─► worker thread: embedder.spec(), embed_query(prefix + question),
+                  │   validate_vectors (length 1)
+                  ├─► EmbeddingRepository.nearest: SET LOCAL hnsw.iterative_scan
+                  │   (+ ef_search) ─► nearest_query (HNSW, filters, newest ready version)
+                  └─► RetrievedChunk per row: rank, score = 1 − distance (0–1), provenance
+             ─► SearchResponse (retriever, model, top_k, results, timings_ms)
+
+experiments/retrieval_evaluation.py
+   memory:  load_corpus ─► chunk_blocks ─► embed ─► exact cosine top 10 ─► score_question
+   service: upload corpus ─► POST /search per question ─► score_question ─► latency
+   both scored against evaluation/datasets/knowrix_docs_v1.json (evidence_spans)
+```
+
+| Piece | Role |
+|---|---|
+| `RetrievedChunk` | One result shape for every retriever, so fusion and reranking (Phases 10–11) work on any of them |
+| `DenseRetriever` | Independent of FastAPI; takes a session and a model, so it can run in workers or evaluations |
+| `evaluation.py` | Relevance by evidence passages in the text, not by chunk IDs, so different chunkings are comparable (TD-076) |
+
 ## Configuration
 
 `Settings` in `app/core/config.py` reads, in priority order: values passed in code (tests),
@@ -381,6 +421,9 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_EMBEDDING_BATCH_SIZE` | `32` | 1 – 512 |
 | `KNOWRIX_EMBEDDING_CACHE_DIR` | `.models` | folder for downloaded models; relative paths are inside `backend/` |
 | `KNOWRIX_EMBEDDING_THREADS` | unset | 1 – 64; unset lets ONNX Runtime decide (6 gave no gain here, EXP-E-1) |
+| `KNOWRIX_EMBEDDING_QUERY_PREFIX` | empty | text put before every search question before embedding, at most 200 characters (TD-077) |
+| `KNOWRIX_SEARCH_DEFAULT_TOP_K` | `10` | 1 – 50: results when a request gives no `top_k` |
+| `KNOWRIX_SEARCH_HNSW_EF_SEARCH` | unset | 1 – 1000: HNSW candidates per search; unset = pgvector's 40 |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -402,7 +445,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 7
+## Design principles applied in Phases 1 to 8
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.

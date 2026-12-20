@@ -281,7 +281,8 @@ only with a new entry that explains the reason and the migration impact.
 - **Decision:** `get_session` (used as `SessionDep`) opens one `AsyncSession` per request and
   rolls it back if the request raises. Repositories (`app/repositories/`) hold every query,
   `flush` to check database rules immediately, and never `commit`; the caller commits once per
-  unit of work. `expire_on_commit=False`.
+  unit of work. `expire_on_commit=False`. Since Phase 8 the session closes before background
+  tasks run (TD-078).
 - **Reason:** Master instruction: no business logic in routes, queries only in repositories.
   A failed request can never leave half-written data (tested). Several repository calls can be
   saved or undone together.
@@ -934,6 +935,77 @@ only with a new entry that explains the reason and the migration impact.
   old vectors keep working until the new ones exist, and every vector says which model made it.
 - **Alternatives:** re-processing every document (re-reads every file; slower and needs the
   files); deleting old vectors immediately (search would be empty until the backfill ends).
+
+## TD-075: Dense retrieval as a separate service behind `POST /search`
+
+- **Date:** 2026-12-20 (Phase 8)
+- **Decision:** `app/retrieval/` holds retrieval without web code: `DenseRetriever` embeds
+  the question in a worker thread (with the same model and version as the chunks), checks
+  the vector, and calls `EmbeddingRepository.nearest` (HNSW, owner and metadata filters,
+  newest version of ready documents). Every retriever returns the same `RetrievedChunk`
+  (rank, 0–1 score, chunk, document, version, positions, pages, section), so Phase 9 (sparse),
+  10 (hybrid) and 11 (reranking) plug in beside it. `SearchService` applies the visibility
+  rule (TD-045) and turns a model failure into 503; `POST /search` is a thin endpoint.
+  Settings: `KNOWRIX_SEARCH_DEFAULT_TOP_K` (10), `KNOWRIX_SEARCH_HNSW_EF_SEARCH` (unset =
+  pgvector's 40), `KNOWRIX_EMBEDDING_QUERY_PREFIX` (TD-077).
+- **Score:** cosine similarity (1 − cosine distance), kept within 0–1. It orders results for
+  one question; it is not calibrated across questions or models, so `min_score` is an
+  optional filter, not a default (KNOWN_ISSUES KI-047).
+- **Privacy:** the question text is never logged or audited; logs get counts and timings.
+- **Alternatives:** searching in the endpoint (mixes web and retrieval code, cannot be
+  reused by hybrid search); a separate vector database (another service to run and secure,
+  while pgvector already holds the vectors next to the access rules).
+
+## TD-076: Retrieval is evaluated against evidence passages, not chunk IDs
+
+- **Date:** 2026-12-20 (Phase 8)
+- **Decision:** the question set (`backend/evaluation/datasets/knowrix_docs_v1.json`, 45
+  questions about the project's documentation at commit `f0aabfe`, written by Claude, each
+  paraphrased) marks every answer as an **exact quote** in a file (73 passages; a question
+  may have several where the docs repeat a fact). The quotes are located in each document's
+  extracted text; a result is relevant when it covers at least half of a passage
+  (`app/retrieval/evaluation.py`). Metrics (`app/retrieval/metrics.py`): Recall@K (share of
+  passages covered by the top K), Precision@K (share of the top K covering a passage), MRR,
+  and NDCG@K (a gain where a passage is covered for the first time). A test checks that
+  every quote is in the pinned corpus exactly once.
+- **Reason:** relevance by chunk ID would tie the questions to one chunking; with passages,
+  models, query prefixes and chunk settings are compared on the same questions.
+- **Limits:** see KNOWN_ISSUES KI-046 (one author, one small corpus, missed passages).
+- **Alternatives:** relevance labels per chunk (redone for every chunking); generated
+  questions from a language model (Phase 14 may add them; needs a paid model now); Ragas
+  context metrics (need an LLM judge; Phase 14).
+
+## TD-077: No query prefix for bge-small; the prefix follows the model
+
+- **Date:** 2026-12-20 (Phase 8)
+- **Decision:** `KNOWRIX_EMBEDDING_QUERY_PREFIX` stays empty for the default model. The
+  setting puts a fixed text before every search question (never before chunks) and exists
+  because some models are trained with an instruction: snowflake-arctic-embed-s found 36% of
+  the evidence in its top 10 without its prefix and 78% with it (EXPERIMENT_LOG EXP-E-2).
+  Whoever changes `KNOWRIX_EMBEDDING_MODEL` must set the model's own prefix.
+- **Reason:** for bge-small the recommended instruction changed recall in both directions
+  (+2 points at 3 and 5 results, −4 at 10, equal MRR), within the noise of 45 questions;
+  without a measured gain the simpler setting stays.
+- **Alternatives:** BGE's instruction by default (no measured gain); a prefix table per model
+  in code (hides the setting; models change rarely, and EXP-E-2 documents the known ones).
+
+## TD-078: Request sessions close before background tasks start
+
+- **Date:** 2026-12-20 (Phase 8)
+- **Decision:** `SessionDep` uses `Depends(get_session, scope="function")`. The session
+  closes, and its connection returns to the pool, as soon as the endpoint has returned and
+  its response is built; the response is then sent and background tasks (document
+  processing, TD-055) run with sessions of their own.
+- **Reason:** with the default (`scope="request"`), FastAPI 0.165 closes yield dependencies
+  only after the response **and its background tasks** are done. Every upload then held a
+  connection for its whole processing run, and a burst of 15 uploads exhausted the pool
+  (KNOWN_ISSUES, Bugs, fixed in Phase 8). Endpoints already build their responses inside the
+  function scope, so nothing else changes; all 279 tests pass, and a regression test checks
+  that no connection is checked out when background work starts.
+- **Alternatives:** a larger pool (only moves the limit); closing the session by hand in each
+  endpoint that starts background work (easy to forget); starting processing with
+  `asyncio.create_task` (loses the test client's wait for background tasks; the job queue of
+  Phase 15 replaces in-process background work anyway).
 
 ## Pending decisions
 

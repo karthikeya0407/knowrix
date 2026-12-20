@@ -540,6 +540,109 @@ background run finds the document gone and saves nothing.
 
 An invalid ID (not a UUID) in any of these URLs answers 422 `validation_error`.
 
+## Search endpoints
+
+### `POST /api/v1/search`: semantic search over your documents
+
+Needs `Authorization: Bearer <access_token>`. Finds the chunks closest in meaning to a
+question (dense retrieval, TECHNICAL_DECISIONS TD-075): the question is embedded with the
+same model as the chunks, and the nearest chunk vectors are found through the model's HNSW
+index. Only the newest version of **ready** documents is searched, and only your own
+documents (every user's for administrators, the same rule as the document endpoints).
+
+**Request** (a full request; only `query` is required):
+
+```json
+{
+  "query": "Who has to approve a business class ticket?",
+  "top_k": 2,
+  "min_score": 0.3,
+  "filters": {
+    "document_ids": ["01a2940f-a415-7a11-b833-f3f5e8628319"],
+    "content_types": ["text/markdown", "application/pdf"]
+  }
+}
+```
+
+| Field | Rules | Default |
+|---|---|---|
+| `query` | 1–1000 characters after trimming spaces; not only spaces | required |
+| `top_k` | 1–50 | `KNOWRIX_SEARCH_DEFAULT_TOP_K` (10) |
+| `min_score` | 0–1; results scoring lower are left out, so fewer than `top_k` may come back | none |
+| `filters.document_ids` | 1–100 document IDs; documents you may not see are simply never found | all your documents |
+| `filters.content_types` | 1–5 of the five accepted types (see "Accepted files") | all types |
+
+Unknown fields are refused (422), so a misspelt filter never silently searches everything.
+
+**200 OK** (a real response from the live check on 2026-12-20: a two-section
+`travel-policy.md`, the real model, `top_k` 2):
+
+```json
+{
+  "retriever": "dense",
+  "model": {
+    "model": "BAAI/bge-small-en-v1.5",
+    "version": "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+    "dimensions": 384
+  },
+  "top_k": 2,
+  "results": [
+    {
+      "rank": 1,
+      "score": 0.713948,
+      "chunk_id": "01a2940f-a493-7700-8f8f-6119218df114",
+      "document_id": "01a2940f-a415-7a11-b833-f3f5e8628319",
+      "document_title": "travel-policy",
+      "filename": "travel-policy.md",
+      "content_type": "text/markdown",
+      "version_number": 1,
+      "chunk_index": 0,
+      "content": "Travel policy\n\nEmployees book flights through the travel desk at least ten days before the trip.\nEconomy class is the rule; business class needs approval from a director.",
+      "token_count": 38,
+      "page_number": null,
+      "start_char": 0,
+      "end_char": 170,
+      "metadata": {"pages": [], "section": "Travel policy", "block_kinds": ["heading", "paragraph"]}
+    },
+    {
+      "rank": 2,
+      "score": 0.467489,
+      "chunk_id": "01a2940f-a495-7cba-89fb-4710a3cbab5b",
+      "document_id": "01a2940f-a415-7a11-b833-f3f5e8628319",
+      "document_title": "travel-policy",
+      "filename": "travel-policy.md",
+      "content_type": "text/markdown",
+      "version_number": 1,
+      "chunk_index": 1,
+      "content": "Expenses\n\nReceipts are uploaded within thirty days of returning. Meals are paid up to forty euros per day.",
+      "token_count": 24,
+      "page_number": null,
+      "start_char": 172,
+      "end_char": 278,
+      "metadata": {"pages": [], "section": "Expenses", "block_kinds": ["heading", "paragraph"]}
+    }
+  ],
+  "timings_ms": {"embedding": 18.03, "search": 10.77, "total": 28.8}
+}
+```
+
+- `score` is the cosine similarity between the question and the chunk, from 0 to 1 (higher
+  is closer; negative similarity, which does not occur in practice, becomes 0). It ranks
+  results for one question; it is **not** a probability, and the same number does not mean
+  the same quality for different questions or models.
+- `start_char` / `end_char` locate the chunk in the version's text (`GET /content`), and
+  `page_number` / `metadata.pages` give PDF pages, so answers can cite their source.
+- `timings_ms`: embedding the question, the database search, and both together.
+- An empty `results` list means nothing was found (no ready documents, or every result was
+  below `min_score`, or the filters matched nothing).
+- The question text is never logged; the server logs only counts and timings.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `authentication_failed` | No or invalid access token |
+| 422 | `validation_error` | A rule above broken, or an unknown field |
+| 503 | `service_unavailable` | "Search is not available right now. Try again later." (the embedding model could not be loaded, e.g. no network for its first download) |
+
 ## Endpoints
 
 ### `GET /api/v1/health`: liveness
@@ -671,12 +774,12 @@ back, because it might be a password or token.
 ## Planned endpoints
 
 From the master instruction. Each is designed and documented in the phase that builds it.
-The auth group (Phase 3) and the documents group (Phases 4 to 7) are built and documented
-above.
+The auth group (Phase 3), the documents group (Phases 4 to 7) and `POST /search` (Phase 8)
+are built and documented above.
 
 | Group | Endpoints | Phase |
 |---|---|---|
-| Search | `POST /search`, `POST /search/hybrid`, `POST /search/retrieve` | 8–11 |
+| Search | `POST /search/hybrid`, `POST /search/retrieve` (`POST /search` is built, Phase 8) | 10–11 |
 | Chat | `POST /chat`, `GET /chat/conversations`, `GET /chat/conversations/{conversation_id}`, `GET /chat/conversations/{conversation_id}/messages` | 12–13 |
 | Evaluation | `POST /evaluation/run`, `GET /evaluation/runs`, `GET /evaluation/runs/{run_id}` | 14 |
 

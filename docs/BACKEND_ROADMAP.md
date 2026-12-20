@@ -109,18 +109,32 @@ and a vector index benchmark (HNSW against IVFFlat and exact search); 28 new tes
 total); documentation.
 Report: [phase-reports/BACKEND_PHASE_7_REPORT.md](phase-reports/BACKEND_PHASE_7_REPORT.md).
 
-## Phase 8 preview
+## Phase 8 scope (delivered)
 
-- **Builds on Phase 7:** every `ready` version's chunks have vectors of the current model;
-  `EmbeddingRepository.nearest` / `nearest_query` already find the closest chunks with owner,
-  document and content-type filters, through the HNSW index.
-- **New:** `POST /api/v1/search` (dense retrieval) with top-K, score thresholds and metadata
-  filters; a retrieval evaluation dataset (questions with the chunks that answer them).
-- **Must be measured, not assumed:** Recall@K, Precision@K, MRR and NDCG@K; latency p50 / p95;
-  Experiment E part 2 (bge-small against snowflake-arctic-embed-s and bge-base on search
-  quality) and Experiment D part 2 (chunking settings on search quality); `hnsw.ef_search`.
-- **Decisions to make:** the question set (built from the project's own documents, so it can
-  be public), score threshold, and whether the default model or chunk settings change.
+A retrieval package (`app/retrieval/`) without web code: `DenseRetriever` (question embedded
+with the chunks' model, nearest vectors through HNSW, 0–1 scores, timings) and one result
+type for every future retriever (TD-075); `POST /api/v1/search` with top-K, minimum score,
+document and file-type filters, the owner rule and no logging of questions; retrieval metrics
+(Recall@K, Precision@K, MRR, NDCG@K) and evaluation against evidence passages (TD-076); a
+45-question set about the project's own documentation; Experiment E part 2 (models and query
+prefixes, EXP-E-2: bge-small without prefix stays, TD-077) and Experiment D part 2 (chunking,
+EXP-D-2: the default stays); an end-to-end evaluation of the service (identical to exact
+search, 23.7 ms p50 on the server), which found and fixed a connection-pool exhaustion under
+bursts of uploads (TD-078); 30 new tests (279 in total); documentation.
+Report: [phase-reports/BACKEND_PHASE_8_REPORT.md](phase-reports/BACKEND_PHASE_8_REPORT.md).
+
+## Phase 9 preview
+
+- **Builds on Phase 8:** `RetrievedChunk`, `SearchFilters` and the evaluation framework; the
+  question set and its baseline (dense recall@10 0.804, MRR 0.622).
+- **New:** a sparse (keyword) retriever on PostgreSQL full-text search: a `tsvector` per
+  chunk with a GIN index (a migration), ranking, exact phrases, technical terms, codes and
+  acronyms, the same filters and owner rule; a way to call it through the API.
+- **Must be measured, not assumed:** Experiment A (dense against sparse) on the same
+  questions, where each wins (exact terms against paraphrases); latency; index size.
+- **Decisions to make:** ranking function (`ts_rank_cd` against a BM25 extension, which must
+  be available for PostgreSQL 18 on Windows and later Linux), text-search configuration
+  (`english` stemming against `simple` for codes), and how identifiers are tokenized.
 
 ## Required experiments
 

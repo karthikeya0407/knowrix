@@ -103,6 +103,18 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Supply chain | **PyTorch was not installed** in the project: tried only in a throwaway environment, where Smart App Control blocked it, and **Smart App Control stayed on** (TD-070). New dependencies come from PyPI (`fastembed`, Microsoft's `onnxruntime`, Hugging Face's `tokenizers` and `huggingface-hub`) and are pinned in `uv.lock`. Models come only from Hugging Face; the model folder is ignored by Git | `pyproject.toml`, `uv.lock`, `.gitignore` | `uv.lock` diff reviewed; loads checked on both tries |
 | Privacy | Document text is embedded **locally**; nothing is sent to an outside service. Hugging Face telemetry is switched off (`HF_HUB_DISABLE_TELEMETRY`); the only network use is the one-time model download | `app/embeddings/fastembed_model.py` | code review |
 
+### Added in Backend Phase 8 (dense retrieval)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Authentication | `POST /search` needs a valid access token | `CurrentUser` dependency | `test_search_needs_a_login_and_a_valid_request` (401) |
+| Access filtering | Searches are limited to the caller's documents in the database query itself (administrators: everyone's, TD-045). Asking for another user's document by ID through `filters.document_ids` finds nothing and reveals nothing | `SearchService`, `nearest_query` | `test_users_only_find_their_own_documents_and_administrators_find_all` |
+| Search scope | Only the newest version of ready documents; deleted documents disappear with their vectors | `nearest_query`, cascade | `test_deleted_documents_are_no_longer_found`, `test_search_uses_only_the_newest_version_of_ready_documents` |
+| Input validation | Query 1–1000 characters, not blank; `top_k` 1–50; `min_score` 0–1; at most 100 document IDs; content types from the fixed list; unknown fields refused, so a misspelt filter cannot widen a search | `SearchRequest` | `test_search_requests_are_checked` (9 cases), integration 422 cases |
+| Resource limits | `top_k` at most 50; the question is embedded in a worker thread (bounded by the 1000-character limit); the database search uses the HNSW index | `DenseRetriever` | timings in PERFORMANCE_REPORT |
+| Privacy | The question text is never logged or audited: logs hold result counts and timings only | `SearchService` | code review; server log of the live check |
+| Error handling | A model that cannot load gives 503 with a fixed message; no stack trace or model detail | `SearchService` | `test_search_answers_503_when_the_model_cannot_be_loaded` |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
@@ -115,7 +127,7 @@ These are planned and **must not** be assumed to exist:
 | Malware scanning of uploads; safe download headers before any download endpoint (KI-023) | 18 / with a download endpoint |
 | A time limit per processing job (a pathological PDF could keep a worker thread busy) (KI-032) | 15 |
 | Isolating parsers and the embedding model from the API process (separate workers) (KI-025 to KI-027, KI-042) | 15 |
-| Rate limiting on login and registration (KNOWN_ISSUES KI-015), and on CPU-heavy endpoints such as the chunk preview (KI-036) | 16 |
+| Rate limiting on login and registration (KNOWN_ISSUES KI-015), and on CPU-heavy endpoints such as the chunk preview (KI-036) and search | 16 |
 | Password hashing off the event loop (KI-014) | 16 |
 | A way to create administrators (KI-016) | With the first admin feature |
 | Clean-up of old refresh tokens (KI-018) | 15 |

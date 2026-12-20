@@ -115,6 +115,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-20: 28 new tests (249 in total).
 - 2026-12-20: Phase 7 documentation: TD-070 to TD-074, KI-040 to KI-045, EXP-E-1; Backend
   Phase 7 report.
+- 2026-12-20: Retrieval package `app/retrieval/`: `DenseRetriever`, shared result type
+  `RetrievedChunk`, retrieval metrics (Precision@K, Recall@K, MRR, NDCG@K) and evaluation
+  against evidence passages (TD-075, TD-076).
+- 2026-12-20: Endpoint `POST /api/v1/search` (dense retrieval with top-K, minimum score,
+  document and file-type filters); `SearchService`.
+- 2026-12-20: Settings `KNOWRIX_EMBEDDING_QUERY_PREFIX`, `KNOWRIX_SEARCH_DEFAULT_TOP_K`,
+  `KNOWRIX_SEARCH_HNSW_EF_SEARCH`.
+- 2026-12-20: Question set `backend/evaluation/datasets/knowrix_docs_v1.json` (45 questions,
+  73 evidence passages in `docs/` at `f0aabfe`) and `experiments/retrieval_evaluation.py`.
+- 2026-12-20: Experiments EXP-E-2 (models and query prefixes) and EXP-D-2 (chunking) on
+  search quality; the defaults stay (TD-077).
 
 ### Changed
 
@@ -158,6 +169,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`ix_embeddings_hnsw_*`).
 - 2026-12-20: Claude now builds, tests, documents and commits each phase itself (the user's
   instruction); the user is asked only for keys, payments and paid choices.
+- 2026-12-20: The nearest-chunk query also returns each chunk's document title, file name,
+  content type and version number.
+- 2026-12-20: A request's database session now closes before its background tasks run
+  (TD-078).
 
 ### Fixed
 
@@ -168,6 +183,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-08: DOCX decompression is limited before parsing (KI-024 resolved).
 - 2026-12-20: `test_deleting_a_user_deletes_their_documents` counts only its own user's
   documents, so it no longer fails when other tests leave documents behind.
+- 2026-12-20: A burst of uploads (15 or more) exhausted the connection pool, so uploads
+  answered 503 after 30 s and processing runs failed (KNOWN_ISSUES, Bugs).
 
 ### Security
 

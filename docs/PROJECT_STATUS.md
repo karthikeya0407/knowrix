@@ -4,9 +4,9 @@ _Last updated: 2026-12-20_
 
 ## Current phase
 
-**Backend Phase 7: Embedding Engine and Vector Storage**: complete (2026-12-20). Report:
-[phase-reports/BACKEND_PHASE_7_REPORT.md](phase-reports/BACKEND_PHASE_7_REPORT.md).
-**Next: Backend Phase 8 (Dense Retrieval Engine).**
+**Backend Phase 8: Dense Retrieval Engine**: complete (2026-12-20). Report:
+[phase-reports/BACKEND_PHASE_8_REPORT.md](phase-reports/BACKEND_PHASE_8_REPORT.md).
+**Next: Backend Phase 9 (Sparse Retrieval Engine).**
 
 **Working mode since 2026-12-20:** the user told Claude to complete every phase itself
 ("COMPLETE ALL PHASES BY YOUR OWN … COMPLETE EVERY MINUTE STEP OF THE PROJECT BY YOUR
@@ -30,6 +30,25 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 5: Document Ingestion Pipeline | Complete (approved 2026-12-08) |
 | Backend Phase 6: Intelligent Chunking Engine | Complete (2026-12-20) |
 | Backend Phase 7: Embedding Engine and Vector Storage | Complete (2026-12-20, built by Claude) |
+| Backend Phase 8: Dense Retrieval Engine | Complete (2026-12-20, built by Claude) |
+
+## Backend Phase 8 checklist
+
+Started and finished 2026-12-20, built by Claude. Decisions: TECHNICAL_DECISIONS TD-075 to
+TD-078.
+
+- [x] `app/retrieval/`: `base` (filters, `RetrievedChunk`), `dense` (`DenseRetriever`),
+      `metrics`, `evaluation`
+- [x] `POST /api/v1/search` (`SearchService`, schemas); settings `KNOWRIX_SEARCH_*` and
+      `KNOWRIX_EMBEDDING_QUERY_PREFIX`; `.env.example`
+- [x] Question set `knowrix_docs_v1.json` (45 questions, 73 passages, pinned to `f0aabfe`)
+- [x] Experiment E part 2 (EXP-E-2) and D part 2 (EXP-D-2); defaults unchanged
+- [x] End-to-end evaluation of the service: found the connection-pool exhaustion; fixed
+      (TD-078) with a regression test; rerun clean, metrics identical to exact search
+- [x] Live check on port 8001 with the real model; throwaway accounts removed
+- [x] 30 new tests; **279 passed**; Ruff clean; no migration needed
+- [x] Documentation and the Phase 8 report
+- [x] Code and documentation committed and pushed (secret scan clean)
 
 ## Backend Phase 7 checklist
 
