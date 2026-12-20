@@ -20,4 +20,5 @@ def create_embedding_model(settings: "Settings") -> EmbeddingModel:
         cache_dir=settings.embedding_cache_dir,
         batch_size=settings.embedding_batch_size,
         threads=settings.embedding_threads,
+        query_prefix=settings.embedding_query_prefix,
     )

@@ -23,4 +23,9 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 
 # Use this in an endpoint's parameters: `session: SessionDep`.
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
+# scope="function": the session closes as soon as the endpoint has returned and its response
+# is built, before the response is sent and before background tasks run. With the default
+# scope FastAPI would close it only after the background tasks, so every upload would keep a
+# pooled connection for its whole processing run, and a burst of uploads would exhaust the
+# pool (TECHNICAL_DECISIONS TD-078).
+SessionDep = Annotated[AsyncSession, Depends(get_session, scope="function")]

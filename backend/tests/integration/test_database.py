@@ -5,6 +5,7 @@ import asyncio
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import BackgroundTasks, Request
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -155,3 +156,30 @@ def test_failed_request_rolls_back_its_changes(
 
         assert client.post("/roles/committed").status_code == 200
         assert client.get("/roles/committed/count").json() == 1
+
+
+def test_a_request_returns_its_connection_before_background_work_starts(
+    migrated_database: None, test_settings: Settings
+) -> None:
+    """Background work (document processing) runs after the response, with sessions of its
+    own. The request's connection must be back in the pool by then: otherwise every upload
+    keeps one connection for the whole processing run, and a burst of uploads exhausts the
+    pool until requests fail with a timeout (found in the Phase 8 service evaluation)."""
+    app = create_app(test_settings)
+    seen: list[int] = []
+
+    async def query_then_work(
+        request: Request, session: SessionDep, background_tasks: BackgroundTasks
+    ) -> int:
+        result = await session.scalar(select(func.count()).select_from(Role))
+        # Reading after a commit starts a new transaction, as building a response does.
+        await session.commit()
+        await session.scalar(select(func.count()).select_from(Role))
+        engine = request.app.state.database.engine
+        background_tasks.add_task(lambda: seen.append(engine.pool.checkedout()))
+        return result or 0
+
+    app.add_api_route("/work", query_then_work, methods=["POST"])
+    with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
+        assert client.post("/work").status_code == 200
+    assert seen == [0]

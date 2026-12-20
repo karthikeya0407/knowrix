@@ -1,0 +1,73 @@
+"""Request and response shapes for the search endpoints."""
+
+import uuid
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.files import DOCX, HTML, MARKDOWN, PDF, TEXT
+
+MAX_QUERY_CHARACTERS = 1000
+MAX_TOP_K = 50
+MAX_FILTER_DOCUMENTS = 100
+
+ContentType = Literal[PDF, DOCX, TEXT, MARKDOWN, HTML]  # type: ignore[valid-type]
+
+
+class SearchFiltersRequest(BaseModel):
+    """Search only some documents. Leave a filter out to search everything you may see."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_ids: list[uuid.UUID] | None = Field(
+        default=None, min_length=1, max_length=MAX_FILTER_DOCUMENTS
+    )
+    content_types: list[ContentType] | None = Field(default=None, min_length=1, max_length=5)
+
+
+class SearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=1, max_length=MAX_QUERY_CHARACTERS)
+    # How many results at most; empty = the server's default (KNOWRIX_SEARCH_DEFAULT_TOP_K).
+    top_k: int | None = Field(default=None, ge=1, le=MAX_TOP_K)
+    # Leave out results scoring lower than this (0–1).
+    min_score: float | None = Field(default=None, ge=0, le=1)
+    filters: SearchFiltersRequest | None = None
+
+    @field_validator("query")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("query must contain text")
+        return value
+
+
+class SearchResultResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    rank: int
+    # Cosine similarity between the question and the chunk, 0–1, higher is closer.
+    score: float
+    chunk_id: uuid.UUID
+    document_id: uuid.UUID
+    document_title: str
+    filename: str
+    content_type: str
+    version_number: int
+    chunk_index: int
+    content: str
+    token_count: int
+    page_number: int | None
+    start_char: int | None
+    end_char: int | None
+    metadata: dict[str, Any]
+
+
+class SearchResponse(BaseModel):
+    retriever: str
+    model: dict[str, Any]
+    top_k: int
+    results: list[SearchResultResponse]
+    timings_ms: dict[str, float]

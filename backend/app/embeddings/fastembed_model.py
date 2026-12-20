@@ -37,6 +37,7 @@ class FastEmbedModel:
         cache_dir: Path,
         batch_size: int = 32,
         threads: int | None = None,
+        query_prefix: str = "",
     ) -> None:
         # Nothing is imported or checked here: creating the app stays fast and works offline.
         # An unsupported name is reported on first use.
@@ -46,6 +47,8 @@ class FastEmbedModel:
         self.cache_dir = cache_dir
         self.batch_size = batch_size
         self.threads = threads
+        # Text put before every search query (some models are trained with an instruction).
+        self.query_prefix = query_prefix
         self._model: Any = None
         self._tokenizer: Any = None
         self._version = ""
@@ -72,7 +75,7 @@ class FastEmbedModel:
 
     def embed_query(self, text: str) -> list[float]:
         model = self._load()
-        return next(iter(model.query_embed([text]))).tolist()
+        return next(iter(model.query_embed([self.query_prefix + text]))).tolist()
 
     def count_tokens(self, texts: Sequence[str]) -> list[int]:
         self._load()

@@ -1,0 +1,710 @@
+{
+  "name": "knowrix-docs-retrieval",
+  "version": "1",
+  "description": "Questions about the project's own documentation, written by Claude in Phase 8. Each question is paraphrased (it does not copy the answer's wording). Its evidence lists the passages that answer it, as exact quotes, found by searching the corpus for the answer's key terms; a passage that answers it in other words may be missing, which can only lower the scores.",
+  "corpus": {
+    "source": "docs/ folder of github.com/karthikeya0407/knowrix",
+    "commit": "f0aabfe",
+    "files": 23,
+    "export": "git archive --format=zip -o docs.zip f0aabfe docs"
+  },
+  "questions": [
+    {
+      "id": "q01",
+      "question": "Why does the local API server listen on 8001 instead of the usual port?",
+      "tags": [
+        "environment"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "A container from another project on this machine publishes port 8000"
+        },
+        {
+          "file": "PROJECT_STATUS.md",
+          "quote": "Port 8001 because another local project uses 8000"
+        }
+      ]
+    },
+    {
+      "id": "q02",
+      "question": "What is the biggest file someone can upload?",
+      "tags": [
+        "uploads"
+      ],
+      "evidence": [
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "Files may be at most `KNOWRIX_MAX_UPLOAD_BYTES` (default 26,214,400 bytes = 25 MB)."
+        },
+        {
+          "file": "BACKEND_ARCHITECTURE.md",
+          "quote": "`KNOWRIX_MAX_UPLOAD_BYTES` | `26214400` (25 MB)"
+        },
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "Each file is limited to 25 MB, but nothing limits how many files a user uploads."
+        }
+      ]
+    },
+    {
+      "id": "q03",
+      "question": "Why could the embedding model not run on PyTorch on this computer?",
+      "tags": [
+        "embeddings"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Smart App Control blocked PyTorch's core library"
+        },
+        {
+          "file": "phase-reports/BACKEND_PHASE_7_REPORT.md",
+          "quote": "Smart App Control blocked PyTorch's `torch._C` library (twice)"
+        }
+      ]
+    },
+    {
+      "id": "q04",
+      "question": "How are tokens counted when the model's own tokenizer is not used?",
+      "tags": [
+        "chunking"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "one token per 6 ASCII letters, per 3 digits, per punctuation mark or symbol, and per letter outside ASCII."
+        }
+      ]
+    },
+    {
+      "id": "q05",
+      "question": "What happens when an old, already used refresh token is sent again?",
+      "tags": [
+        "authentication"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "If a revoked token is presented again, it is treated as stolen: the whole family is revoked"
+        }
+      ]
+    },
+    {
+      "id": "q06",
+      "question": "After a crash or restart, what happens to documents that were halfway through processing?",
+      "tags": [
+        "ingestion"
+      ],
+      "evidence": [
+        {
+          "file": "BACKEND_ARCHITECTURE.md",
+          "quote": "ingestion jobs interrupted by the last stop as failed"
+        },
+        {
+          "file": "BACKEND_ARCHITECTURE.md",
+          "quote": "`recover_interrupted_jobs` | Marks jobs stopped by a restart as failed at startup"
+        },
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "Processing stopped because the server restarted. Start it again."
+        }
+      ]
+    },
+    {
+      "id": "q07",
+      "question": "What made a chunking test hang for more than two minutes during development?",
+      "tags": [
+        "chunking"
+      ],
+      "evidence": [
+        {
+          "file": "phase-reports/BACKEND_PHASE_6_REPORT.md",
+          "quote": "The sentence splitter searched back to the start of the text for every full stop (quadratic)"
+        },
+        {
+          "file": "PERFORMANCE_REPORT.md",
+          "quote": "the first drafts were quadratic and took more than 120 s on a long text"
+        }
+      ]
+    },
+    {
+      "id": "q08",
+      "question": "How did HNSW and IVFFlat compare on accuracy and speed in the benchmark?",
+      "tags": [
+        "vector-index"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "found 100% of the exact top 10 at 0.62 ms p50 / 0.86 ms p95, against 7.9 ms for exact search"
+        },
+        {
+          "file": "PERFORMANCE_REPORT.md",
+          "quote": "HNSW `ef_search` 40: 0.62 / 0.86 ms, recall@10 1.000"
+        },
+        {
+          "file": "phase-reports/BACKEND_PHASE_7_REPORT.md",
+          "quote": "HNSW, `ef_search` 40 | 0.62 | 0.86 | 1.000"
+        }
+      ]
+    },
+    {
+      "id": "q09",
+      "question": "Why wasn't the fastest small embedding model picked as the default?",
+      "tags": [
+        "embeddings"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "`all-MiniLM-L6-v2` is 3× faster but cuts off 146 of 399 chunks (limit 256)"
+        },
+        {
+          "file": "EXPERIMENT_LOG.md",
+          "quote": "all-MiniLM-L6-v2 is 3× faster but reads only 256 tokens:** 146 of 399 chunks (37%)"
+        },
+        {
+          "file": "phase-reports/BACKEND_PHASE_7_REPORT.md",
+          "quote": "all-MiniLM is 3× faster but would cut off 37% of the chunks"
+        }
+      ]
+    },
+    {
+      "id": "q10",
+      "question": "What happens to the end of a chunk that is longer than the model's input limit?",
+      "tags": [
+        "embeddings"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "bge-small reads at most 512 tokens; a longer chunk is embedded from its beginning only."
+        },
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "chunks longer than the model's input limit (512 tokens for the default), of which the model only saw the beginning"
+        }
+      ]
+    },
+    {
+      "id": "q11",
+      "question": "What happens if there is no internet connection when the very first document is processed?",
+      "tags": [
+        "embeddings"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "Without network access that document fails with `embedding_failed`; process it again once online."
+        }
+      ]
+    },
+    {
+      "id": "q12",
+      "question": "How are user passwords stored?",
+      "tags": [
+        "authentication"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Argon2id, 3 passes, 64 MiB memory, 4 lanes (the RFC 9106 low-memory profile)"
+        },
+        {
+          "file": "SECURITY.md",
+          "quote": "Argon2id (64 MiB, 3 passes), random salt per hash"
+        },
+        {
+          "file": "DATABASE_SCHEMA.md",
+          "quote": "Argon2id hash with its own salt (TD-034); never the password"
+        }
+      ]
+    },
+    {
+      "id": "q13",
+      "question": "Why do I get 'not found' instead of 'forbidden' when I open a colleague's document?",
+      "tags": [
+        "documents"
+      ],
+      "evidence": [
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "exactly like a document that does not exist"
+        },
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Someone else's document answers **404**, the same as a document that does not exist"
+        }
+      ]
+    },
+    {
+      "id": "q14",
+      "question": "Why does the vector search SQL contain the model name as a fixed value instead of a parameter?",
+      "tags": [
+        "vector-index"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "write the model condition as literal values (`literal_execute`), because PostgreSQL can use a partial index only when it sees the value at planning time."
+        },
+        {
+          "file": "DATABASE_SCHEMA.md",
+          "quote": "write the model name as a literal value"
+        }
+      ]
+    },
+    {
+      "id": "q15",
+      "question": "What message does a user get when their PDF is only scanned page images?",
+      "tags": [
+        "ingestion"
+      ],
+      "evidence": [
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "No text was found: the PDF seems to be scanned (pictures of pages). Reading scanned PDFs (OCR) is not available yet."
+        }
+      ]
+    },
+    {
+      "id": "q16",
+      "question": "How does the upload check decide that a Word file is genuine?",
+      "tags": [
+        "uploads"
+      ],
+      "evidence": [
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "be a ZIP archive containing `word/document.xml`"
+        }
+      ]
+    },
+    {
+      "id": "q17",
+      "question": "What happens if I upload the identical file again as a new version of the same document?",
+      "tags": [
+        "documents"
+      ],
+      "evidence": [
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "\"This file is already stored for this document.\" (same SHA-256)"
+        },
+        {
+          "file": "DATABASE_SCHEMA.md",
+          "quote": "unique per document (no duplicate uploads; the service answers 409 before the constraint is reached)"
+        }
+      ]
+    },
+    {
+      "id": "q18",
+      "question": "How does the system notice that two different documents contain the same text?",
+      "tags": [
+        "ingestion"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "the `text_hash` is compared with the owner's other documents. A match is recorded as `duplicate_of`"
+        }
+      ]
+    },
+    {
+      "id": "q19",
+      "question": "Which library and parser are used to read HTML files?",
+      "tags": [
+        "ingestion"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "`html.parser` for HTML"
+        },
+        {
+          "file": "BACKEND_ARCHITECTURE.md",
+          "quote": "Beautiful Soup (html.parser): visible text only"
+        }
+      ]
+    },
+    {
+      "id": "q20",
+      "question": "How are page numbers and running headers stripped from PDF pages?",
+      "tags": [
+        "ingestion"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "a line in the top or bottom 10% of a page is removed if it is a page number"
+        }
+      ]
+    },
+    {
+      "id": "q21",
+      "question": "How does semantic chunking find the places where the subject changes?",
+      "tags": [
+        "chunking"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Each border between two sentences is scored by the cosine similarity of the 2 sentences before it and the 2 after it."
+        }
+      ]
+    },
+    {
+      "id": "q22",
+      "question": "Can a table end up split across two chunks?",
+      "tags": [
+        "chunking"
+      ],
+      "evidence": [
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "a chunk never mixes two sections, and a table that fits in one chunk is never split"
+        },
+        {
+          "file": "phase-reports/BACKEND_PHASE_6_REPORT.md",
+          "quote": "tables that fit are never split"
+        }
+      ]
+    },
+    {
+      "id": "q23",
+      "question": "Why do neighbouring chunks share much less text than the 64-token overlap setting suggests?",
+      "tags": [
+        "chunking"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "overlap repeats whole units (sentences, lines, rows), never half of one"
+        }
+      ]
+    },
+    {
+      "id": "q24",
+      "question": "Do 1024-token chunks come out bigger than 512-token chunks on these documents?",
+      "tags": [
+        "chunking"
+      ],
+      "evidence": [
+        {
+          "file": "EXPERIMENT_LOG.md",
+          "quote": "At 1024 the median chunk (171–173 tokens) is no bigger than at 512 (175–176)"
+        }
+      ]
+    },
+    {
+      "id": "q25",
+      "question": "Which chunking settings are used when nothing is configured?",
+      "tags": [
+        "chunking"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Default chunking settings: recursive, 512 tokens, 64 overlap, metadata-aware"
+        },
+        {
+          "file": "BACKEND_ROADMAP.md",
+          "quote": "with defaults recursive, 512, 64, metadata-aware"
+        }
+      ]
+    },
+    {
+      "id": "q26",
+      "question": "Why is the backend on Python 3.12 and not the newest Python release?",
+      "tags": [
+        "environment"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Windows Smart App Control blocked its unsigned `_ctypes` extension"
+        }
+      ]
+    },
+    {
+      "id": "q27",
+      "question": "Why are pytest and uvicorn launched through python -m?",
+      "tags": [
+        "environment"
+      ],
+      "evidence": [
+        {
+          "file": "PROJECT_STATUS.md",
+          "quote": "their `.exe` launchers are blocked by Smart App Control"
+        },
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "Windows Smart App Control blocks unsigned code (os error 4551"
+        }
+      ]
+    },
+    {
+      "id": "q28",
+      "question": "Why does starting the server without auto-reload break database access on Windows?",
+      "tags": [
+        "environment"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "Python's default `ProactorEventLoop` cannot run async psycopg."
+        }
+      ]
+    },
+    {
+      "id": "q29",
+      "question": "Where is Docker's disk image kept now?",
+      "tags": [
+        "environment"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Docker Desktop's disk image to `D:\\DockerDesktop`"
+        },
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "Docker Desktop's disk image (7.8 GB) moved to `D:\\DockerDesktop`"
+        }
+      ]
+    },
+    {
+      "id": "q30",
+      "question": "How many database connections can the app open at the same time?",
+      "tags": [
+        "database"
+      ],
+      "evidence": [
+        {
+          "file": "DATABASE_SCHEMA.md",
+          "quote": "`pool_size` 5, `max_overflow` 10, `pool_timeout` 30 s"
+        },
+        {
+          "file": "PERFORMANCE_REPORT.md",
+          "quote": "5 connections plus up to 10 overflow, 30 s wait"
+        }
+      ]
+    },
+    {
+      "id": "q31",
+      "question": "How are query values kept out of database error messages and logs?",
+      "tags": [
+        "database"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Engines use `hide_parameters=True`."
+        }
+      ]
+    },
+    {
+      "id": "q32",
+      "question": "Which test catches a model change that was made without a migration?",
+      "tags": [
+        "database"
+      ],
+      "evidence": [
+        {
+          "file": "DATABASE_SCHEMA.md",
+          "quote": "The test `test_migrations_match_the_models` fails if a model changes without a migration."
+        }
+      ]
+    },
+    {
+      "id": "q33",
+      "question": "How does the system notice that the embedding model's files changed although its name did not?",
+      "tags": [
+        "embeddings"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "(40-character commit hash), so a silently updated model is a new version"
+        }
+      ]
+    },
+    {
+      "id": "q34",
+      "question": "What are the steps to switch to a different embedding model?",
+      "tags": [
+        "embeddings"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Replacing the model: change `KNOWRIX_EMBEDDING_MODEL`, add a migration with its HNSW index (TD-071), run `uv run python -m app.embeddings.backfill`"
+        }
+      ]
+    },
+    {
+      "id": "q35",
+      "question": "Does giving the embedding model more CPU threads make it faster?",
+      "tags": [
+        "embeddings"
+      ],
+      "evidence": [
+        {
+          "file": "EXPERIMENT_LOG.md",
+          "quote": "14.2 and 14.1 against 14.7 and 13.8 chunks/s, so no difference"
+        }
+      ]
+    },
+    {
+      "id": "q36",
+      "question": "How close is the estimated token count to the embedding model's real tokenizer?",
+      "tags": [
+        "chunking"
+      ],
+      "evidence": [
+        {
+          "file": "EXPERIMENT_LOG.md",
+          "quote": "229.9 tokens per chunk on average, 4.4% fewer than the approximate counter."
+        },
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "4.4% fewer tokens in total than the estimate (ratio 0.956)"
+        }
+      ]
+    },
+    {
+      "id": "q37",
+      "question": "How long does it take to embed one chunk on the development laptop?",
+      "tags": [
+        "embeddings"
+      ],
+      "evidence": [
+        {
+          "file": "EXPERIMENT_LOG.md",
+          "quote": "about 52 ms per chunk for bge-small"
+        },
+        {
+          "file": "PERFORMANCE_REPORT.md",
+          "quote": "about 50–70 ms per chunk on this CPU"
+        }
+      ]
+    },
+    {
+      "id": "q38",
+      "question": "How long does building the vector index take for 20,000 vectors?",
+      "tags": [
+        "vector-index"
+      ],
+      "evidence": [
+        {
+          "file": "PERFORMANCE_REPORT.md",
+          "quote": "HNSW (`m` 16, `ef_construction` 64): 4.3–5.2 s, 39 MB"
+        },
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Building took 4.6 s (HNSW) and 0.9 s (IVFFlat)"
+        }
+      ]
+    },
+    {
+      "id": "q39",
+      "question": "Is anything stopping someone from guessing passwords again and again?",
+      "tags": [
+        "authentication"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "Nothing limits how many passwords one client can try."
+        }
+      ]
+    },
+    {
+      "id": "q40",
+      "question": "Can a stranger find out whether an email address is registered?",
+      "tags": [
+        "authentication"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "Registering an email that is already taken returns 409"
+        }
+      ]
+    },
+    {
+      "id": "q41",
+      "question": "How can a user be given administrator rights?",
+      "tags": [
+        "authentication"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "only SQL can give it to someone"
+        }
+      ]
+    },
+    {
+      "id": "q42",
+      "question": "Is there a cap on how much each user can store in total?",
+      "tags": [
+        "uploads"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "Each file is limited to 25 MB, but nothing limits how many files a user uploads."
+        }
+      ]
+    },
+    {
+      "id": "q43",
+      "question": "Is it safe to delete a document while it is still being processed?",
+      "tags": [
+        "documents"
+      ],
+      "evidence": [
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "A delete while the document is being processed is safe: the background run finds the document gone and saves nothing."
+        }
+      ]
+    },
+    {
+      "id": "q44",
+      "question": "Which algorithm signs the access tokens, and are tokens with other algorithms accepted?",
+      "tags": [
+        "authentication"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Access tokens are signed with HS256"
+        },
+        {
+          "file": "BACKEND_ARCHITECTURE.md",
+          "quote": "`KNOWRIX_JWT_ALGORITHM` | `HS256` | only `HS256`"
+        }
+      ]
+    },
+    {
+      "id": "q45",
+      "question": "Why was HNSW preferred over IVFFlat for the vector index?",
+      "tags": [
+        "vector-index"
+      ],
+      "evidence": [
+        {
+          "file": "phase-reports/BACKEND_PHASE_7_REPORT.md",
+          "quote": "HNSW was chosen: full recall at under a millisecond, and it works from an empty table"
+        },
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "IVFFlat (lower recall at the same speed above, and it must be built after the data exists"
+        }
+      ]
+    }
+  ]
+}

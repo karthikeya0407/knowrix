@@ -30,6 +30,10 @@ class NearChunk:
     document_id: uuid.UUID
     # Cosine distance: 0 = same direction, 1 = unrelated, 2 = opposite.
     distance: float
+    document_title: str = ""
+    filename: str = ""
+    content_type: str = ""
+    version_number: int = 0
 
 
 def _same_model(spec: EmbeddingSpec):
@@ -166,7 +170,18 @@ class EmbeddingRepository(Repository[Embedding]):
             content_types=content_types,
         )
         rows = (await self.session.execute(query)).all()
-        return [NearChunk(chunk, document_id, float(dist)) for chunk, document_id, dist in rows]
+        return [
+            NearChunk(
+                chunk=row.Chunk,
+                document_id=row.document_id,
+                distance=float(row.distance),
+                document_title=row.title,
+                filename=row.original_filename,
+                content_type=row.content_type,
+                version_number=row.version_number,
+            )
+            for row in rows
+        ]
 
     async def prepare_vector_search(self, ef_search: int | None = None) -> None:
         """Search settings for the current transaction only."""
@@ -185,10 +200,19 @@ def nearest_query(
     document_ids: Sequence[uuid.UUID] | None = None,
     content_types: Sequence[str] | None = None,
 ) -> Select:
-    """(chunk, document id, cosine distance) rows, nearest first. See `nearest`."""
+    """Rows of (chunk, document id, title, file name, content type, version number, cosine
+    distance), nearest first. See `nearest`."""
     distance = vector_expression(spec.dimensions).cosine_distance(query_vector)
     query: Select = (
-        select(Chunk, Document.id, distance.label("distance"))
+        select(
+            Chunk,
+            Document.id.label("document_id"),
+            Document.title,
+            Document.original_filename,
+            Document.content_type,
+            DocumentVersion.version_number,
+            distance.label("distance"),
+        )
         .join(Embedding, Embedding.chunk_id == Chunk.id)
         .join(DocumentVersion, DocumentVersion.id == Chunk.document_version_id)
         .join(Document, Document.id == DocumentVersion.document_id)

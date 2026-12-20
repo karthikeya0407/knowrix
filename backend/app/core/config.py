@@ -98,6 +98,14 @@ class Settings(BaseSettings):
     embedding_cache_dir: Path = Path(".models")
     # CPU threads for the model; empty = let ONNX Runtime decide.
     embedding_threads: int | None = Field(default=None, ge=1, le=64)
+    # Text put before every search query before it is embedded (documents never get it).
+    # BGE models were trained with "Represent this sentence for searching relevant passages: ".
+    embedding_query_prefix: str = Field(default="", max_length=200)
+
+    # Search (dense retrieval).
+    search_default_top_k: int = Field(default=10, ge=1, le=50)
+    # HNSW candidate list size for searches; empty = pgvector's default (40).
+    search_hnsw_ef_search: int | None = Field(default=None, ge=1, le=1000)
 
     @field_validator("jwt_secret_key")
     @classmethod

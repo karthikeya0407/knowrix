@@ -131,6 +131,15 @@ def test_settings_choose_the_model() -> None:
     )
 
 
+def test_the_query_prefix_setting_reaches_the_model() -> None:
+    prefix = "Represent this sentence for searching relevant passages: "
+    model = create_embedding_model(Settings(_env_file=None, embedding_query_prefix=prefix))
+
+    assert isinstance(model, FastEmbedModel)
+    assert model.query_prefix == prefix
+    assert create_embedding_model(Settings(_env_file=None)).query_prefix == ""
+
+
 def test_default_settings_use_the_small_bge_model() -> None:
     settings = Settings(_env_file=None)
 
