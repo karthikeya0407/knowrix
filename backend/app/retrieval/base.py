@@ -17,7 +17,9 @@ class SearchFilters:
 class RetrievedChunk:
     """One search result: the chunk, where it comes from, and how well it matches.
 
-    `score` is normalised to 0–1 for every retriever, higher is better; `rank` starts at 1.
+    `rank` starts at 1. `score` is higher for better matches but its scale belongs to the
+    retriever: cosine similarity 0–1 for dense search, a BM25 score of 0 or more (no upper
+    limit) for sparse search. Compare scores only within one result list (TD-080).
     """
 
     rank: int
@@ -42,5 +44,8 @@ class RetrievalResult:
     """The results of one search and how long its steps took."""
 
     results: list[RetrievedChunk]
-    model: dict[str, Any]
+    # The embedding model that ranked the results (dense search), else None.
+    model: dict[str, Any] | None
     timings_ms: dict[str, float]
+    # How keyword results were ranked (sparse search: method and parameters), else None.
+    ranking: dict[str, Any] | None = None

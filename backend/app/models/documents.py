@@ -9,6 +9,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -17,7 +18,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import (
@@ -165,6 +166,8 @@ class Chunk(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     __table_args__ = (
         UniqueConstraint("document_version_id", "chunk_index"),
         CheckConstraint("chunk_index >= 0", name="chunk_index_not_negative"),
+        # Keyword search: finds the chunks containing a word (Phase 9, TD-079).
+        Index("ix_chunks_search_vector", "search_vector", postgresql_using="gin"),
     )
 
     document_version_id: Mapped[uuid.UUID] = mapped_column(
@@ -179,6 +182,12 @@ class Chunk(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     end_char: Mapped[int | None]
     chunk_metadata: Mapped[dict[str, Any]] = mapped_column(
         JSONB, server_default=text("'{}'::jsonb")
+    )
+    # The chunk's searchable words, computed by PostgreSQL from `content` with
+    # knowrix_search_vector() (app/retrieval/text_search.py). Never written by the app, and
+    # not loaded with the chunk unless asked for.
+    search_vector: Mapped[str | None] = mapped_column(
+        TSVECTOR, Computed("knowrix_search_vector(content)", persisted=True), deferred=True
     )
 
 

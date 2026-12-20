@@ -1,4 +1,4 @@
-"""Searching the caller's documents. Phase 8: dense (semantic) search."""
+"""Searching the caller's documents: dense (semantic, Phase 8) or sparse (keyword, Phase 9)."""
 
 import logging
 
@@ -10,6 +10,7 @@ from app.embeddings.base import EmbeddingError, EmbeddingModel
 from app.models import User
 from app.retrieval.base import RetrievalResult, SearchFilters
 from app.retrieval.dense import DenseRetriever
+from app.retrieval.sparse import SparseRetriever
 from app.schemas.search import SearchRequest
 from app.services.documents import ADMIN_ROLE
 
@@ -27,9 +28,11 @@ class SearchService:
         # The same visibility rule as documents (TD-045): administrators search everything.
         self.owner_filter = None if user.role.name == ADMIN_ROLE else user.id
         self.dense = DenseRetriever(session, embedder, ef_search=settings.search_hnsw_ef_search)
+        self.sparse = SparseRetriever(session, k1=settings.search_bm25_k1, b=settings.search_bm25_b)
 
-    async def dense_search(self, request: SearchRequest) -> tuple[int, RetrievalResult]:
-        """Returns the top K used and the results. The question text is never logged."""
+    async def search(self, request: SearchRequest) -> tuple[int, RetrievalResult]:
+        """Returns the top K used and the results. The question text (and the words taken
+        from it) are never logged."""
         top_k = request.top_k or self.settings.search_default_top_k
         filters = SearchFilters()
         if request.filters is not None:
@@ -41,16 +44,22 @@ class SearchService:
                 if request.filters.content_types
                 else None,
             )
-        try:
-            result = await self.dense.retrieve(
-                request.query, self.owner_filter, top_k, filters, request.min_score
-            )
-        except EmbeddingError as exc:
-            logger.warning("search failed: embedding model unavailable (%s)", type(exc).__name__)
-            raise ServiceUnavailableError(SEARCH_UNAVAILABLE) from exc
+        if request.retriever == "sparse":
+            result = await self.sparse.retrieve(request.query, self.owner_filter, top_k, filters)
+        else:
+            try:
+                result = await self.dense.retrieve(
+                    request.query, self.owner_filter, top_k, filters, request.min_score
+                )
+            except EmbeddingError as exc:
+                logger.warning(
+                    "search failed: embedding model unavailable (%s)", type(exc).__name__
+                )
+                raise ServiceUnavailableError(SEARCH_UNAVAILABLE) from exc
         logger.info(
-            "dense search finished",
+            "search finished",
             extra={
+                "retriever": request.retriever,
                 "results": len(result.results),
                 "top_k": top_k,
                 "filtered": request.filters is not None,

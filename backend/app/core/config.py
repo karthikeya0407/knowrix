@@ -102,10 +102,14 @@ class Settings(BaseSettings):
     # BGE models were trained with "Represent this sentence for searching relevant passages: ".
     embedding_query_prefix: str = Field(default="", max_length=200)
 
-    # Search (dense retrieval).
+    # Search (dense and keyword retrieval).
     search_default_top_k: int = Field(default=10, ge=1, le=50)
     # HNSW candidate list size for searches; empty = pgvector's default (40).
     search_hnsw_ef_search: int | None = Field(default=None, ge=1, le=1000)
+    # Keyword search ranking (BM25, TD-079): k1 = how quickly repeating a word stops adding
+    # to the score; b = how much longer chunks are held back (0 = not at all, 1 = fully).
+    search_bm25_k1: float = Field(default=1.2, gt=0, le=10)
+    search_bm25_b: float = Field(default=0.75, ge=0, le=1)
 
     @field_validator("jwt_secret_key")
     @classmethod

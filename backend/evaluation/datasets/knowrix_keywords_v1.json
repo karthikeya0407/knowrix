@@ -1,0 +1,388 @@
+{
+  "name": "knowrix-docs-keywords",
+  "version": "1",
+  "description": "Keyword-style questions about the project's own documentation, written by Claude in Phase 9 to test exact terms: setting and function names, decision and issue IDs, error codes, a migration ID, acronyms and rare words. Unlike knowrix-docs-retrieval, each question contains the term it is about. Evidence lists the passages that answer it, as exact quotes; a passage that answers it in other words may be missing.",
+  "corpus": {
+    "source": "docs/ folder of the project repository",
+    "commit": "f0aabfe",
+    "files": 23,
+    "export": "git archive --format=zip -o docs.zip f0aabfe docs"
+  },
+  "questions": [
+    {
+      "id": "k01",
+      "question": "Did raising KNOWRIX_EMBEDDING_THREADS make embedding faster?",
+      "tags": [
+        "setting"
+      ],
+      "evidence": [
+        {
+          "file": "EXPERIMENT_LOG.md",
+          "quote": "6 threads (one per core) against the default, alternating, two rounds"
+        },
+        {
+          "file": "BACKEND_ARCHITECTURE.md",
+          "quote": "unset lets ONNX Runtime decide (6 gave no gain here, EXP-E-1)"
+        }
+      ]
+    },
+    {
+      "id": "k02",
+      "question": "What did TD-048 change?",
+      "tags": [
+        "decision-id"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "`SettingsDep` now uses `get_app_settings(request)`, which returns"
+        }
+      ]
+    },
+    {
+      "id": "k03",
+      "question": "KI-011 ProactorEventLoop psycopg",
+      "tags": [
+        "issue-id",
+        "keywords"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "On Windows, Python's default `ProactorEventLoop` cannot run async psycopg."
+        }
+      ]
+    },
+    {
+      "id": "k04",
+      "question": "Why does the vector query use literal_execute?",
+      "tags": [
+        "identifier"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "write the model condition as literal values (`literal_execute`), because PostgreSQL can use a partial index only when it sees the value at planning time."
+        }
+      ]
+    },
+    {
+      "id": "k05",
+      "question": "Argon2id parameters RFC 9106",
+      "tags": [
+        "acronym",
+        "keywords"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Argon2id, 3 passes, 64 MiB memory, 4 lanes (the RFC 9106 low-memory profile)"
+        },
+        {
+          "file": "SECURITY.md",
+          "quote": "Argon2id (64 MiB, 3 passes), random salt per hash"
+        }
+      ]
+    },
+    {
+      "id": "k06",
+      "question": "Which SQLSTATE codes like 23505 become a 409?",
+      "tags": [
+        "code"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "(`23505` unique, `23503` foreign key, `23001` restrict, `23514` check)"
+        }
+      ]
+    },
+    {
+      "id": "k07",
+      "question": "What causes os error 4551?",
+      "tags": [
+        "code"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "Windows Smart App Control blocks unsigned code (os error 4551"
+        },
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "They are unsigned, so Smart App Control blocks them (os error 4551)."
+        },
+        {
+          "file": "phase-reports/BACKEND_PHASE_1_REPORT.md",
+          "quote": "`Failed to spawn: uvicorn` (os error 4551) | Unsigned `uvicorn.exe` launcher blocked"
+        }
+      ]
+    },
+    {
+      "id": "k08",
+      "question": "pool_size, max_overflow and pool_pre_ping values",
+      "tags": [
+        "identifier",
+        "keywords"
+      ],
+      "evidence": [
+        {
+          "file": "DATABASE_SCHEMA.md",
+          "quote": "`pool_size` 5, `max_overflow` 10, `pool_timeout` 30 s, `pool_pre_ping`, `hide_parameters`"
+        },
+        {
+          "file": "PERFORMANCE_REPORT.md",
+          "quote": "5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`"
+        },
+        {
+          "file": "phase-reports/BACKEND_PHASE_2_REPORT.md",
+          "quote": "`pool_size` 5, `max_overflow` 10, `pool_timeout` 30 s, `pool_pre_ping`; readiness"
+        }
+      ]
+    },
+    {
+      "id": "k09",
+      "question": "What is the risk described in KI-026?",
+      "tags": [
+        "issue-id"
+      ],
+      "evidence": [
+        {
+          "file": "KNOWN_ISSUES.md",
+          "quote": "with several server processes (for example `uvicorn --workers 4`), one process starting would mark jobs that another process is still running as failed."
+        }
+      ]
+    },
+    {
+      "id": "k10",
+      "question": "What does recover_interrupted_jobs do?",
+      "tags": [
+        "identifier"
+      ],
+      "evidence": [
+        {
+          "file": "BACKEND_ARCHITECTURE.md",
+          "quote": "`recover_interrupted_jobs` | Marks jobs stopped by a restart as failed at startup (TD-056)"
+        },
+        {
+          "file": "BACKEND_ARCHITECTURE.md",
+          "quote": "Startup (lifespan): recover_interrupted_jobs ─► queued / running jobs marked failed"
+        }
+      ]
+    },
+    {
+      "id": "k11",
+      "question": "word/document.xml upload check",
+      "tags": [
+        "identifier",
+        "keywords"
+      ],
+      "evidence": [
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "be a ZIP archive containing `word/document.xml`"
+        },
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "DOCX is a ZIP archive containing `word/document.xml`"
+        }
+      ]
+    },
+    {
+      "id": "k12",
+      "question": "Why are relationships lazy=\"raise\"?",
+      "tags": [
+        "identifier"
+      ],
+      "evidence": [
+        {
+          "file": "DATABASE_SCHEMA.md",
+          "quote": "Relationships use `lazy=\"raise\"`: related rows must be loaded explicitly"
+        },
+        {
+          "file": "PERFORMANCE_REPORT.md",
+          "quote": "makes accidental N+1 query patterns fail loudly instead of running slowly"
+        }
+      ]
+    },
+    {
+      "id": "k13",
+      "question": "What does passive_deletes=\"all\" do?",
+      "tags": [
+        "identifier"
+      ],
+      "evidence": [
+        {
+          "file": "DATABASE_SCHEMA.md",
+          "quote": "One-to-many relationships use `passive_deletes=\"all\"`: the database's `CASCADE` / `RESTRICT` rule decides, never the ORM"
+        },
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "without `passive_deletes=\"all\"`, deleting a role that users still had"
+        }
+      ]
+    },
+    {
+      "id": "k14",
+      "question": "HS256 access token claims",
+      "tags": [
+        "acronym",
+        "keywords"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Access tokens are signed with HS256 using `KNOWRIX_JWT_SECRET_KEY` and carry `sub` (user ID), `type` (`access`), `iat` and `exp`."
+        }
+      ]
+    },
+    {
+      "id": "k15",
+      "question": "When is an incoming X-Request-ID reused?",
+      "tags": [
+        "identifier"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Reuses an incoming `X-Request-ID` only if it matches `[A-Za-z0-9._-]{1,64}`,"
+        }
+      ]
+    },
+    {
+      "id": "k16",
+      "question": "What does the embedding_failed error mean?",
+      "tags": [
+        "code"
+      ],
+      "evidence": [
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "`embedding_failed` | \"The document's text was read, but it could not be prepared for search. Try again later.\""
+        }
+      ]
+    },
+    {
+      "id": "k17",
+      "question": "What is stored in duplicate_of?",
+      "tags": [
+        "identifier"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "A match is recorded as `duplicate_of` (the oldest matching document's ID) in the version's metadata"
+        }
+      ]
+    },
+    {
+      "id": "k18",
+      "question": "HNSW m and ef_construction values",
+      "tags": [
+        "acronym",
+        "keywords"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "default `m = 16`, `ef_construction = 64`) and a B-tree index on"
+        }
+      ]
+    },
+    {
+      "id": "k19",
+      "question": "What does migration 72fe9ed984fc add?",
+      "tags": [
+        "code"
+      ],
+      "evidence": [
+        {
+          "file": "DATABASE_SCHEMA.md",
+          "quote": "`72fe9ed984fc` | 2026-12-20 | `ix_embeddings_model`; HNSW index for `BAAI/bge-small-en-v1.5`"
+        }
+      ]
+    },
+    {
+      "id": "k20",
+      "question": "Why not PyMuPDF or pypdf?",
+      "tags": [
+        "rare-term"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "PyMuPDF (rejected: AGPL licence); pypdf (rejected: no table detection and less layout detail)"
+        }
+      ]
+    },
+    {
+      "id": "k21",
+      "question": "KNOWRIX_JWT_SECRET_KEY requirements",
+      "tags": [
+        "setting",
+        "keywords"
+      ],
+      "evidence": [
+        {
+          "file": "BACKEND_ARCHITECTURE.md",
+          "quote": "`KNOWRIX_JWT_SECRET_KEY` | empty | secret, at least 32 characters; the app refuses to start without it"
+        }
+      ]
+    },
+    {
+      "id": "k22",
+      "question": "TD-027 primary keys",
+      "tags": [
+        "decision-id",
+        "keywords"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "Every table's `id` is a `UUID` with `server_default uuidv7()`."
+        }
+      ]
+    },
+    {
+      "id": "k23",
+      "question": "Does a 413 response carry an X-Request-ID?",
+      "tags": [
+        "code"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "request ID → CORS → size limit, so even a 413 carries an `X-Request-ID`."
+        }
+      ]
+    },
+    {
+      "id": "k24",
+      "question": "needs_ocr error message",
+      "tags": [
+        "code",
+        "keywords"
+      ],
+      "evidence": [
+        {
+          "file": "API_DOCUMENTATION.md",
+          "quote": "`needs_ocr` | \"No text was found: the PDF seems to be scanned (pictures of pages). Reading scanned PDFs (OCR) is not available yet.\""
+        }
+      ]
+    },
+    {
+      "id": "k25",
+      "question": "IVFFlat probes recall",
+      "tags": [
+        "acronym",
+        "keywords"
+      ],
+      "evidence": [
+        {
+          "file": "TECHNICAL_DECISIONS.md",
+          "quote": "IVFFlat (141 lists) was faster with 1 probe (0.09 ms) but found only 85–92%"
+        }
+      ]
+    }
+  ]
+}

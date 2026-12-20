@@ -1,4 +1,4 @@
-"""Retrieval evaluation: Experiments E part 2 and D part 2, and the search service itself.
+"""Retrieval evaluation: Experiments E part 2, D part 2 and A, and the search service itself.
 
 Two modes, both scored with `app.retrieval.evaluation` against a question set whose answers
 are marked as quotes in the corpus (`evaluation/datasets/knowrix_docs_v1.json`):
@@ -14,7 +14,9 @@ service  Uploads the corpus to a running server with a throwaway account (random
 Run from the backend folder, with the corpus exported from the commit the dataset names:
     git -C .. archive --format=zip -o docs.zip f0aabfe docs   (then unzip it somewhere)
     uv run python -m experiments.retrieval_evaluation memory <folder>/docs --suite models
-    uv run python -m experiments.retrieval_evaluation service <folder>/docs
+    uv run python -m experiments.retrieval_evaluation service <folder>/docs \
+        --retriever dense sparse --dataset evaluation/datasets/knowrix_docs_v1.json \
+        evaluation/datasets/knowrix_keywords_v1.json
 """
 
 import argparse
@@ -204,10 +206,11 @@ def percentile(values: list[float], share: float) -> float:
     return ordered[max(0, round(share * len(ordered) + 0.5) - 1)]
 
 
-def run_service(folder: Path, dataset: Dataset, base: str, repeats: int) -> None:
+def run_service(
+    folder: Path, datasets: list[Dataset], retrievers: list[str], base: str, repeats: int
+) -> None:
     corpus = load_corpus(folder)
     texts = {name: whole_text(blocks) for name, blocks in corpus.items()}
-    evidence = evidence_spans(dataset, texts)
     by_basename = {Path(name).name: name for name in corpus}
 
     email = f"eval-{uuid.uuid4().hex[:8]}@example.com"
@@ -246,40 +249,45 @@ def run_service(folder: Path, dataset: Dataset, base: str, repeats: int) -> None
             f"{len(documents)} documents processed in {time.perf_counter() - started:.1f} s; "
             f"states: {sorted(set(states))}"
         )
-        access = token()
-        per_question, client_ms, server = [], [], {"embedding": [], "search": [], "total": []}
-        model = None
-        for round_ in range(repeats):
-            for question in dataset.questions:
-                begun = time.perf_counter()
-                status, body = call(
-                    base, "POST", "/search", access, body={"query": question.question, "top_k": TOP}
+        print(
+            "| Retriever | Questions | " + " | ".join(COLUMNS) + " | Server p50 / p95 ms "
+            "| Client p50 / p95 ms |"
+        )
+        print("|---" * (len(COLUMNS) + 4) + "|")
+        for dataset in datasets:
+            evidence = evidence_spans(dataset, texts)
+            for retriever in retrievers:
+                access = token()
+                per_question, client_ms, server_ms = [], [], []
+                for round_ in range(repeats):
+                    for question in dataset.questions:
+                        begun = time.perf_counter()
+                        status, body = call(
+                            base,
+                            "POST",
+                            "/search",
+                            access,
+                            body={"query": question.question, "top_k": TOP, "retriever": retriever},
+                        )
+                        elapsed = (time.perf_counter() - begun) * 1000
+                        if status != 200:
+                            raise RuntimeError(f"search failed: {status} {body}")
+                        client_ms.append(elapsed)
+                        server_ms.append(body["timings_ms"]["total"])
+                        if round_ == 0:
+                            results = [
+                                Span(by_basename[r["filename"]], r["start_char"], r["end_char"])
+                                for r in body["results"]
+                            ]
+                            per_question.append(score_question(results, evidence[question.id], KS))
+                scores = average(per_question)
+                print(
+                    f"| {retriever} | {dataset.name} ({len(dataset.questions)}) | "
+                    + " | ".join(f"{scores[name]:.3f}" for name in COLUMNS)
+                    + f" | {percentile(server_ms, 0.5):.2f} / {percentile(server_ms, 0.95):.2f}"
+                    + f" | {percentile(client_ms, 0.5):.1f} / {percentile(client_ms, 0.95):.1f} |",
+                    flush=True,
                 )
-                elapsed = (time.perf_counter() - begun) * 1000
-                if status != 200:
-                    raise RuntimeError(f"search failed: {status} {body}")
-                model = body["model"]
-                client_ms.append(elapsed)
-                for step in server:
-                    server[step].append(body["timings_ms"][step])
-                if round_ == 0:
-                    results = [
-                        Span(by_basename[r["filename"]], r["start_char"], r["end_char"])
-                        for r in body["results"]
-                    ]
-                    per_question.append(score_question(results, evidence[question.id], KS))
-        scores = average(per_question)
-        print(f"model: {model}")
-        print("| " + " | ".join(COLUMNS) + " |")
-        print("|---" * len(COLUMNS) + "|")
-        print("| " + " | ".join(f"{scores[name]:.3f}" for name in COLUMNS) + " |")
-        print(f"latency over {len(client_ms)} searches (ms): p50 / p95")
-        p50, p95 = percentile(client_ms, 0.5), percentile(client_ms, 0.95)
-        print(f"  client round trip: {p50:.1f} / {p95:.1f}")
-        for step, values in server.items():
-            print(
-                f"  server {step}: {percentile(values, 0.5):.2f} / {percentile(values, 0.95):.2f}"
-            )
     finally:
         access = token()
         deleted = sum(call(base, "DELETE", f"/documents/{d}", access)[0] == 204 for d in documents)
@@ -287,24 +295,28 @@ def run_service(folder: Path, dataset: Dataset, base: str, repeats: int) -> None
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Retrieval evaluation (Experiments E2, D2)")
+    parser = argparse.ArgumentParser(description="Retrieval evaluation (Experiments A, D2, E2)")
     parser.add_argument("mode", choices=("memory", "service"))
     parser.add_argument("folder", type=Path, help="the exported docs folder (the corpus)")
-    parser.add_argument("--dataset", type=Path, default=DATASET)
+    parser.add_argument("--dataset", type=Path, nargs="+", default=[DATASET])
+    parser.add_argument(
+        "--retriever", nargs="+", default=["dense"], help="service mode: dense and/or sparse"
+    )
     parser.add_argument("--suite", choices=("models", "chunking"), default="models")
     parser.add_argument("--only", nargs="*", help="run only configurations with these labels")
     parser.add_argument("--cache", type=Path, default=Path(".models"))
     parser.add_argument("--base-url", default="http://127.0.0.1:8001/api/v1")
     parser.add_argument("--repeats", type=int, default=3, help="service mode: latency rounds")
     args = parser.parse_args()
-    dataset = load_dataset(args.dataset)
+    datasets = [load_dataset(path) for path in args.dataset]
     if args.mode == "memory":
         configs = suites()[args.suite]
         if args.only:
             configs = [config for config in configs if config.label in args.only]
-        run_memory(args.folder, dataset, configs, args.cache)
+        for dataset in datasets:
+            run_memory(args.folder, dataset, configs, args.cache)
     else:
-        run_service(args.folder, dataset, args.base_url, args.repeats)
+        run_service(args.folder, datasets, args.retriever, args.base_url, args.repeats)
 
 
 if __name__ == "__main__":

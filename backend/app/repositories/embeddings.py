@@ -6,12 +6,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import Select, and_, bindparam, delete, func, insert, select, text
-from sqlalchemy.orm import aliased
 
 from app.embeddings.base import EmbeddingSpec
 from app.embeddings.indexing import vector_expression
 from app.models import Chunk, Document, DocumentStatus, DocumentVersion, Embedding
 from app.repositories.base import Repository
+from app.repositories.search_scope import filtered, newest_version_of_document, searchable
 
 
 @dataclass
@@ -43,16 +43,6 @@ def _same_model(spec: EmbeddingSpec):
         Embedding.model_name == bindparam("model_name", spec.name, literal_execute=True),
         Embedding.model_version == bindparam("model_version", spec.version, literal_execute=True),
     )
-
-
-def _newest_version_of_document():
-    newer = aliased(DocumentVersion)
-    newest = (
-        select(func.max(newer.version_number))
-        .where(newer.document_id == DocumentVersion.document_id)
-        .scalar_subquery()
-    )
-    return DocumentVersion.version_number == newest
 
 
 class EmbeddingRepository(Repository[Embedding]):
@@ -124,7 +114,7 @@ class EmbeddingRepository(Repository[Embedding]):
             .join(Document, Document.id == DocumentVersion.document_id)
             .where(
                 Document.status == DocumentStatus.READY,
-                _newest_version_of_document(),
+                newest_version_of_document(),
                 select(Chunk.id)
                 .where(Chunk.document_version_id == DocumentVersion.id, ~has_vector)
                 .exists(),
@@ -203,29 +193,15 @@ def nearest_query(
     """Rows of (chunk, document id, title, file name, content type, version number, cosine
     distance), nearest first. See `nearest`."""
     distance = vector_expression(spec.dimensions).cosine_distance(query_vector)
-    query: Select = (
-        select(
-            Chunk,
-            Document.id.label("document_id"),
-            Document.title,
-            Document.original_filename,
-            Document.content_type,
-            DocumentVersion.version_number,
-            distance.label("distance"),
-        )
-        .join(Embedding, Embedding.chunk_id == Chunk.id)
-        .join(DocumentVersion, DocumentVersion.id == Chunk.document_version_id)
-        .join(Document, Document.id == DocumentVersion.document_id)
-        .where(
-            _same_model(spec),
-            Document.status == DocumentStatus.READY,
-            _newest_version_of_document(),
-        )
-    )
-    if owner_id is not None:
-        query = query.where(Document.owner_id == owner_id)
-    if document_ids is not None:
-        query = query.where(Document.id.in_(list(document_ids)))
-    if content_types is not None:
-        query = query.where(Document.content_type.in_(list(content_types)))
+    query: Select = select(
+        Chunk,
+        Document.id.label("document_id"),
+        Document.title,
+        Document.original_filename,
+        Document.content_type,
+        DocumentVersion.version_number,
+        distance.label("distance"),
+    ).join(Embedding, Embedding.chunk_id == Chunk.id)
+    query = searchable(query, owner_id).where(_same_model(spec))
+    query = filtered(query, document_ids, content_types)
     return query.order_by(distance).limit(limit)

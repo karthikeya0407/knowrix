@@ -37,6 +37,7 @@ from app.schemas.search import SearchRequest
 
 BACKEND = Path(__file__).resolve().parents[1]
 DATASET = BACKEND / "evaluation" / "datasets" / "knowrix_docs_v1.json"
+KEYWORDS = BACKEND / "evaluation" / "datasets" / "knowrix_keywords_v1.json"
 
 # --- metrics ------------------------------------------------------------------------------
 
@@ -161,6 +162,15 @@ def test_the_question_set_is_well_formed() -> None:
     assert len(dataset.questions) == 45
     assert all(question.tags and question.evidence for question in dataset.questions)
 
+    keywords = load_dataset(KEYWORDS)
+    assert (keywords.name, keywords.version, keywords.corpus["commit"]) == (
+        "knowrix-docs-keywords",
+        "1",
+        "f0aabfe",
+    )
+    assert len(keywords.questions) == 25
+    assert all(question.tags and question.evidence for question in keywords.questions)
+
 
 def test_every_evidence_quote_is_in_the_pinned_corpus(tmp_path: Path) -> None:
     """The questions match the documentation exactly as it was at the pinned commit."""
@@ -184,9 +194,12 @@ def test_every_evidence_quote_is_in_the_pinned_corpus(tmp_path: Path) -> None:
 
     texts = {name: whole_text(blocks) for name, blocks in load_corpus(tmp_path / "docs").items()}
     spans = evidence_spans(load_dataset(DATASET), texts)
+    keyword_spans = evidence_spans(load_dataset(KEYWORDS), texts)
 
+    assert load_dataset(KEYWORDS).corpus["commit"] == commit
     assert len(texts) == 23
     assert sum(len(found) for found in spans.values()) == 73
+    assert sum(len(found) for found in keyword_spans.values()) == 35
 
 
 # --- scores and requests ------------------------------------------------------------------
@@ -213,6 +226,10 @@ def test_search_requests_are_checked() -> None:
         {"query": "x", "filters": {"document_ids": []}},
         {"query": "x", "filters": {"owner_id": "someone"}},
         {"query": "x", "rerank": True},
+        {"query": "x", "retriever": "hybrid"},
+        {"query": "x", "retriever": "sparse", "min_score": 0.5},
     ]:
         with pytest.raises(ValidationError):
             SearchRequest(**bad)
+    assert SearchRequest(query="x").retriever == "dense"
+    assert SearchRequest(query="x", retriever="sparse").min_score is None
