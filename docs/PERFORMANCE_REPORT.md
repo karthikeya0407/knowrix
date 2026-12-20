@@ -105,8 +105,44 @@ tiny next to reading a PDF (about 70 ms per page, Phase 5). It therefore runs in
 existing ingestion job without a job of its own (TD-067), and the preview can chunk a whole
 document during a request (TD-068). Single timings vary by up to about 2× between runs on
 this laptop (EXP-D-1), so only large differences are meaningful. The semantic numbers use the
-stand-in embedder; a real embedding model (Phase 7) will make semantic chunking much slower,
-and will be measured then.
+stand-in embedder; a real embedding model (Phase 7) makes semantic chunking much slower: it
+embeds every sentence (measured with search quality in Phase 8).
+
+## Backend Phase 7
+
+**No load benchmarks were run.** Single measurements on the development laptop (AMD Ryzen 7
+7445HS, 6 cores / 12 threads, Windows 11, Python 3.12.10, onnxruntime 1.32.0, PostgreSQL 18.7
+with pgvector 0.8.7 in Docker):
+
+| Observation | Value | How |
+|---|---|---|
+| Embedding 399 chunks (mean 230 tokens) with bge-small | 20.6 s best of 3 (19.4 chunks/s); 27–29 s (13.8–14.7 chunks/s) in four later runs the same day | EXPERIMENT_LOG EXP-E-1 |
+| The same with all-MiniLM-L6-v2 / snowflake-arctic-embed-s / bge-base | 59.5 / 21.1 / 6.4 chunks/s | EXP-E-1 |
+| Loading a downloaded model | 0.12–0.48 s | EXP-E-1 |
+| ONNX Runtime threads: 6 against the default | no difference (14.2, 14.1 against 14.7, 13.8 chunks/s) | EXP-E-1, alternating rounds |
+| Upload to `ready` for `docs/ARCHITECTURE.md` (7 chunks) on the live server, first document after start (model loaded during the run) | 2.2 s | Phase 7 live check |
+| Vector index build, 20,000 × 384 dimensions | HNSW (`m` 16, `ef_construction` 64): 4.3–5.2 s, 39 MB. IVFFlat (141 lists): 0.8–1.3 s, 32 MB. Table: 31 MB | `backend/experiments/vector_index_benchmark.sql`, `\timing` |
+| Search for the 10 nearest, 20,000 vectors in overlapping clusters, 50 queries (clean run) | exact: p50 7.88 ms, p95 9.55 ms. HNSW `ef_search` 40: 0.62 / 0.86 ms, recall@10 1.000; `ef_search` 100: 1.53 / 1.89 ms, 1.000. IVFFlat 1 probe: 0.09 / 0.13 ms, 0.846–0.918; 10 probes: 0.55 / 0.77 ms, 0.970–0.976 | below |
+| The same on uniformly random vectors (worst case: no structure at all) | HNSW `ef_search` 40: recall@10 0.228, 100: 0.408; IVFFlat 10 probes: 0.188; exact 9.3 ms p50 | below (ran while an embedding test used the CPU) |
+| Full test suite (249 tests, 81 against PostgreSQL) | 27.62 s | `pytest` summary |
+| Fast tests only (168) | 3.49 s | `pytest -m "not integration"` |
+
+**Vector benchmark method:** `backend/experiments/vector_index_benchmark.sql`, run with `psql` in the scratch database
+(`knowrix_scratch`): 20,000 vectors of 384 dimensions built from 1,000 random topic centres
+plus noise as large as the centres' spread (so neighbours cross clusters, as real embeddings
+do), 50 query vectors drawn the same way, exact top 10 as the reference, each query timed
+inside PostgreSQL with `clock_timestamp()` (no network or Python time included). A first run
+with tighter clusters (200 centres, a quarter of the noise) was too easy (IVFFlat found
+everything with 1 probe) and is not used. IVFFlat's recall changes between runs because its
+lists are learned from a random sample. The tables were dropped afterwards.
+
+**What this means:** embedding, not search, is the slow part of Phase 7: about 50–70 ms per
+chunk on this CPU, so a 500-chunk document needs roughly half a minute of CPU in the
+background job (KNOWN_ISSUES KI-042). Search through HNSW takes under a millisecond inside the
+database at 20,000 vectors, about 10× faster than exact search, without losing results on
+clustered data. Random vectors show HNSW's limits (no structure to follow); real embeddings
+are clustered, and Phase 8 measures recall on the real corpus. Single timings vary by about
+30% between runs on this laptop.
 
 ## Design choices that affect performance
 
@@ -135,6 +171,11 @@ and will be measured then.
   `chunk_index`) constraint gives an index matching the chunk list's filter and order (query
   plans not checked yet). The preview re-reads the stored blocks in one query
   (`all_for_version`) and chunks them in a worker thread.
+- **Embedding** (Phase 7) runs in the same worker thread right after chunking, in batches of
+  32 (`KNOWRIX_EMBEDDING_BATCH_SIZE`). The model is loaded once per process, on first use,
+  behind a lock. Vectors are inserted with one multi-row `INSERT`. Searches use the per-model
+  HNSW index (TD-071) with `hnsw.iterative_scan = strict_order`, so filters (owner, document,
+  type) keep scanning the index instead of returning too few results.
 
 - Readiness checks run concurrently (`asyncio.gather`), so total time is the slowest check,
   not the sum.
@@ -149,8 +190,8 @@ and will be measured then.
 
 | Metric | Phase |
 |---|---|
-| Vector index build time and query latency (HNSW vs IVFFlat) | 7 |
-| Embedding time per chunk; semantic chunking with the real embedding model; token counter accuracy | 7 |
+| Recall and latency of vector search on the real corpus, `hnsw.ef_search` | 8 |
+| Semantic chunking speed and quality with the real embedding model | 8 |
 | Retrieval latency (dense, sparse, hybrid, reranking) | 8–11 |
 | LLM latency, token usage, cost per query | 12 |
 | p50 / p95 latency, throughput, error rate, resource usage | 16 |

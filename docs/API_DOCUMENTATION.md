@@ -132,7 +132,7 @@ Header: `Authorization: Bearer <access_token>`.
 
 ## Document endpoints
 
-All ten need `Authorization: Bearer <access_token>`; without it they answer 401.
+All eleven need `Authorization: Bearer <access_token>`; without it they answer 401.
 
 **Processing (since Phase 5):** every upload and new version is read in the background right
 after the response is sent: its text is extracted, cleaned and stored as blocks. The status
@@ -144,6 +144,11 @@ goes `uploaded` → `processing` → `ready` or `failed`. Follow it with
 pieces that search will use. A document becomes `ready` only once its chunks are saved. Read
 them with `GET /{document_id}/chunks`, or try other settings with
 `POST /{document_id}/chunks/preview` (TECHNICAL_DECISIONS TD-060 to TD-068).
+
+**Embeddings (since Phase 7):** still in the same run, every chunk is turned into a vector by
+the embedding model (default `BAAI/bge-small-en-v1.5`, 384 dimensions) and stored. A document
+becomes `ready` only once every chunk has its vector. See which model made them with
+`GET /{document_id}/embeddings` (TECHNICAL_DECISIONS TD-070 to TD-074).
 
 **Who sees what:** a user sees only their own documents. Another user's document answers
 **404**, exactly like a document that does not exist (TECHNICAL_DECISIONS TD-045). Users with
@@ -278,6 +283,7 @@ get every user's documents.
 | `no_text` | "The document contains no text." |
 | `needs_ocr` | "No text was found: the PDF seems to be scanned (pictures of pages). Reading scanned PDFs (OCR) is not available yet." |
 | `missing_file` | "The stored file is missing. Upload the document again." |
+| `embedding_failed` | "The document's text was read, but it could not be prepared for search. Try again later." (the model could not be loaded, e.g. no network for its first download, or gave unusable vectors) |
 | (interrupted) | "Processing stopped because the server restarted. Start it again." |
 | `unexpected` | "The document could not be processed because of an unexpected error. Try again later." |
 
@@ -385,8 +391,9 @@ order. They are made while the document is processed, with the server's chunking
 
 - `content` is exactly the version's whole text from `start_char` to `end_char` (the same
   positions as the blocks in `/content`), so a chunk can always be found in the document.
-- `token_count` uses the counter named in `chunking.token_counter`; `approximate-v1` is an
-  estimate until the embedding model's tokenizer is used (KNOWN_ISSUES KI-034).
+- `token_count` uses the counter named in `chunking.token_counter`. `approximate-v1` was
+  measured against the embedding model's tokenizer in Phase 7: the real count is 4.4% lower on
+  average, so it errs on the safe side (KNOWN_ISSUES KI-034).
 - `page_number` is the page the chunk starts on and `metadata.pages` every page it covers
   (PDFs only). `metadata.section` is the section's heading; `block_kinds` says whether the
   chunk holds headings, paragraphs or tables.
@@ -469,10 +476,65 @@ runs on the server's CPU (KNOWN_ISSUES KI-036).
 | 409 | `conflict` | The document is not `ready` |
 | 422 | `validation_error` | Unknown strategy, size out of range, overlap not smaller than the size, or `limit` / `offset` out of range |
 
+### `GET /api/v1/documents/{document_id}/embeddings`: which model embedded the chunks
+
+No query parameters. The newest version must be `ready`. **200 OK**:
+
+```json
+{
+  "document_id": "…",
+  "version_number": 1,
+  "current_model": {
+    "model": "BAAI/bge-small-en-v1.5",
+    "version": "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+    "dimensions": 384
+  },
+  "chunk_count": 7,
+  "embedded_count": 7,
+  "complete": true,
+  "embedding": {
+    "model": "BAAI/bge-small-en-v1.5",
+    "version": "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+    "dimensions": 384,
+    "chunks": 7,
+    "truncated": 0
+  },
+  "models": [
+    {
+      "name": "BAAI/bge-small-en-v1.5",
+      "version": "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+      "dimensions": 384,
+      "count": 7
+    }
+  ]
+}
+```
+
+(Values from the Phase 7 live check: `docs/ARCHITECTURE.md` uploaded as Markdown.)
+
+- `current_model` is the model the server embeds with now. `version` is the exact revision
+  of the downloaded model files, so an updated model counts as a new version (TD-074).
+- `embedded_count` counts chunks with a vector from the current model; search uses only
+  those. `complete` is `false` after the model was changed, until the document is processed
+  again or the backfill has run (`uv run python -m app.embeddings.backfill`).
+- `embedding` is what the last processing run (or backfill) recorded: `truncated` counts
+  chunks longer than the model's input limit (512 tokens for the default), of which the
+  model only saw the beginning; `backfilled: true` appears when the backfill made them.
+  `null` for versions processed before Phase 7.
+- `models` lists every model version with vectors for this version (several only between a
+  model change and pruning).
+- Asking for it the first time after a server start may take a few seconds: the model is
+  loaded (and, the very first time, downloaded) on first use.
+
+| Status | `code` | When |
+|---|---|---|
+| 404 | `not_found` | Missing, or someone else's |
+| 409 | `conflict` | "The document's text is not available: its status is processing." (or `uploaded` / `failed`) |
+
 ### `DELETE /api/v1/documents/{document_id}`: delete a document
 
 **204 No Content**. Deletes the document, all its versions, their files, extracted text
-blocks, chunks and processing jobs (and, in later phases, its embeddings). **404** as
+blocks, chunks, embeddings and processing jobs. **404** as
 above. It cannot be undone. A delete while the document is being processed is safe: the
 background run finds the document gone and saves nothing.
 
@@ -609,7 +671,7 @@ back, because it might be a password or token.
 ## Planned endpoints
 
 From the master instruction. Each is designed and documented in the phase that builds it.
-The auth group (Phase 3) and the documents group (Phases 4 to 6) are built and documented
+The auth group (Phase 3) and the documents group (Phases 4 to 7) are built and documented
 above.
 
 | Group | Endpoints | Phase |

@@ -21,9 +21,10 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   Resources → Advanced → Disk image location; the new Settings layout of Docker Desktop
   4.101 does not show this option). C: went from 21 GB to **28 GB free**; D: has 93 GB.
   See TD-069.
-- **Action:** In Phase 7, point the model cache (Hugging Face's `HF_HOME`) to D: before the
-  first model download; it defaults to the user folder on C:. Uploaded files now go to D:
-  with the project (KI-022). Check C: again at the end of each phase.
+- **Action:** done for Phase 7: embedding models are kept in `backend/.models` (on D: with
+  the project, `KNOWRIX_EMBEDDING_CACHE_DIR`), not in Hugging Face's default folder on C:;
+  PyTorch was not installed (TD-070). Uploaded files go to D: with the project (KI-022).
+  Check C: again at the end of each phase.
 
 ### KI-002: Several Python versions installed
 
@@ -317,18 +318,22 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-034: Token counts are approximate
 
-- **Status:** Open, until Phase 7
+- **Status:** Accepted (measured in Phase 7)
 - **Detail:** chunk sizes use `approximate-v1` (TD-063), not the embedding model's own
-  tokenizer. How far it is from a real tokenizer has not been measured, so a 512-token chunk
-  could be somewhat bigger or smaller for the real model. Non-English text is counted as one
-  token per letter, which may overestimate.
-- **Fix:** in Phase 7, plug in the model's tokenizer as a `TokenCounter`, measure the
-  difference on the test corpus, and process the documents again. Every version records which
-  counter made its chunks (`chunking.token_counter`).
+  tokenizer. **Measured (EXP-E-1, 399 chunks):** the four tested models' tokenizers count
+  4.4% fewer tokens in total than the estimate (ratio 0.956), so a "512-token" chunk is
+  about 490 real tokens and fits the model. Only 2 of 399 chunks (0.5%) exceed bge-small's
+  512-token limit. Non-English text was not measured (the corpus is English).
+- **Decision:** keep the approximate counter for chunking. Using the model's tokenizer would
+  make chunking depend on the model (a model change would re-chunk every document) for a 4%
+  difference. Each processing run now counts with the model's own tokenizer how many chunks
+  were too long (`embedding.truncated`, see KI-041).
 
 ### KI-035: Semantic chunking uses a stand-in embedder
 
-- **Status:** Open, until Phase 7
+- **Status:** Fixed in Phase 7: semantic chunking and its preview use the real embedding
+  model (TD-073). Experiment D's semantic rows are still from the stand-in; they will be
+  measured again with search quality in Phase 8 (EXP-D part 2).
 - **Detail:** the semantic strategy finds topic changes with `HashingEmbedder`, a bag of words
   (TD-065). It reacts to changed vocabulary, not changed meaning: two sentences about the same
   thing in different words look unrelated. Its Experiment D numbers describe this stand-in,
@@ -351,8 +356,9 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Status:** Open (development data only)
 - **Detail:** chunks are made while processing (TD-067). Documents that were `ready` before
   Phase 6 answer `GET /chunks` with `total: 0` and `chunking: null`.
-- **Fix:** process them again with `POST /api/v1/documents/{id}/process`. In Phase 7, all
-  documents are processed again anyway, with the real token counter.
+- **Fix:** process them again with `POST /api/v1/documents/{id}/process` (this also embeds
+  them). Phase 7 kept the approximate token counter (KI-034), so documents chunked since
+  Phase 6 need no reprocessing.
 
 ### KI-038: Metadata-aware chunking makes many small chunks from short sections
 
@@ -372,6 +378,61 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   after the Python reinstall) restarted the server once, right after it started.
 - **Fix:** if it happens again, start the server with `--reload-dir app` so only the
   application code is watched.
+
+## Embeddings (Backend Phase 7)
+
+### KI-040: The vector index is skipped while there are few vectors
+
+- **Status:** Accepted
+- **Detail:** with only a few hundred vectors, PostgreSQL rightly finds it cheaper to compute
+  every distance and sort than to use the HNSW index. The index is used once there are enough
+  rows; the test forces it (`enable_sort = off`) to prove the query can use it.
+- **Fix:** none needed; Phase 8 measures search latency on a larger corpus.
+
+### KI-041: Text beyond the model's input limit is not seen by the model
+
+- **Status:** Accepted
+- **Detail:** bge-small reads at most 512 tokens; a longer chunk is embedded from its
+  beginning only. Default chunks are 512 *approximate* tokens, about 490 real ones (KI-034),
+  so this is rare (2 of 399 chunks in EXP-E-1). A larger `KNOWRIX_CHUNK_SIZE_TOKENS` makes it
+  common. Each version records how many chunks were affected (`embedding.truncated`, shown by
+  `GET /documents/{id}/embeddings`), and processing logs the count.
+- **Fix:** keep chunks at or below the model's limit; Phase 8 may cap the chunk size at the
+  model's limit.
+
+### KI-042: The embedding model runs inside the API process
+
+- **Status:** Accepted, until Phase 15
+- **Detail:** the model is loaded in the API process (about 150 MB of memory for bge-small)
+  and embeds in the worker thread of the background job. Embedding a large document uses
+  the CPU for seconds to minutes (14–19 chunks of about 230 tokens per second, EXP-E-1), slowing other
+  requests. Two server processes would each load the model.
+- **Fix:** Phase 15 moves processing (and with it embedding) to Celery workers.
+
+### KI-043: The model is downloaded on first use
+
+- **Status:** Accepted
+- **Detail:** the first document processed after installing needs the model from Hugging
+  Face (67 MB for bge-small, into `backend/.models`). Without network access that document
+  fails with `embedding_failed`; process it again once online. Tests never download (they use
+  the stand-in model; the one real-model test skips if the files are missing).
+- **Fix:** Phase 19 (Docker) downloads the model while building the image.
+
+### KI-044: Documents processed before Phase 7 have no vectors
+
+- **Status:** Open (one action; the development database has no such document today)
+- **Detail:** ready documents processed before Phase 7 have chunks but no vectors, so search
+  will not find them. `GET /documents/{id}/embeddings` shows `complete: false`.
+- **Fix:** run `uv run python -m app.embeddings.backfill` once (or process them again).
+
+### KI-045: The runtime test environments are left on D:
+
+- **Status:** Open (the user's action)
+- **Detail:** the throwaway environments used to test the embedding runtimes (TD-070),
+  `D:\p7-sandbox` (sentence-transformers and PyTorch, about 900 MB) and `D:\p7-onnx`
+  (fastembed, about 140 MB), could not be deleted by Claude (a safety check stops it from
+  deleting folders recursively). Nothing uses them.
+- **Fix:** delete both folders in File Explorer.
 
 ## Bugs
 

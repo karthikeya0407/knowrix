@@ -4,12 +4,16 @@ _Last updated: 2026-12-20_
 
 ## Current phase
 
-**Backend Phase 6: Intelligent Chunking Engine**: complete, **awaiting the gate approval**
-(started 2026-12-08, finished 2026-12-20). Report:
-[phase-reports/BACKEND_PHASE_6_REPORT.md](phase-reports/BACKEND_PHASE_6_REPORT.md).
+**Backend Phase 7: Embedding Engine and Vector Storage**: complete (2026-12-20). Report:
+[phase-reports/BACKEND_PHASE_7_REPORT.md](phase-reports/BACKEND_PHASE_7_REPORT.md).
+**Next: Backend Phase 8 (Dense Retrieval Engine).**
 
-Backend Phase 5 is complete and approved (2026-12-08). Report:
-[phase-reports/BACKEND_PHASE_5_REPORT.md](phase-reports/BACKEND_PHASE_5_REPORT.md).
+**Working mode since 2026-12-20:** the user told Claude to complete every phase itself
+("COMPLETE ALL PHASES BY YOUR OWN … COMPLETE EVERY MINUTE STEP OF THE PROJECT BY YOUR
+SELF"). Claude writes the code, runs the tests, writes the docs, commits and pushes each
+phase, and moves on without waiting for the approval phrase. The user is still asked for
+anything only they may do: API keys, passwords, paid accounts, payments and choices that
+cost money (an LLM provider in Phase 12, hosting in Phase 20).
 
 The project follows the backend track in [BACKEND_ROADMAP.md](BACKEND_ROADMAP.md)
 (20 backend phases). Phase 0 of the original [ROADMAP.md](ROADMAP.md) (environment setup) is
@@ -24,7 +28,32 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 3: Authentication and Authorization | Complete (approved 2026-12-07) |
 | Backend Phase 4: Document Management API | Complete (approved 2026-12-08) |
 | Backend Phase 5: Document Ingestion Pipeline | Complete (approved 2026-12-08) |
-| Backend Phase 6: Intelligent Chunking Engine | Complete, **awaiting approval** (2026-12-20) |
+| Backend Phase 6: Intelligent Chunking Engine | Complete (2026-12-20) |
+| Backend Phase 7: Embedding Engine and Vector Storage | Complete (2026-12-20, built by Claude) |
+
+## Backend Phase 7 checklist
+
+Started and finished 2026-12-20, built by Claude. Decisions: TECHNICAL_DECISIONS TD-070 to
+TD-074.
+
+- [x] Runtime tested in throwaway environments: PyTorch blocked by Smart App Control (twice);
+      fastembed / ONNX Runtime loads (TD-070)
+- [x] `fastembed` added; `.models/` ignored by Git; bge-small downloaded (65 MB)
+- [x] `app/embeddings/`: `base`, `validation`, `hashing`, `fastembed_model`, `factory`,
+      `indexing`, `backfill`
+- [x] `EmbeddingRepository` and `nearest_query`; settings `KNOWRIX_EMBEDDING_*`;
+      `.env.example`
+- [x] Embedding in the ingestion job; `embedding_failed`; semantic chunking with the real
+      model; `GET /documents/{id}/embeddings`
+- [x] Migration `72fe9ed984fc` (HNSW index for bge-small, model index); Alembic ignores
+      `ix_embeddings_hnsw_*`; applied to the development database, downgraded and applied
+      again; `alembic check` clean
+- [x] 28 new tests; **249 passed**; Ruff clean
+- [x] Experiment E part 1 (EXP-E-1); vector index benchmark (HNSW / IVFFlat / exact)
+- [x] Live check on port 8001 with the real model; backfill command run
+- [x] Code committed and pushed (`c5b29ba`, 29 files; secret scan clean)
+- [x] Documentation and the Phase 7 report
+- [x] Documentation committed and pushed (secret scan clean)
 
 ## Backend Phase 6 checklist
 
@@ -53,7 +82,8 @@ compared with the drafts. Decisions: TECHNICAL_DECISIONS TD-060 to TD-068.
 - [x] Documentation committed and pushed (`e0405c1`, 14 files; secret scan clean)
 - [x] Project moved to `D:\dev\knowrix`, with uv's cache and Docker's disk on D:
       (2026-12-20, TD-069); **221 passed** again from D: (user's run)
-- [ ] Gate approval: **"PHASE COMPLETED — START NEXT PHASE"**
+- [x] Gate: superseded by the user's instruction of 2026-12-20 to carry on through the
+      phases
 
 ## Backend Phase 5 checklist
 
@@ -163,7 +193,9 @@ Start **Docker Desktop** first. Then:
   `access_token` into **Authorize** (only the token: no quotes, no `Bearer`) before calling
   document endpoints; tokens last 15 minutes.
 - Since Phase 5 every upload is read in the background: check `/status`, then `/content`;
-  since Phase 6 also `/chunks` (and `/chunks/preview` to try other settings).
+  since Phase 6 also `/chunks` (and `/chunks/preview` to try other settings); since
+  Phase 7 `/embeddings`. The first document after a server start loads the embedding model
+  (under a second; the very first time it is downloaded into `backend/.models`).
   Run **one** server process (no `--workers`), and expect a restart (including `--reload`)
   to mark unfinished processing as failed; `POST /process` starts it again (KI-025, KI-026).
 
@@ -192,41 +224,34 @@ Verified 2026-11-30; backend Python re-verified 2026-12-05; disk re-checked 2026
 
 ## Resume point
 
-**Backend Phase 6 is complete (2026-12-20) and waits for the gate approval.** The code
-(`655810c`) and the documentation (`e0405c1`, with
-[the Phase 6 report](phase-reports/BACKEND_PHASE_6_REPORT.md)) are committed and pushed.
-The next step is the user's approval phrase.
+**Backend Phase 7 is complete (2026-12-20).** The code (`c5b29ba`) is committed and pushed;
+the documentation, with [the Phase 7 report](phase-reports/BACKEND_PHASE_7_REPORT.md),
+follows in the next commit. **Next: Phase 8 (Dense Retrieval Engine)**, built by Claude
+(BACKEND_ROADMAP "Phase 8 preview"): a search endpoint on `nearest_query`, a question set
+from the project's own documents, retrieval metrics, and Experiments E and D part 2.
 
-**The project now lives in `D:\dev\knowrix`** (moved 2026-12-20, TD-069). Open VS Code
-there and run every command from D: (table above). The virtual environment was rebuilt
-there with `uv sync`, uv's download cache is `D:\uv-cache`, and Docker's disk is in
-`D:\DockerDesktop`. The old `C:\dev\knowrix` copy is kept until the user approves
-deleting it; do not work in it. A full database backup taken before the move is kept on
-D:, outside the repository (it holds test accounts' password hashes, so it stays local).
+**The project lives in `D:\dev\knowrix`** (moved 2026-12-20, TD-069). Run every command
+from D: (table above). uv's download cache is `D:\uv-cache`, Docker's disk is in
+`D:\DockerDesktop`, and the embedding models are in `D:\dev\knowrix\backend\.models`
+(488 MB after Experiment E: four models). A full database backup taken before the move is
+kept on D:, outside the repository (it holds test accounts' password hashes, so it stays
+local).
 
-**After the approval: Phase 7 (Embedding Engine and Vector Storage).** Disk space is
-handled (KI-001): packages go to D: through uv; before downloading a model, also point the
-model cache (Hugging Face's `HF_HOME`) to D:, since it defaults to C:. Then choose
-the embedding model (CPU or GPU), test its libraries against Smart App Control in a throwaway
-environment, plug its tokenizer in as a `TokenCounter` (KI-034) and its embeddings into
-semantic chunking (KI-035), process all documents again, and run Experiment D again
-(BACKEND_ROADMAP "Phase 7 preview").
-
-**Clean-up at the end of Phase 6 (done 2026-12-20):** Claude's draft copy (which also held a
-copy of `.env`), its corpus export and the backup folder `C:\dev\knowrix-phase6-drafts`
-were deleted after the documentation commit was pushed. The experiment results are
-recorded in EXPERIMENT_LOG.
+**Waiting for the user:** delete the folders `D:\p7-sandbox` (about 900 MB) and
+`D:\p7-onnx` (about 140 MB), the throwaway runtime tests (KNOWN_ISSUES KI-045). The old
+`C:\dev\knowrix` copy is removed once nothing uses it.
 
 The development database holds the Phase 4 test document (a small `.txt` file owned by the
 made-up account `tester2@example.com`); it has no processing job and stays "uploaded" until
 `POST /api/v1/documents/{id}/process` is called for it (KNOWN_ISSUES KI-028). The made-up
 test accounts `tester3@example.com` and `claude-check-…@example.com` were created for the
-Phase 5 and Phase 6 manual checks (the `claude-check` passwords were random and never kept;
-their check documents were deleted). Documents processed before Phase 6 have no chunks until
-processed again (KI-037).
+Phase 5 to Phase 7 manual checks (the `claude-check` passwords were random and never kept;
+their check documents were deleted). Documents processed before Phase 7 have no vectors
+until the backfill runs (KI-044); the development database has none.
 
-Open items carried forward: KNOWN_ISSUES KI-033 to KI-039 (chunking: overlap, approximate
-tokens, stand-in embedder, preview CPU, small chunks), KI-025 to KI-032 (ingestion: in-server
+Open items carried forward: KNOWN_ISSUES KI-040 to KI-045 (embeddings: index with few rows,
+truncation, model in the API process, first download, backfill, sandbox folder), KI-033 to
+KI-039 (chunking: overlap, preview CPU, small chunks), KI-025 to KI-032 (ingestion: in-server
 jobs until Phase 15, no OCR, PDF layout limits), KI-021 to KI-023 (uploads), KI-014 to KI-020
 (authentication limits), delete `C:\dev\rag-platform` (KI-006) and, once the user
 approves, the old `C:\dev\knowrix` copy (TD-069). The throwaway database

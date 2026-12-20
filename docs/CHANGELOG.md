@@ -98,6 +98,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-20: 55 new tests (221 in total).
 - 2026-12-20: Phase 6 documentation: TD-060 to TD-068, KI-033 to KI-039, EXP-D-1; Backend
   Phase 6 report.
+- 2026-12-20: Dependency fastembed 0.10.0 (with onnxruntime 1.32.0, tokenizers, numpy,
+  huggingface-hub) (TD-070).
+- 2026-12-20: Embedding package `app/embeddings/`: `EmbeddingModel` interface, `FastEmbedModel`
+  (default `BAAI/bge-small-en-v1.5`, 384 dimensions), a stand-in model for tests, vector
+  checks, per-model HNSW index helpers, and the backfill command
+  `python -m app.embeddings.backfill [--prune]` (TD-071 to TD-074).
+- 2026-12-20: Settings `KNOWRIX_EMBEDDING_PROVIDER`, `_MODEL`, `_BATCH_SIZE`, `_CACHE_DIR`,
+  `_THREADS`; `backend/.models/` (downloaded models) ignored by Git.
+- 2026-12-20: Migration `72fe9ed984fc`: `ix_embeddings_model` and the HNSW index for
+  bge-small.
+- 2026-12-20: `EmbeddingRepository` with a filtered nearest-neighbour query (`nearest_query`).
+- 2026-12-20: Endpoint `GET /api/v1/documents/{id}/embeddings`.
+- 2026-12-20: `experiments/embedding_comparison.py` (Experiment E part 1, EXP-E-1) and
+  `experiments/vector_index_benchmark.sql`.
+- 2026-12-20: 28 new tests (249 in total).
+- 2026-12-20: Phase 7 documentation: TD-070 to TD-074, KI-040 to KI-045, EXP-E-1; Backend
+  Phase 7 report.
 
 ### Changed
 
@@ -131,6 +148,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-20: `/content`, `/chunks` and `/chunks/preview` share one "document is ready" check.
 - 2026-12-20: Project moved to `D:\dev\knowrix`; uv's cache and Docker's disk image
   moved to D: as well (TD-069). Docs updated with the new paths.
+- 2026-12-20: Processing also embeds every chunk; a document becomes `ready` only once every
+  chunk has its vector, and fails with `embedding_failed` otherwise. Versions record
+  `embedding`; `document.processed` audit events record an `embedded` count. Deleting a
+  document now also deletes its embeddings.
+- 2026-12-20: Semantic chunking (and its preview) uses the real embedding model instead of
+  the stand-in (KI-035 fixed). `create_app` accepts an `embedder`.
+- 2026-12-20: Alembic's autogenerate ignores the per-model HNSW indexes
+  (`ix_embeddings_hnsw_*`).
+- 2026-12-20: Claude now builds, tests, documents and commits each phase itself (the user's
+  instruction); the user is asked only for keys, payments and paid choices.
 
 ### Fixed
 
@@ -144,5 +171,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- 2026-12-20: Embeddings are computed locally (no document text leaves the machine);
+  Hugging Face telemetry is off; PyTorch, blocked by Smart App Control, was not installed and
+  Smart App Control stayed on (TD-070).
 - 2026-12-08: Duplicate-text detection compares only the same owner's documents; ingestion
   logs and audit events never contain document text.

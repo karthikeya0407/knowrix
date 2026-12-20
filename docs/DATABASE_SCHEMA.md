@@ -98,7 +98,7 @@ user still has one of them.
 | `storage_path` | varchar(500) | storage key inside the upload folder: `<document id>/<random id><extension>` (TD-042); never returned by the API |
 | `page_count` | integer | optional; set when a PDF has been read (Phase 5) |
 | `text_hash` | varchar(64) | optional; indexed. SHA-256 hex of the cleaned whole text, used to point out the same text in another of the owner's documents (TD-058); cleared when processing fails (Phase 5) |
-| `extracted_metadata` | jsonb | default `{}`. What processing found: `title`, `author`, `created`, `block_count`, `char_count`, `word_count`, `removed_header_footer_lines`, `pages_without_text`, `needs_ocr`, `duplicate_of` (Phase 5, TD-050); `chunk_count` and `chunking` (how the chunks were made: strategy, sizes, metadata-aware, token counter) (Phase 6, TD-060, TD-067) |
+| `extracted_metadata` | jsonb | default `{}`. What processing found: `title`, `author`, `created`, `block_count`, `char_count`, `word_count`, `removed_header_footer_lines`, `pages_without_text`, `needs_ocr`, `duplicate_of` (Phase 5, TD-050); `chunk_count` and `chunking` (how the chunks were made: strategy, sizes, metadata-aware, token counter) (Phase 6, TD-060, TD-067); `embedding` (model, version, dimensions, chunks, truncated, and `backfilled` when the backfill made them) (Phase 7, TD-073) |
 
 `created_at` only. The file's columns never change; the last three are written by processing.
 
@@ -138,7 +138,7 @@ and removed when processing fails (TD-050).
 | `document_version_id` | uuid → `document_versions` | **CASCADE**; indexed |
 | `chunk_index` | integer | `>= 0`; unique per version |
 | `content` | text | the chunk text: exactly the version's whole text from `start_char` to `end_char` (TD-060) |
-| `token_count` | integer | counted with the token counter named in the version's `extracted_metadata.chunking` (`approximate-v1` until Phase 7, TD-063) |
+| `token_count` | integer | counted with the token counter named in the version's `extracted_metadata.chunking` (`approximate-v1`, kept after the Phase 7 measurement, TD-063, KI-034) |
 | `page_number` | integer | optional; the page the chunk starts on (PDF only) |
 | `start_char`, `end_char` | integer | optional in the schema, always set since Phase 6; the same positions as `document_blocks` |
 | `chunk_metadata` | jsonb | default `{}`. Since Phase 6: `section` (heading), `pages` (every page covered) and `block_kinds` (`heading`, `paragraph`, `table`). Called `metadata` in the API, because SQLAlchemy reserves that attribute name on models |
@@ -153,13 +153,23 @@ The full-text search column and index arrive in Phase 9.
 |---|---|---|
 | `chunk_id` | uuid → `chunks` | **CASCADE**; indexed |
 | `model_name` | varchar(200) | |
-| `model_version` | varchar(100) | unique together with `chunk_id` and `model_name` |
+| `model_version` | varchar(100) | unique together with `chunk_id` and `model_name`. For Hugging Face models the snapshot revision (40-character hash) (TD-074) |
 | `dimensions` | integer | `CHECK (vector_dims(embedding) = dimensions)` |
-| `embedding` | vector | pgvector, no fixed size yet |
+| `embedding` | vector | pgvector, any size (one table for every model, TD-071); stored with length 1 |
 
-The vector has no fixed size because the embedding model is chosen in Phase 7. The `CHECK`
-still guarantees every stored vector matches its declared size. The vector index (HNSW or
-IVFFlat) arrives in Phase 7, once the size is fixed.
+**Indexes (Phase 7, migration `72fe9ed984fc`):**
+
+| Index | Definition | Used by |
+|---|---|---|
+| `ix_embeddings_model` | B-tree on (`model_name`, `model_version`) | backfill, pruning, counts per model |
+| `ix_embeddings_hnsw_baai_bge_small_en_v1_5` | `USING hnsw ((embedding::vector(384)) vector_cosine_ops) WITH (m = 16, ef_construction = 64) WHERE model_name = 'BAAI/bge-small-en-v1.5'` | nearest-neighbour search for the default model |
+
+The vector column keeps no fixed size, so each model gets its own **partial expression
+index**: the cast gives HNSW the fixed size it needs, the `WHERE` keeps other models out. A
+search must use the same expression (`app/embeddings/indexing.py`, `vector_expression`) and
+write the model name as a literal value. Adding a model means a migration with its index
+(`create_index_sql(model, dimensions)`). Alembic's autogenerate ignores indexes named
+`ix_embeddings_hnsw_*`, because the SQLAlchemy model cannot describe them.
 
 ### `conversations`
 
@@ -277,6 +287,7 @@ role and email rules are covered by tests in `tests/integration/test_database.py
 | Repositories added in Phase 4 | `app/repositories/documents.py` | `DocumentRepository` (`get_visible` with optional versions and row lock, `list_visible`, `count_visible`, all limited by owner); `DocumentVersionRepository` (`latest_number`, `get_by_hash`, `storage_paths`). `AuditEventRepository.record` gained `target_type` and `target_id` |
 | Repositories added in Phase 5 | `app/repositories/documents.py` | `DocumentVersionRepository.latest` and `find_document_with_text` (same owner only); `DocumentBlockRepository` (`replace`, `list_for_version`, `count_for_version`); `ProcessingJobRepository` (`get_for_update`, `latest_for_version`, `unfinished`, the last two with fresh values and row locks where noted) |
 | Repositories added in Phase 6 | `app/repositories/documents.py` | `ChunkRepository` (`replace`, `list_for_version` in `chunk_index` order, `count_for_version`); `DocumentBlockRepository.all_for_version` (every block, for the chunk preview) |
+| Repositories added in Phase 7 | `app/repositories/embeddings.py` | `EmbeddingRepository`: `add_for_chunks` (replaces a model version's vectors for those chunks), `models_for_version` (counts per model), `chunks_without` and `versions_missing` (for the backfill), `delete_other_models` (pruning), `nearest` (closest chunks of ready documents, newest version only, optional owner, document and content-type filters; `SET LOCAL hnsw.iterative_scan = strict_order` so filters do not empty the result) |
 
 **Transaction rule:** nothing is saved until the caller (a service, since Phase 3) calls
 `await session.commit()`. Repositories only flush, so several repository calls form one unit
@@ -305,12 +316,15 @@ also never sees **data**: the default roles in the second migration were added b
 | `5d4173b6cd21` | 2026-12-06 | Initial schema: 13 tables, `vector` extension |
 | `839f67df9b62` | 2026-12-07 | `refresh_tokens` table; roles `user` and `administrator` |
 | `5ae1e4bc35c6` | 2026-12-08 | `document_blocks` table; `text_hash` (indexed) and `extracted_metadata` on `document_versions` |
+| `72fe9ed984fc` | 2026-12-20 | `ix_embeddings_model`; HNSW index for `BAAI/bge-small-en-v1.5` (written by hand: autogenerate cannot describe it) |
 
 Phase 4 needed **no migration**: the document tables already existed (`alembic check` clean on
 2026-12-07). The Phase 5 migration was autogenerated by the user and matched Claude's tested
 draft apart from its header; `alembic check` was clean afterwards (2026-12-08). Phase 6
 needed **no migration** either: the `chunks` table from the initial schema already had every
-column (`alembic check` clean, revision still `5ae1e4bc35c6`, 2026-12-20).
+column (`alembic check` clean, revision still `5ae1e4bc35c6`, 2026-12-20). The Phase 7
+migration was written by Claude, tested by the test database setup, applied to the
+development database, downgraded and applied again; `alembic check` clean (2026-12-20).
 
 New migration files are formatted and linted by Ruff automatically (`alembic.ini` post-write hooks).
 The test `test_migrations_match_the_models` fails if a model changes without a migration.
@@ -319,6 +333,5 @@ The test `test_migrations_match_the_models` fails if a model changes without a m
 
 | Item | Phase |
 |---|---|
-| Vector index (HNSW / IVFFlat) and fixed vector size | 7 |
 | Full-text search column (`tsvector`) and GIN index | 9 |
 | Repositories for conversations and evaluation (processing jobs and blocks: Phase 5; chunks: Phase 6) | 12, 14 |

@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 6.0, end of Backend Phase 6 (2026-12-20). The system-wide target design is in
+_Version 7.0, end of Backend Phase 7 (2026-12-20). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -45,23 +45,24 @@ backend/
 │   │   ├── files.py                # upload checks: clean name, type by content, size, SHA-256
 │   │   └── storage.py              # FileStorage Protocol (save, load, delete), LocalFileStorage
 │   ├── api/
-│   │   ├── dependencies.py         # SettingsDep (app's settings), CurrentUser, require_role(...)
+│   │   ├── dependencies.py         # SettingsDep (app's settings), EmbedderDep (app's model), CurrentUser, require_role(...)
 │   │   └── v1/
 │   │       ├── router.py           # combines every v1 endpoint group
 │   │       └── endpoints/
 │   │           ├── health.py       # /health, /health/ready
 │   │           ├── auth.py         # /auth/register, /login, /refresh, /logout, /me
-│   │           └── documents.py    # /documents: upload, versions, list, get, status, process, content, chunks, chunks/preview, delete
+│   │           └── documents.py    # /documents: upload, versions, list, get, status, process, content, chunks, chunks/preview, embeddings, delete
 │   ├── schemas/
 │   │   ├── health.py               # HealthResponse, CheckResult, ReadinessResponse
 │   │   ├── auth.py                 # Register/Login/Refresh requests, TokenResponse, UserResponse
 │   │   └── documents.py            # Document(Detail|List|Status|Content|Block|Chunks)Response, DocumentVersionResponse,
-│   │                               # ChunkResponse, ChunkPreviewRequest / Response, ChunkMetricsResponse
+│   │                               # ChunkResponse, ChunkPreviewRequest / Response, ChunkMetricsResponse,
+│   │                               # DocumentEmbeddingsResponse, EmbeddingModelResponse
 │   ├── services/
 │   │   ├── auth.py                 # AuthService: register, login, refresh, logout
 │   │   ├── documents.py            # DocumentService: upload, add_version, get, status, process_again, get_content,
-│   │   │                           # get_chunks, preview_chunks, list, delete
-│   │   └── ingestion.py            # IngestionRunner (one background run: read, chunk, save), recover_interrupted_jobs
+│   │   │                           # get_chunks, preview_chunks, get_embeddings, list, delete
+│   │   └── ingestion.py            # IngestionRunner (one background run: read, chunk, embed, save), recover_interrupted_jobs
 │   ├── db/
 │   │   ├── interface.py            # Database Protocol (ping, close, session_factory) + attach_database()
 │   │   ├── postgres.py             # PostgresDatabase: async engine, pool, session factory
@@ -80,7 +81,8 @@ backend/
 │       ├── users.py                # RoleRepository, UserRepository (get_by_email, get_with_role)
 │       ├── tokens.py               # RefreshTokenRepository (locked lookup, revoke a family)
 │       ├── audit.py                # AuditEventRepository.record (with target type and ID)
-│       └── documents.py            # Document (owner-limited), DocumentVersion, DocumentBlock, Chunk, ProcessingJob repositories
+│       ├── documents.py            # Document (owner-limited), DocumentVersion, DocumentBlock, Chunk, ProcessingJob repositories
+│       └── embeddings.py           # EmbeddingRepository (store, counts per model, backfill queries, prune, nearest), nearest_query
 │   └── ingestion/                  # no database, no web framework: bytes in, blocks out
 │       ├── results.py              # Block, ParsedDocument, IngestionError and its subclasses
 │       ├── cleaning.py             # normalize_text, unwrap_lines, page numbers, repeated lines
@@ -96,11 +98,19 @@ backend/
 │       ├── embeddings.py           # Embedder Protocol, HashingEmbedder (stand-in), cosine_similarity
 │       ├── engine.py               # chunk_blocks: groups, units, topic changes, packing with overlap
 │       └── metrics.py              # measure: sizes, sentence ends, split tables, mixed sections, overlap, coverage
+│   └── embeddings/                 # embedding models and vector index helpers (no web framework)
+│       ├── base.py                 # EmbeddingModel Protocol, EmbeddingSpec, EmbeddingError, ChunkingEmbedder adapter
+│       ├── fastembed_model.py      # FastEmbedModel: ONNX model loaded on first use, revision as version, own tokenizer
+│       ├── hashing.py              # HashingEmbeddingModel: stand-in for tests (no download)
+│       ├── factory.py              # create_embedding_model(settings)
+│       ├── validation.py           # validate_vectors (count, size, finite, non-zero, length 1), in_batches
+│       ├── indexing.py             # per-model HNSW index name and SQL, vector_expression
+│       └── backfill.py             # backfill(...) and the CLI: `uv run python -m app.embeddings.backfill [--prune]`
 ├── alembic/
-│   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows
+│   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows; ignores ix_embeddings_hnsw_*
 │   ├── script.py.mako              # template for new migrations
 │   └── versions/                   # 5d4173b6cd21 (initial schema), 839f67df9b62 (refresh tokens, roles),
-│                                   # 5ae1e4bc35c6 (document blocks)
+│                                   # 5ae1e4bc35c6 (document blocks), 72fe9ed984fc (embedding indexes)
 ├── alembic.ini                     # Alembic settings (no database URL), Ruff post-write hooks
 ├── tests/
 │   ├── conftest.py                 # settings, database (fake), app, client fixtures
@@ -115,18 +125,23 @@ backend/
 │   ├── test_cleaning.py            # 19 tests
 │   ├── test_parsers.py             # 29 tests
 │   ├── test_chunking.py            # 44 tests
+│   ├── test_embedding_engine.py    # 17 tests (one uses the real model if downloaded)
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 9 tests
 │       ├── test_auth.py            # 15 tests
 │       ├── test_documents.py       # 17 tests
 │       ├── test_ingestion.py       # 18 tests
-│       └── test_chunks.py          # 11 tests
+│       ├── test_chunks.py          # 11 tests
+│       └── test_embeddings.py      # 11 tests
 ├── experiments/
-│   └── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
+│   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
+│   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
+│   └── vector_index_benchmark.sql  # HNSW vs IVFFlat vs exact search (run with psql in knowrix_scratch)
 ├── .env.example                    # documented configuration template (committed)
 ├── .env                            # local configuration (ignored by Git)
 ├── uploads/                        # uploaded files, created on the first upload (ignored by Git)
+├── .models/                        # downloaded embedding models, created on first use (ignored by Git)
 ├── .python-version                 # 3.12
 ├── pyproject.toml                  # dependencies, pytest and Ruff settings
 └── uv.lock                         # exact dependency versions
@@ -134,7 +149,7 @@ backend/
 Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: `embeddings/` (7), `retrieval/` (8–11), `generation/`
+Planned additions follow the modules in the master instruction: `retrieval/` (8–11), `generation/`
 (12–13), `evaluation/` (14), `workers/` (15).
 
 ## Request lifecycle
@@ -158,11 +173,13 @@ Every log line written during the request carries the same `request_id`, because
 
 ## Application lifecycle
 
-- **`create_app(settings, database=None, storage=None)`:** configures logging, builds the
-  FastAPI app, stores settings on `app.state.settings` (read by `SettingsDep`, TD-048), creates
-  `app.state.readiness_checks`, attaches the database (`PostgresDatabase` unless a test passes
-  a fake) and the file storage (`LocalFileStorage(settings.upload_dir)` unless a test passes
-  its own), adds middleware, registers exception handlers and mounts the v1 router.
+- **`create_app(settings, database=None, storage=None, embedder=None)`:** configures logging,
+  builds the FastAPI app, stores settings on `app.state.settings` (read by `SettingsDep`,
+  TD-048), creates `app.state.readiness_checks`, attaches the database (`PostgresDatabase`
+  unless a test passes a fake), the file storage (`LocalFileStorage(settings.upload_dir)`
+  unless a test passes its own) and the embedding model (`create_embedding_model(settings)`
+  unless a test passes one; nothing is loaded until first use), adds middleware, registers
+  exception handlers and mounts the v1 router.
 - **Connections are lazy:** creating the engine does not connect. The first query opens a
   pooled connection, so the app starts even while the database is down (readiness then
   reports 503 until it is back).
@@ -292,9 +309,39 @@ POST /documents/{id}/chunks/preview  ─► DocumentService.preview_chunks: stor
 |---|---|
 | `app/chunking/` | Pure chunking: no database, no FastAPI; used by the runner, the preview and the experiment script (TD-060) |
 | `ChunkingConfig` | One configuration for every strategy; `describe()` is saved with each version's chunks (TD-060, TD-066) |
-| `TokenCounter`, `Embedder` | Protocols, so the Phase 7 tokenizer and embedding model plug in without changing the engine (TD-063, TD-065) |
+| `TokenCounter`, `Embedder` | Protocols, so other counters and models plug in without changing the engine (TD-063, TD-065); since Phase 7 the semantic strategy gets the real model through `ChunkingEmbedder` |
 | `measure` | Chunk-shape metrics for the preview and Experiment D; not search quality (TD-068) |
 | `DocumentService._ready_version` | One check for "the document is ready" shared by content, chunks and preview (409 otherwise) |
+
+## Embeddings (Phase 7)
+
+```
+IngestionRunner._extract ─► worker thread: _read_chunk_and_embed
+     ├─► extract_document, chunk_blocks (semantic: ChunkingEmbedder(app.state.embedder))
+     ├─► embedder.spec()            model name, revision, dimensions (loads the model once)
+     ├─► embedder.embed_documents   batches of KNOWRIX_EMBEDDING_BATCH_SIZE
+     ├─► validate_vectors           one per chunk, right size, finite, non-zero → length 1
+     └─► embedder.count_tokens      chunks over the model's limit → "truncated"
+     (EmbeddingError → job failed: embedding_failed, nothing saved)
+IngestionRunner._finish ─► chunks.replace ─► EmbeddingRepository.add_for_chunks ─►
+                           metadata.embedding ─► document ready ─► audit (embedded) ─► commit
+
+GET /documents/{id}/embeddings ─► DocumentService.get_embeddings: current model, counts per model
+EmbeddingRepository.nearest    ─► SET LOCAL hnsw.iterative_scan ─► nearest_query: chunks of
+                                  ready documents, newest version, owner/document/type filters,
+                                  ORDER BY embedding::vector(N) <=> query (per-model HNSW index)
+python -m app.embeddings.backfill [--prune] ─► versions_missing ─► per document: lock,
+                                  chunks_without, embed, validate, store, audit, commit
+```
+
+| Piece | Role |
+|---|---|
+| `EmbeddingModel` Protocol | `spec()`, `embed_documents`, `embed_query`, `count_tokens`, `max_tokens`: anything that embeds text plugs in (TD-072) |
+| `FastEmbedModel` | ONNX model through fastembed (TD-070); loaded lazily behind a lock; version = Hugging Face revision (TD-074) |
+| `HashingEmbeddingModel` | Stand-in for tests (`KNOWRIX_EMBEDDING_PROVIDER=hashing`): no download, deterministic |
+| `app.state.embedder` | One model per process, shared by requests and background runs (`EmbedderDep`) |
+| `indexing.py` | Index name, index SQL and the search expression for a model, kept in one place so they always match (TD-071) |
+| `nearest_query` | The search query, separate from the session so tests can `EXPLAIN` it; Phase 8's search endpoint builds on it |
 
 ## Configuration
 
@@ -329,6 +376,11 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_CHUNK_SIZE_TOKENS` | `512` | 32 – 8192 |
 | `KNOWRIX_CHUNK_OVERLAP_TOKENS` | `64` | ≥ 0 and smaller than the chunk size (checked at startup) |
 | `KNOWRIX_CHUNKING_METADATA_AWARE` | `true` | bool: never mix sections, keep tables that fit whole (TD-062) |
+| `KNOWRIX_EMBEDDING_PROVIDER` | `fastembed` | `fastembed` (real models), `hashing` (stand-in for tests) (TD-072) |
+| `KNOWRIX_EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | any model fastembed supports; a new model needs a migration with its HNSW index (TD-071, TD-074) |
+| `KNOWRIX_EMBEDDING_BATCH_SIZE` | `32` | 1 – 512 |
+| `KNOWRIX_EMBEDDING_CACHE_DIR` | `.models` | folder for downloaded models; relative paths are inside `backend/` |
+| `KNOWRIX_EMBEDDING_THREADS` | unset | 1 – 64; unset lets ONNX Runtime decide (6 gave no gain here, EXP-E-1) |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -350,7 +402,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 6
+## Design principles applied in Phases 1 to 7
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.

@@ -430,8 +430,78 @@ passed. `alembic check`: no new upgrade operations; `alembic current`: `5ae1e4bc
 | Live server on port 8001, checked by Claude with HTTP requests from a script (a throwaway account whose random password was never shown or kept) | ✅ 2026-12-20: a two-section Markdown handbook → `ready`; `GET /chunks` 200 with 2 chunks (one per section, the table whole, positions 0–176 and 178–309) and the default `chunking` description; fixed 32-token preview 200 (3 chunks, max 32, coverage 1.0, 1 section crossing); stored chunks unchanged afterwards; overlap = size → 422; another user 404; no login 401; delete 204, then chunks 404 |
 | Staged diff before the commit: no `.env`, `uploads` or `.vscode`; no real secret value; no tokens; no private email | ✅ 2026-12-20 (the scan script was first found to skip staged files and was fixed; the one match, the public environment name, is not a secret) |
 
+## Backend Phase 7 results
+
+Windows 11, Python 3.12.10, pytest 9.2.0, PostgreSQL 18.7 with pgvector 0.8.7 in Docker.
+New dependency: `fastembed` 0.10.0 (with `onnxruntime` 1.32.0, `tokenizers`, `numpy`).
+Everything in this phase was written, run and checked by Claude (the user's instruction of
+2026-12-20).
+
+| Run | Result |
+|---|---|
+| 2026-12-20, first full run with embedding in ingestion | 1 failure: the stand-in model gave an all-zero vector for a text of only common words ("One. Two."), which the new checks rightly refused. Fixed in the stand-in (one fixed direction per text when no word counts); the real model never gives zeros |
+| 2026-12-20, new integration tests, first run | 2 problems in the tests themselves: an "unreadable newer version" was refused at upload (415), so the test now marks a document as processing directly; and the index test asked for an async fixture without `@pytest.mark.anyio`. Then the `EXPLAIN` test: `prefix_with` put `EXPLAIN` after `SELECT`, and with few rows PostgreSQL sorted instead of using the index, so the test compiles the real query, sends the vector as text and disables sorting |
+| 2026-12-20, full suite | Collection error: two files named `test_embeddings.py` (unit and integration). The unit file is now `test_embedding_engine.py` |
+| 2026-12-20, final | **249 passed, 0 failed, 0 skipped** in 27.62 s (33.45 s in the last run before the commit) |
+| 2026-12-20, fast tests only (`-m "not integration"`) | 168 passed, 81 deselected in 3.49 s |
+
+### Test design added in Phase 7
+
+- Tests never download a model. Both test settings use `embedding_provider="hashing"`, the
+  stand-in model (256 dimensions). The one test of the real model
+  (`test_default_model_embeds_related_texts_closer_together`) is **skipped** when bge-small is
+  not already in `backend/.models`; it ran (and passed) on this machine.
+- `tests/integration/test_embeddings.py` adds test-only routes that read stored vectors (count,
+  model, version, length) straight from the database, run the backfill, change a document's
+  status, and call `EmbeddingRepository.nearest`, so the real repository code is tested
+  through the app's own sessions.
+- Model failures are tested with two small subclasses of the stand-in: one returns vectors one
+  value too short, one cannot be loaded.
+- The HNSW index is checked twice: its definition in `pg_indexes`, and the planner choosing it
+  for the real `nearest_query` (compiled by SQLAlchemy, then `EXPLAIN`ed).
+
+### New tests
+
+| File | Test | Checks | Result |
+|---|---|---|---|
+| test_embedding_engine.py | `test_vectors_are_scaled_to_length_one`, `test_unusable_vectors_are_refused` (5 cases), `test_items_are_split_into_batches_in_order` | vector checks: count, size, NaN, infinity, all zeros; normalising; batching (TD-073) | ✅ × 7 |
+| test_embedding_engine.py | `test_stand_in_model_is_repeatable_and_has_its_own_spec`, `test_stand_in_model_never_returns_a_zero_vector`, `test_chunking_can_use_any_embedding_model` | the stand-in model and the chunking adapter | ✅ × 3 |
+| test_embedding_engine.py | `test_index_name_comes_from_the_model_name`, `test_migration_creates_exactly_the_index_the_helper_describes`, `test_index_sql_quotes_the_model_name_and_checks_the_size` | index names and SQL; the migration's SQL equals the helper's (TD-071) | ✅ × 3 |
+| test_embedding_engine.py | `test_settings_choose_the_model`, `test_default_settings_use_the_small_bge_model`, `test_unsupported_model_is_reported_on_first_use_not_at_startup` | the factory and settings (TD-072) | ✅ × 3 |
+| test_embedding_engine.py | `test_default_model_embeds_related_texts_closer_together` | the real bge-small: 384 dimensions, a 40-character revision as version, limit 512, related sentences closer than unrelated ones, token counts not cut at the limit | ✅ (skips without the model files) |
+| integration/test_embeddings.py | `test_every_chunk_gets_one_vector_of_length_one` | one vector per chunk, model, version, size, length 1 | ✅ |
+| integration/test_embeddings.py | `test_embedding_status_reports_the_model_and_the_counts`, `test_embedding_status_follows_the_document_rules` | `GET /embeddings` body; another user 404, no login 401, unknown 404 | ✅ × 2 |
+| integration/test_embeddings.py | `test_processing_again_replaces_the_vectors`, `test_deleting_a_document_deletes_its_vectors` | vectors follow the chunks | ✅ × 2 |
+| integration/test_embeddings.py | `test_document_fails_with_a_clear_reason_when_it_cannot_be_embedded` (2 cases) | wrong-size vectors and a model that cannot load → `failed` with `embedding_failed`'s message; no chunks left without vectors | ✅ × 2 |
+| integration/test_embeddings.py | `test_backfill_embeds_older_documents_after_a_model_change` | new model version → `complete: false` → backfill → complete, `backfilled: true`; a second run does nothing; `--prune` leaves only the new version (TD-074) | ✅ |
+| integration/test_embeddings.py | `test_search_finds_the_closest_chunk_within_the_callers_documents`, `test_search_uses_only_the_newest_version_of_ready_documents` | nearest chunks ordered by distance; another user's documents never found; document and content-type filters; old versions and documents that are not ready left out | ✅ × 2 |
+| integration/test_embeddings.py | `test_vector_index_exists_and_is_used_for_the_default_model` | the HNSW index definition; the planner uses it for the search query | ✅ |
+
+**Changed tests:** both test settings choose the stand-in model; `integration/test_ingestion.py`
+passes the app's model to its job route, and the audit details of `document.processed` now
+include `"embedded": 1`. All 221 earlier tests still pass.
+
+**Static checks:** `ruff format --check .`: 95 files already formatted. `ruff check .`: all
+checks passed. `alembic check`: no new upgrade operations; `alembic current`:
+`72fe9ed984fc (head)`; the migration was also downgraded and applied again on the development
+database.
+
+### Manual verification (Backend Phase 7)
+
+| Check | Result |
+|---|---|
+| Live server on port 8001 with the **real** model, checked by Claude with HTTP requests from a script (a throwaway account whose random password was never shown or kept) | ✅ 2026-12-20: `docs/ARCHITECTURE.md` uploaded as Markdown → `ready` in 2.2 s (model loaded on first use); `GET /embeddings` 200: `BAAI/bge-small-en-v1.5`, 384 dimensions, revision `aa8f8b060e…`, 7 chunks, 7 embedded, complete, 0 truncated, 1 model; a semantic preview with the real model 200 (12 chunks); another user 404; no login 401; delete 204, then 404. The server log had no errors; the three warnings are the expected 404/401 answers |
+| Backfill command on the development database | ✅ runs and reports "0 chunks embedded in 0 documents" (its only document was uploaded before Phase 5 and never processed) |
+| Experiment E part 1 and the vector index benchmark | ✅ recorded in EXPERIMENT_LOG EXP-E-1 and PERFORMANCE_REPORT |
+| Staged diff before the commit: no `.env`, `.models` or `.vscode`; no real secret value; no tokens; no private email | ✅ 2026-12-20 (two matches, the public environment name and log format, are setting words, not secrets) |
+
 ## Gaps
 
+- Not tested automatically in Phase 7: a real model download (tests never use the network),
+  embedding speed on large documents (measured once in EXP-E-1, not in tests), two
+  processing runs embedding at the same moment (the model is loaded once behind a lock and its
+  ONNX Runtime session is shared, which ONNX Runtime allows; reviewed in code), and `hnsw.ef_search` settings (the parameter is passed through, not measured
+  against results; Phase 8).
 - Not tested automatically in Phase 4: two versions uploaded at the same moment (the row lock),
   a failed file removal after a delete (the warning path), removal of the saved file when the
   commit fails, and DOCX and HTML uploads through HTTP (both are checked at the

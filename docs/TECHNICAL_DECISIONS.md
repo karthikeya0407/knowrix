@@ -730,6 +730,9 @@ only with a new entry that explains the reason and the migration impact.
 - **Limit:** how close it is to a real tokenizer is not measured (KNOWN_ISSUES KI-034). The
   counter's name is saved with every version's chunks, so chunks counted the old way can be
   found and made again in Phase 7.
+- **Measured in Phase 7 (EXP-E-1):** the embedding models' tokenizers count 4.4% fewer
+  tokens than `approximate-v1` on the project's docs, so it errs on the safe side. It stays
+  the chunking counter; the model's tokenizer counts only the truncated chunks (KI-034).
 
 ## TD-064: A rule-based sentence splitter
 
@@ -757,7 +760,8 @@ only with a new entry that explains the reason and the migration impact.
 - **Stand-in embedder:** `HashingEmbedder` (bag of words hashed into 256 numbers, stop words
   removed). It needs no library and finds changes in vocabulary, not in meaning
   (KNOWN_ISSUES KI-035). The real embedding model replaces it in Phase 7, and Experiment D is
-  run again.
+  run again. **Done in Phase 7** (TD-073): semantic chunking uses the real model; Experiment D
+  runs again with search quality in Phase 8.
 - **Cost:** about 2.5 times slower than the other strategies (EXP-D-1), still well under a
   second for the whole 74,000-token test corpus.
 
@@ -771,8 +775,8 @@ only with a new entry that explains the reason and the migration impact.
   splits no tables and mixes no sections; 512 is a common input size for embedding models and
   leaves room for several chunks in a language model's context.
 - **Provisional:** the experiment measured the shape of chunks, not search quality. The
-  defaults are checked again with Recall@K and MRR when retrieval exists (Phase 8), and with
-  the real token counter (Phase 7). Changing them applies to documents processed afterwards;
+  defaults are checked again with Recall@K and MRR when retrieval exists (Phase 8). The token
+  counter was checked in Phase 7: 512 approximate tokens are about 490 real ones (EXP-E-1). Changing them applies to documents processed afterwards;
   the saved `chunking` description shows which settings each version used.
 
 ## TD-067: Chunks are made in the ingestion job, before the document is ready
@@ -830,11 +834,112 @@ only with a new entry that explains the reason and the migration impact.
 - **Alternatives:** freeing C: only (not enough for Phase 7); moving only Docker's disk
   (packages and models would still fill C:).
 
+## TD-070: Embeddings run on ONNX Runtime (fastembed), not PyTorch
+
+- **Date:** 2026-12-20 (Phase 7)
+- **Decision:** run Hugging Face embedding models with **fastembed 0.10** on **ONNX Runtime
+  1.32** (CPU). Dependency added: `fastembed` (it brings `onnxruntime`, `tokenizers`,
+  `huggingface-hub`, `numpy`; the environment grew by about 140 MB).
+- **Reason:** the master instruction names Sentence Transformers, which needs PyTorch. Tested
+  first in a throwaway environment (`sentence-transformers 6.3.0`, `torch 2.16.0+cpu`, 891 MB):
+  **Smart App Control blocked PyTorch's core library** (`torch._C`: "An Application Control
+  policy has blocked this file") on both tries. Smart App Control stays on (security rule), so
+  PyTorch cannot run on this machine. fastembed runs the same models from ONNX exports;
+  `onnxruntime`, `tokenizers` and `fastembed` loaded on both tries, in the throwaway
+  environment and in the project. fastembed also offers cross-encoder rerankers (Phase 11).
+- **Alternatives:** sentence-transformers (blocked, above); plain `onnxruntime` +
+  `tokenizers` with our own pooling (more code to get right per model); a hosted embedding API
+  (costs money, sends document text out, needs a key).
+- **CPU, not GPU:** `onnxruntime-gpu` would need the CUDA libraries (several GB) and another
+  Smart App Control test; CPU speed was measured instead (EXP-E-1) and is enough for now. The
+  pending decision "CPU vs GPU for embeddings" is decided: **CPU**.
+
+## TD-071: One `embeddings` table for every model; one partial HNSW index per model
+
+- **Date:** 2026-12-20 (Phase 7)
+- **Decision:** keep the Phase 2 table (`chunk_id`, `model_name`, `model_version`,
+  `dimensions`, `embedding vector` of any size, unique per chunk and model version, check that
+  the vector has `dimensions` values). Each model gets a **partial expression HNSW index**:
+  `USING hnsw ((embedding::vector(N)) vector_cosine_ops) WHERE model_name = '…'`, created by a
+  migration. Migration `72fe9ed984fc` adds it for `BAAI/bge-small-en-v1.5` (N = 384, pgvector's
+  default `m = 16`, `ef_construction = 64`) and a B-tree index on (`model_name`,
+  `model_version`). `app/embeddings/indexing.py` builds the index SQL and the matching search
+  expression; a test checks the migration's SQL against it. Alembic's autogenerate ignores
+  these indexes (`include_object` in `env.py`), because SQLAlchemy models cannot describe them.
+- **Reason:** HNSW needs one fixed size, but different models make different sizes. A table
+  per model would mean new tables, models and queries for every model; one table with a
+  partial index per model keeps everything else unchanged when a model is added. Searches
+  write the model condition as literal values (`literal_execute`), because PostgreSQL can use
+  a partial index only when it sees the value at planning time.
+- **Measured (PERFORMANCE_REPORT, Phase 7):** on 20,000 synthetic 384-dimension vectors in
+  overlapping clusters, HNSW (`m = 16`, `ef_construction = 64`, `ef_search = 40`) found 100% of
+  the exact top 10 at 0.62 ms p50 / 0.86 ms p95, against 7.9 ms for exact search; IVFFlat (141
+  lists) was faster with 1 probe (0.09 ms) but found only 85–92%, and 97.6% with 10 probes at
+  0.55 ms. Building took 4.6 s (HNSW) and 0.9 s (IVFFlat). With sorting disabled the planner
+  uses the index for the real search query (test
+  `test_vector_index_exists_and_is_used_for_the_default_model`); with very few rows it rightly
+  prefers sorting (KNOWN_ISSUES KI-040).
+- **Alternatives:** IVFFlat (lower recall at the same speed above, and it must be built after
+  the data exists, because its lists are learned from the rows; HNSW works from an empty
+  table); a fixed `vector(384)` column (a model change would need a table rewrite); a table
+  per model.
+
+## TD-072: Default embedding model `BAAI/bge-small-en-v1.5`
+
+- **Date:** 2026-12-20 (Phase 7)
+- **Decision:** default `KNOWRIX_EMBEDDING_MODEL=BAAI/bge-small-en-v1.5` (384 dimensions,
+  512-token input limit, MIT licence, 67 MB quantized ONNX file). Settings:
+  `KNOWRIX_EMBEDDING_PROVIDER` (`fastembed`, or `hashing` for tests), `_MODEL`, `_BATCH_SIZE`
+  (32), `_CACHE_DIR` (`.models`, ignored by Git), `_THREADS` (unset = ONNX Runtime decides).
+- **Reason (EXP-E-1, 399 chunks of the project's docs):** its 512-token limit fits the
+  512-token chunks (2 of 399 chunks exceed it); `all-MiniLM-L6-v2` is 3× faster but cuts off
+  146 of 399 chunks (limit 256); `bge-base-en-v1.5` is 3× slower with twice the storage
+  (768 dimensions); `snowflake-arctic-embed-s` has the same size and speed. Which of these
+  finds the right chunks best is **not measured yet** (Experiment E part 2, Phase 8, with a
+  question set); the default may change then.
+- **Model files:** downloaded from Hugging Face on first use (by fastembed from the
+  `Qdrant/bge-small-en-v1.5-onnx-Q` repository). Hugging Face telemetry and its Windows symlink
+  warning are switched off in `app/embeddings/fastembed_model.py`.
+
+## TD-073: Chunks are embedded in the ingestion job; a document is ready only with vectors
+
+- **Date:** 2026-12-20 (Phase 7)
+- **Decision:** after chunking, the same background run embeds every chunk (in the worker
+  thread), checks the vectors (`validation.validate_vectors`: one per chunk, the model's size,
+  no NaN or infinity, not all zeros) and scales them to length 1, then saves chunks and vectors
+  in one transaction. If the model cannot be loaded or its vectors fail the checks, the job
+  fails with `embedding_failed` and nothing half-done is kept. The version records
+  `extracted_metadata.embedding` (model, version, dimensions, chunks, truncated) and the audit
+  event `document.processed` gets `embedded`. The semantic chunking strategy (and its preview)
+  now uses the same model (KNOWN_ISSUES KI-035).
+- **Reason:** search must never see a ready document with missing vectors ("generated and
+  stored consistently"). One model instance per process (`app.state.embedder`, loaded on first
+  use behind a lock) avoids loading it per request.
+- **Alternatives:** a separate embedding job (`JobType.EMBEDDING` exists): more states for the
+  same result until Phase 15 moves processing to Celery workers; embedding on the event loop
+  (would block every request for seconds).
+
+## TD-074: Embedding versions and model replacement
+
+- **Date:** 2026-12-20 (Phase 7)
+- **Decision:** a vector's version is (`model_name`, `model_version`, `dimensions`), where
+  `model_version` is the **revision of the downloaded Hugging Face snapshot** (40-character
+  commit hash), so a silently updated model is a new version. Search uses only vectors of the
+  current version. Replacing the model: change `KNOWRIX_EMBEDDING_MODEL`, add a migration with
+  its HNSW index (TD-071), run `uv run python -m app.embeddings.backfill` (embeds the newest
+  version of every ready document that lacks the current model's vectors, one document per
+  transaction, audited as `document.embedded`), then `--prune` to delete other models'
+  vectors. `GET /documents/{id}/embeddings` shows the progress (`complete`).
+- **Reason:** "support model replacement without rewriting the application": no code change,
+  old vectors keep working until the new ones exist, and every vector says which model made it.
+- **Alternatives:** re-processing every document (re-reads every file; slower and needs the
+  files); deleting old vectors immediately (search would be empty until the backfill ends).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |
 |---|---|
-| CPU vs GPU for embeddings and reranking | 7 |
+| CPU vs GPU for reranking | 11 |
 | Sparse retrieval implementation (PostgreSQL FTS vs true BM25) | 9 |
 | LLM provider and model | 12 |
 | Trace storage backend (e.g. Grafana Tempo, Jaeger) | 17 |
@@ -845,4 +950,6 @@ Decided: repository visibility is **public** (Phase 0); async SQLAlchemy with ps
 and the password-hashing library (TD-034) (Phase 3); file storage for uploads (TD-042)
 (Phase 4); parsing libraries (TD-049) and in-server background processing until Phase 15
 (TD-055) (Phase 5); chunking strategies and defaults (TD-061, TD-066), token counting (TD-063) and
-semantic chunking against an embedder interface (TD-065) (Phase 6).
+semantic chunking against an embedder interface (TD-065) (Phase 6); embedding runtime, CPU
+(TD-070), vector storage and indexes (TD-071) and the default embedding model (TD-072)
+(Phase 7).

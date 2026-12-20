@@ -30,7 +30,7 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 | B | Dense-only vs hybrid retrieval | Not run |
 | C | Hybrid vs hybrid + reranking | Not run |
 | D | Chunking strategies | Part 1 run (chunk shape, EXP-D-1); part 2 (search quality) in Phase 8 |
-| E | Embedding models | Not run |
+| E | Embedding models | Part 1 run (speed, size, input limits, EXP-E-1); part 2 (search quality) in Phase 8 |
 | F | Top-K values | Not run |
 | G | RRF parameters | Not run |
 | H | Reranking candidate sizes | Not run |
@@ -138,3 +138,65 @@ token usage, cost, observations and conclusion, so it can be reproduced.
   question set (Phases 8 and 14), the real token counter and a real embedding model for
   semantic chunking (Phase 7).
 
+## EXP-E-1: Embedding models on this machine (speed, size, input limits)
+
+- **Date:** 2026-12-20 (run by Claude)
+- **Phase:** Backend Phase 7
+- **Git commit:** code `c5b29ba` (`backend/experiments/embedding_comparison.py`); corpus from
+  commit `e35f084`
+- **Dataset version:** the project's own documentation at `e35f084`: the 22 Markdown files of
+  `docs/`, read with the real ingestion pipeline and chunked with the default settings
+  (recursive, 512 tokens, 64 overlap, metadata-aware, `approximate-v1`): **399 chunks, 95,944
+  approximate tokens**.
+- **Question:** which embedding models can run here (TD-070), how fast, how big, and do their
+  input limits fit the chunks? And how far is the approximate token counter from the models'
+  own tokenizers (KNOWN_ISSUES KI-034)?
+- **Configurations compared:** four models from fastembed's list, all ONNX on the CPU, batch
+  32, ONNX Runtime's default threads: `BAAI/bge-small-en-v1.5` (quantized),
+  `sentence-transformers/all-MiniLM-L6-v2`, `snowflake/snowflake-arctic-embed-s`,
+  `BAAI/bge-base-en-v1.5` (quantized). Downloaded once from Hugging Face (488 MB in total in
+  `backend/.models`).
+- **Metrics:**
+  - *Load s:* loading the downloaded model. *Embed s:* embedding all 399 chunks, best of 3.
+  - *Real tokens:* chunk length in the model's own tokenizer, without cutting at the limit.
+  - *Real / approx:* total real tokens divided by total approximate tokens.
+  - *Over limit:* chunks longer than the model reads; it sees only their beginning.
+  - *Bytes/vector:* pgvector storage, 4 bytes per dimension plus an 8-byte header.
+
+| Model | Dims | Limit | Load s | Embed s | Chunks/s | Real tokens mean | p95 | Real / approx | Over limit | Bytes/vector |
+|---|---|---|---|---|---|---|---|---|---|---|
+| BAAI/bge-small-en-v1.5 | 384 | 512 | 0.22 | 20.6 | 19.4 | 229.9 | 474 | 0.956 | 2 | 1544 |
+| sentence-transformers/all-MiniLM-L6-v2 | 384 | 256 | 0.12 | 6.7 | 59.5 | 229.9 | 474 | 0.956 | 146 | 1544 |
+| snowflake/snowflake-arctic-embed-s | 384 | 512 | 0.23 | 18.87 | 21.1 | 229.9 | 474 | 0.956 | 2 | 1544 |
+| BAAI/bge-base-en-v1.5 | 768 | 512 | 0.48 | 62.26 | 6.4 | 229.9 | 474 | 0.956 | 2 | 3080 |
+
+- **Latency:** see *Embed s*: about 52 ms per chunk for bge-small (AMD Ryzen 7 7445HS, 6 cores
+  / 12 threads, Windows 11, Python 3.12.10, onnxruntime 1.32.0). Repeat runs of bge-small on
+  the same 399 chunks gave 13.8–14.7 chunks/s later the same day, so single numbers vary by
+  about 30%.
+- **Follow-up measurements (bge-small, same chunks):**
+  - *Threads:* 6 threads (one per core) against the default, alternating, two rounds:
+    14.2 and 14.1 against 14.7 and 13.8 chunks/s, so no difference; the default stays
+    (`KNOWRIX_EMBEDDING_THREADS` unset). A first, shorter test had suggested 6 threads were
+    38% faster; the longer one did not confirm it.
+  - *Sorting chunks by length before batching* (less padding): 20.1 s against 21.4 s at batch
+    8, 20.7 s against 21.0 s at batch 32, a gain of under 5%; not adopted.
+  - *Batching changes nothing:* vectors from batch 32 and from one text at a time were
+    identical (largest difference 0.0).
+- **Token usage and cost:** none; everything runs locally. Downloads: 488 MB once.
+- **Observations:**
+  - **All four tokenizers count the same** on this English text (they share the BERT
+    vocabulary): 229.9 tokens per chunk on average, 4.4% fewer than the approximate counter.
+    The approximate counter errs on the safe side, so 512-token chunks fit 512-token models.
+  - **all-MiniLM-L6-v2 is 3× faster but reads only 256 tokens:** 146 of 399 chunks (37%)
+    would be cut off. With this model the chunks would have to be about half as big.
+  - **bge-small and snowflake-arctic-embed-s are alike** in size, speed and limit.
+  - **bge-base is 3× slower** than bge-small and needs twice the storage per vector.
+  - Loading a downloaded model takes under half a second; the first download takes seconds
+    (67 MB for bge-small).
+- **Conclusion:** keep **BAAI/bge-small-en-v1.5** as the default (TD-072): it reads whole
+  default chunks (2 of 399 exceed the limit), embeds the whole 96,000-token corpus in 20–29 s,
+  and is small to store. Keep the approximate token counter for chunking
+  (KI-034). **Search quality is not measured here**: Experiment E part 2 (Phase 8) compares
+  bge-small, snowflake-arctic-embed-s and bge-base on a question set with Recall@K, MRR and
+  NDCG@K before the default is final.

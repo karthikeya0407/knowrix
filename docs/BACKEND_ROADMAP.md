@@ -13,8 +13,8 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 3 | Authentication and Authorization | Registration, login, access/refresh tokens, roles | Complete (approved 2026-12-07) |
 | 4 | Document Management API | Upload, list, get, delete, versioning, ownership checks | Complete (approved 2026-12-08) |
 | 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | Complete (approved 2026-12-08) |
-| 6 | Intelligent Chunking Engine | Configurable, measured chunking strategies | Complete, awaiting approval (2026-12-20) |
-| 7 | Embedding Engine and Vector Storage | Versioned embeddings in pgvector | Not started |
+| 6 | Intelligent Chunking Engine | Configurable, measured chunking strategies | Complete (2026-12-20; the user then told Claude to carry on through the phases) |
+| 7 | Embedding Engine and Vector Storage | Versioned embeddings in pgvector | Complete (2026-12-20, built by Claude) |
 | 8 | Dense Retrieval Engine | Semantic search with Recall@K, Precision@K, MRR, NDCG@K | Not started |
 | 9 | Sparse Retrieval Engine | PostgreSQL full-text / BM25-style search | Not started |
 | 10 | Hybrid Retrieval and RRF | Benchmarked dense + sparse fusion | Not started |
@@ -95,25 +95,32 @@ configurations, recorded in EXPERIMENT_LOG); 55 new tests (221 in total); no mig
 needed; documentation.
 Report: [phase-reports/BACKEND_PHASE_6_REPORT.md](phase-reports/BACKEND_PHASE_6_REPORT.md).
 
-## Phase 7 preview
+## Phase 7 scope (delivered)
 
-- **Builds on Phase 6:** every `ready` version has chunks with exact positions, and records
-  how they were made (`chunking`, including the token counter). The `TokenCounter` and
-  `Embedder` interfaces are where the real model plugs in.
-- **Builds on Phase 2:** the `embeddings` table (`chunk_id`, `model_name`, `model_version`,
-  `dimensions`, `embedding` without a fixed size yet).
-- **New:** choosing and running an embedding model, storing versioned embeddings per chunk,
-  fixing the vector size and adding a vector index (HNSW vs IVFFlat, measured).
-- **Must be measured, not assumed:** embedding models compared (experiment E); the
-  approximate token counter against the model's own tokenizer (KNOWN_ISSUES KI-034);
-  Experiment D's semantic strategy again with the real model (KI-035); index build time and
-  query latency.
-- **Decisions to make:** the embedding model and whether it runs on CPU or GPU (pending
-  decision), how its libraries pass Smart App Control (they are large and native: tested in a
-  throwaway environment first), and whether embedding runs in the ingestion job.
-- **Before it starts:** disk space is handled: the project, uv's cache and Docker's disk
-  moved to D: on 2026-12-20 (TD-069). Point the model cache (`HF_HOME`) to D: before the
-  first model download (KNOWN_ISSUES KI-001).
+An embedding package (`app/embeddings/`) behind an `EmbeddingModel` interface: fastembed on
+ONNX Runtime (PyTorch is blocked by Smart App Control, TD-070), default
+`BAAI/bge-small-en-v1.5` on the CPU (TD-072), a stand-in model for tests; every chunk embedded
+in the ingestion job, vectors checked and normalised, a document `ready` only once every chunk
+has its vector (TD-073); versions by Hugging Face revision, a backfill command for model
+changes with pruning (TD-074); one `embeddings` table with a partial HNSW index per model
+(migration `72fe9ed984fc`, TD-071) and a filtered nearest-neighbour query;
+`GET /documents/{id}/embeddings`; semantic chunking with the real model; Experiment E part 1
+and a vector index benchmark (HNSW against IVFFlat and exact search); 28 new tests (249 in
+total); documentation.
+Report: [phase-reports/BACKEND_PHASE_7_REPORT.md](phase-reports/BACKEND_PHASE_7_REPORT.md).
+
+## Phase 8 preview
+
+- **Builds on Phase 7:** every `ready` version's chunks have vectors of the current model;
+  `EmbeddingRepository.nearest` / `nearest_query` already find the closest chunks with owner,
+  document and content-type filters, through the HNSW index.
+- **New:** `POST /api/v1/search` (dense retrieval) with top-K, score thresholds and metadata
+  filters; a retrieval evaluation dataset (questions with the chunks that answer them).
+- **Must be measured, not assumed:** Recall@K, Precision@K, MRR and NDCG@K; latency p50 / p95;
+  Experiment E part 2 (bge-small against snowflake-arctic-embed-s and bge-base on search
+  quality) and Experiment D part 2 (chunking settings on search quality); `hnsw.ef_search`.
+- **Decisions to make:** the question set (built from the project's own documents, so it can
+  be public), score threshold, and whether the default model or chunk settings change.
 
 ## Required experiments
 

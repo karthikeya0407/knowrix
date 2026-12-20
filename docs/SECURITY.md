@@ -91,6 +91,18 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Dependencies | **None added**: token counting, sentence splitting and the stand-in embedder are written in the project (TD-063 to TD-065) | `app/chunking/` | `uv.lock` unchanged |
 | Machine | Python 3.12 had disappeared (uninstalled on 2026-12-14); reinstalled from the **signed** python.org installer with winget rather than an unsigned build, and Smart App Control stayed on when it blocked psycopg's DLL once more (KI-002, KI-013) | — | 221 tests passed afterwards, 2026-12-20 |
 
+### Added in Backend Phase 7 (embeddings)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Ownership | `GET /embeddings` follows the document rule (someone else's: 404; no login: 401). The search query takes an owner filter and joins through the document, so a search for one user can never return another user's chunks | `DocumentService.get_embeddings`, `nearest_query` | `test_embedding_status_follows_the_document_rules`, `test_search_finds_the_closest_chunk_within_the_callers_documents` (another user's identical document never returned); live check (404, 401) |
+| Consistency | Vectors are saved in the same commit as the chunks and the `ready` status; a model that cannot load or gives wrong vectors fails the job and saves nothing; vectors are deleted with their chunks | `IngestionRunner`, `validate_vectors`, database cascade (TD-073) | `test_document_fails_with_a_clear_reason_when_it_cannot_be_embedded` (2 cases), `test_deleting_a_document_deletes_its_vectors` |
+| Search scope | Only ready documents' newest versions are searched, so a replaced or failed version's text is never returned | `nearest_query` | `test_search_uses_only_the_newest_version_of_ready_documents` |
+| SQL injection | Model names are never put into SQL by string building at request time: queries use bound values (rendered as escaped literals for the partial index). The index helper used in migrations escapes quotes and checks the size | `_same_model`, `create_index_sql` | `test_index_sql_quotes_the_model_name_and_checks_the_size` |
+| Information exposure | The failure message to the owner is fixed text; the log keeps only the error type; the audit events get counts (`embedded`, `chunks`), never text or vectors | `IngestionRunner`, backfill | `test_processed_event_is_audited_without_any_document_text` (now with `embedded`) |
+| Supply chain | **PyTorch was not installed** in the project: tried only in a throwaway environment, where Smart App Control blocked it, and **Smart App Control stayed on** (TD-070). New dependencies come from PyPI (`fastembed`, Microsoft's `onnxruntime`, Hugging Face's `tokenizers` and `huggingface-hub`) and are pinned in `uv.lock`. Models come only from Hugging Face; the model folder is ignored by Git | `pyproject.toml`, `uv.lock`, `.gitignore` | `uv.lock` diff reviewed; loads checked on both tries |
+| Privacy | Document text is embedded **locally**; nothing is sent to an outside service. Hugging Face telemetry is switched off (`HF_HUB_DISABLE_TELEMETRY`); the only network use is the one-time model download | `app/embeddings/fastembed_model.py` | code review |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
@@ -102,7 +114,7 @@ These are planned and **must not** be assumed to exist:
 | Clean-up of unused uploaded files (KI-021) | 15 |
 | Malware scanning of uploads; safe download headers before any download endpoint (KI-023) | 18 / with a download endpoint |
 | A time limit per processing job (a pathological PDF could keep a worker thread busy) (KI-032) | 15 |
-| Isolating parsers from the API process (separate workers) (KI-025 to KI-027) | 15 |
+| Isolating parsers and the embedding model from the API process (separate workers) (KI-025 to KI-027, KI-042) | 15 |
 | Rate limiting on login and registration (KNOWN_ISSUES KI-015), and on CPU-heavy endpoints such as the chunk preview (KI-036) | 16 |
 | Password hashing off the event loop (KI-014) | 16 |
 | A way to create administrators (KI-016) | With the first admin feature |
@@ -111,7 +123,7 @@ These are planned and **must not** be assumed to exist:
 | A least-privilege database user for the app (today it uses the owner account) | 20 |
 | Database backups and encrypted connections (TLS) for a hosted database | 20 |
 | Security headers (HSTS, etc.) and HTTPS termination | 20 |
-| Dependency vulnerability scanning in CI | 19 |
+| Dependency vulnerability scanning in CI; checking downloaded model files against pinned revisions | 19 |
 | Security and reliability test campaign | 18 |
 
 Authentication exists since Phase 3 and protects `/auth/me` and every document endpoint, but
