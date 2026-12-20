@@ -129,6 +129,32 @@ class DocumentChunksResponse(BaseModel):
     offset: int
 
 
+class EmbeddingModelResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    version: str
+    dimensions: int
+    # How many of the version's chunks have a vector from this model version.
+    count: int
+
+
+class DocumentEmbeddingsResponse(BaseModel):
+    document_id: uuid.UUID
+    version_number: int
+    # The model new documents are embedded with now: {"model", "version", "dimensions"}.
+    current_model: dict[str, Any]
+    chunk_count: int
+    # Chunks with a vector from the current model. Search uses only those.
+    embedded_count: int
+    # True when every chunk has a vector from the current model.
+    complete: bool
+    # What the last processing run recorded: model, chunks embedded, chunks cut off because
+    # they were longer than the model's input limit. None if processed before embeddings.
+    embedding: dict[str, Any] | None
+    models: list[EmbeddingModelResponse]
+
+
 class ChunkPreviewRequest(BaseModel):
     """Chunking settings to try. Leave a value out to use its default."""
 

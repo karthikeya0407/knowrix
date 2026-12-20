@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
@@ -189,6 +190,8 @@ class Embedding(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         UniqueConstraint("chunk_id", "model_name", "model_version"),
         # The stored vector must have exactly the number of dimensions the model produces.
         CheckConstraint("vector_dims(embedding) = dimensions", name="dimensions_match"),
+        # Counting and finding vectors per model version (status, backfill, pruning).
+        Index("ix_embeddings_model", "model_name", "model_version"),
     )
 
     chunk_id: Mapped[uuid.UUID] = mapped_column(
@@ -197,5 +200,6 @@ class Embedding(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     model_name: Mapped[str] = mapped_column(String(200))
     model_version: Mapped[str] = mapped_column(String(100))
     dimensions: Mapped[int]
-    # No fixed size yet: the embedding model (and its vector size) is chosen in Phase 7.
+    # Any size: models make vectors of different sizes. Each model has its own HNSW index,
+    # created by a migration (app/embeddings/indexing.py), which casts to that model's size.
     embedding: Mapped[list[float]] = mapped_column(Vector())

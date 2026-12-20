@@ -20,6 +20,8 @@ def settings() -> Settings:
         log_level="WARNING",
         log_format="console",
         jwt_secret_key="test-secret-key-only-for-automated-tests",
+        # No model download in tests: the stand-in model gives the same vectors every time.
+        embedding_provider="hashing",
     )
 
 

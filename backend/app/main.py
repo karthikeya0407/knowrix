@@ -20,6 +20,8 @@ from app.core.middleware import (
 from app.core.storage import FileStorage, LocalFileStorage
 from app.db.interface import Database, attach_database
 from app.db.postgres import PostgresDatabase
+from app.embeddings.base import EmbeddingModel
+from app.embeddings.factory import create_embedding_model
 from app.services.ingestion import recover_interrupted_jobs
 
 logger = logging.getLogger("knowrix")
@@ -71,8 +73,10 @@ def create_app(
     settings: Settings | None = None,
     database: Database | None = None,
     storage: FileStorage | None = None,
+    embedder: EmbeddingModel | None = None,
 ) -> FastAPI:
-    """Build a new app. Tests can pass their own settings, a fake database and a storage folder."""
+    """Build a new app. Tests can pass their own settings, a fake database, a storage folder
+    and an embedding model."""
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_format)
     if not settings.jwt_secret_key.get_secret_value():
@@ -99,6 +103,9 @@ def create_app(
     attach_database(app, database or PostgresDatabase(settings))
     # Uploaded files go to the local upload folder unless a test passes its own storage.
     app.state.storage = storage or LocalFileStorage(settings.upload_dir)
+    # The embedding model from the settings. It is downloaded and loaded on first use, so
+    # startup stays fast and the app starts even without network.
+    app.state.embedder = embedder or create_embedding_model(settings)
 
     # Middleware added last runs first: request ID, then CORS, then the size limit.
     # Bigger request bodies are refused with 413 while they arrive, before they fill the disk.

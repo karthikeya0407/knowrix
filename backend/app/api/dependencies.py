@@ -10,6 +10,7 @@ from app.core.config import Settings
 from app.core.exceptions import AuthenticationError, PermissionDeniedError
 from app.core.security import decode_access_token
 from app.db.session import SessionDep
+from app.embeddings.base import EmbeddingModel
 from app.models import User
 from app.repositories.users import UserRepository
 
@@ -24,6 +25,14 @@ def get_app_settings(request: Request) -> Settings:
 
 
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
+
+
+def get_embedder(request: Request) -> EmbeddingModel:
+    """The app's embedding model: one per process, loaded on first use."""
+    return request.app.state.embedder
+
+
+EmbedderDep = Annotated[EmbeddingModel, Depends(get_embedder)]
 
 
 async def get_current_user(

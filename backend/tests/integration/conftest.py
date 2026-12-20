@@ -37,6 +37,8 @@ def test_settings() -> Settings:
         log_level="WARNING",
         log_format="console",
         database_name=TEST_DATABASE_NAME,
+        # No model download in tests: the stand-in model gives the same vectors every time.
+        embedding_provider="hashing",
     )
 
 

@@ -86,6 +86,19 @@ class Settings(BaseSettings):
     chunk_overlap_tokens: int = Field(default=DEFAULT_CHUNK_OVERLAP_TOKENS, ge=0)
     chunking_metadata_aware: bool = DEFAULT_METADATA_AWARE
 
+    # Embeddings (one vector per chunk, for semantic search). "fastembed" runs a Hugging Face
+    # model on ONNX Runtime; "hashing" is a stand-in that needs no download (tests only).
+    # Changing the model affects documents processed afterwards: run the backfill
+    # (`uv run python -m app.embeddings.backfill`) to embed older ones with the new model.
+    embedding_provider: Literal["fastembed", "hashing"] = "fastembed"
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    # How many chunks go through the model at once (more = faster, but more memory).
+    embedding_batch_size: int = Field(default=32, ge=1, le=512)
+    # Where downloaded models are kept. A relative folder is inside backend/ (ignored by Git).
+    embedding_cache_dir: Path = Path(".models")
+    # CPU threads for the model; empty = let ONNX Runtime decide.
+    embedding_threads: int | None = Field(default=None, ge=1, le=64)
+
     @field_validator("jwt_secret_key")
     @classmethod
     def _secret_key_is_long_enough(cls, value: SecretStr) -> SecretStr:

@@ -1,5 +1,5 @@
-"""Uploading, listing, reading, processing, chunking and deleting documents, limited to what
-the caller may see."""
+"""Uploading, listing, reading, processing, chunking, embedding status and deleting documents,
+limited to what the caller may see."""
 
 import logging
 import uuid
@@ -12,7 +12,8 @@ from fastapi import UploadFile
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.chunking.config import ChunkingConfig
+from app.chunking.config import ChunkingConfig, ChunkingStrategy
+from app.chunking.embeddings import Embedder
 from app.chunking.engine import SourceBlock, TextChunk, chunk_blocks
 from app.chunking.metrics import ChunkMetrics, measure
 from app.chunking.tokens import ApproximateTokenCounter, TokenCounter
@@ -20,6 +21,7 @@ from app.core.config import Settings
 from app.core.exceptions import ConflictError, InvalidFileError, NotFoundError
 from app.core.files import STORED_EXTENSIONS, CheckedFile, check_file
 from app.core.storage import FileStorage
+from app.embeddings.base import ChunkingEmbedder, EmbeddingModel
 from app.models import (
     Chunk,
     Document,
@@ -39,6 +41,7 @@ from app.repositories.documents import (
     DocumentVersionRepository,
     ProcessingJobRepository,
 )
+from app.repositories.embeddings import EmbeddingRepository, StoredModel
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +81,21 @@ class DocumentChunks:
 
 
 @dataclass
+class DocumentEmbeddings:
+    document_id: uuid.UUID
+    version_number: int
+    # The model new documents are embedded with now (name, version, dimensions).
+    current_model: dict[str, Any]
+    chunk_count: int
+    # Chunks with a vector from the current model; search uses only those.
+    embedded_count: int
+    # What the last processing run recorded (truncated chunks etc.); None before Phase 7.
+    embedding: dict[str, Any] | None
+    # Every model version that has vectors for this version, with counts.
+    models: list[StoredModel]
+
+
+@dataclass
 class ChunkPreview:
     document_id: uuid.UUID
     version_number: int
@@ -89,12 +107,19 @@ class ChunkPreview:
 
 class DocumentService:
     def __init__(
-        self, session: AsyncSession, settings: Settings, storage: FileStorage, user: User
+        self,
+        session: AsyncSession,
+        settings: Settings,
+        storage: FileStorage,
+        user: User,
+        embedder: EmbeddingModel | None = None,
     ) -> None:
         self.session = session
         self.settings = settings
         self.storage = storage
         self.user = user
+        # Needed for the embedding status and for previews with the semantic strategy.
+        self.embedder = embedder
         # None means "any owner". Someone else's document is reported as not found (404),
         # so nobody can find out that it exists.
         self.owner_filter = None if user.role.name == ADMIN_ROLE else user.id
@@ -103,6 +128,7 @@ class DocumentService:
         self.jobs = ProcessingJobRepository(session)
         self.blocks = DocumentBlockRepository(session)
         self.chunks = ChunkRepository(session)
+        self.embeddings = EmbeddingRepository(session)
         self.audit = AuditEventRepository(session)
 
     async def upload(self, upload: UploadFile, title: str | None) -> tuple[Document, uuid.UUID]:
@@ -225,7 +251,15 @@ class DocumentService:
             for row in rows
         ]
         counter = ApproximateTokenCounter()
-        chunks, metrics = await run_in_threadpool(_chunk_and_measure, sources, config, counter)
+        # Semantic previews find topic changes with the real model, as processing does.
+        embedder = (
+            ChunkingEmbedder(self.embedder)
+            if self.embedder is not None and config.strategy == ChunkingStrategy.SEMANTIC
+            else None
+        )
+        chunks, metrics = await run_in_threadpool(
+            _chunk_and_measure, sources, config, counter, embedder
+        )
         return ChunkPreview(
             document_id=document.id,
             version_number=version.version_number,
@@ -233,6 +267,27 @@ class DocumentService:
             metrics=metrics,
             total=len(chunks),
             chunks=chunks[offset : offset + limit],
+        )
+
+    async def get_embeddings(self, document_id: uuid.UUID) -> DocumentEmbeddings:
+        """How many of the newest version's chunks have vectors, and from which models."""
+        if self.embedder is None:  # every endpoint passes the app's model
+            raise RuntimeError("DocumentService needs the embedding model for this")
+        document, version = await self._ready_version(document_id)
+        # Loading the model (only the first time) can take seconds: not on the event loop.
+        spec = await run_in_threadpool(self.embedder.spec)
+        models = await self.embeddings.models_for_version(version.id)
+        embedded = next(
+            (m.count for m in models if (m.name, m.version) == (spec.name, spec.version)), 0
+        )
+        return DocumentEmbeddings(
+            document_id=document.id,
+            version_number=version.version_number,
+            current_model=spec.describe(),
+            chunk_count=await self.chunks.count_for_version(version.id),
+            embedded_count=embedded,
+            embedding=version.extracted_metadata.get("embedding"),
+            models=models,
         )
 
     async def list_documents(self, limit: int, offset: int) -> tuple[list[Document], int]:
@@ -342,9 +397,12 @@ class DocumentService:
 
 
 def _chunk_and_measure(
-    sources: list[SourceBlock], config: ChunkingConfig, counter: TokenCounter
+    sources: list[SourceBlock],
+    config: ChunkingConfig,
+    counter: TokenCounter,
+    embedder: Embedder | None,
 ) -> tuple[list[TextChunk], ChunkMetrics]:
-    chunks = chunk_blocks(sources, config, counter)
+    chunks = chunk_blocks(sources, config, counter, embedder)
     return chunks, measure(sources, chunks, config, counter)
 
 

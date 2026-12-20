@@ -1,5 +1,6 @@
 """Processing an uploaded version in the background: read its text, split it into chunks,
-save both, and record how it went on the job, the document and in the audit log.
+turn each chunk into a vector, save all of it, and record how it went on the job, the
+document and in the audit log. A document is ready only once every chunk has its vector.
 
 A run uses its own database sessions, because the upload request that started it is
 already finished. Locks are always taken in the same order (document, then job), so a run
@@ -19,6 +20,8 @@ from app.chunking.engine import SourceBlock, TextChunk, chunk_blocks
 from app.chunking.tokens import ApproximateTokenCounter, TokenCounter
 from app.core.config import Settings
 from app.core.storage import FileStorage
+from app.embeddings.base import ChunkingEmbedder, EmbeddingError, EmbeddingModel, EmbeddingSpec
+from app.embeddings.validation import validate_vectors
 from app.ingestion.pipeline import ExtractedDocument, extract_document
 from app.ingestion.results import IngestionError
 from app.models import (
@@ -39,6 +42,7 @@ from app.repositories.documents import (
     DocumentVersionRepository,
     ProcessingJobRepository,
 )
+from app.repositories.embeddings import EmbeddingRepository
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +51,9 @@ logger = logging.getLogger(__name__)
 MISSING_FILE = "The stored file is missing. Upload the document again."
 UNEXPECTED = "The document could not be processed because of an unexpected error. Try again later."
 INTERRUPTED = "Processing stopped because the server restarted. Start it again."
+EMBEDDING_FAILED = (
+    "The document's text was read, but it could not be prepared for search. Try again later."
+)
 
 
 @dataclass
@@ -65,6 +72,11 @@ class _Started:
 class _Processed:
     extracted: ExtractedDocument
     chunks: list[TextChunk]
+    spec: EmbeddingSpec
+    # One vector per chunk (same order), already checked and scaled to length 1.
+    vectors: list[list[float]]
+    # Chunks longer than the model's input limit: the model only saw their beginning.
+    truncated: int
 
 
 class IngestionRunner:
@@ -73,10 +85,13 @@ class IngestionRunner:
         session_factory: async_sessionmaker[AsyncSession],
         storage: FileStorage,
         settings: Settings,
+        embedder: EmbeddingModel,
     ) -> None:
         self.session_factory = session_factory
         self.storage = storage
         self.settings = settings
+        # One model per process (loading it takes seconds), shared by every run.
+        self.embedder = embedder
         self.chunking = settings.chunking_config()
         self.counter = ApproximateTokenCounter()
 
@@ -125,24 +140,31 @@ class IngestionRunner:
     async def _extract(self, job_id: uuid.UUID, started: _Started) -> _Processed | Failure:
         try:
             data = await self.storage.load(started.storage_path)
-            # Parsing and chunking are CPU work: a worker thread keeps the server answering
-            # other requests.
+            # Parsing, chunking and embedding are CPU work: a worker thread keeps the server
+            # answering other requests.
             return await run_in_threadpool(
-                _read_and_chunk,
+                _read_chunk_and_embed,
                 data,
                 started.content_type,
                 self.settings.ingestion_max_pages,
                 self.chunking,
                 self.counter,
+                self.embedder,
             )
         except IngestionError as exc:
             return Failure(exc.code, exc.message)
         except FileNotFoundError:
             return Failure("missing_file", MISSING_FILE)
+        except EmbeddingError as exc:
+            logger.error(
+                "could not embed a document's chunks",
+                extra={"job_id": str(job_id), "error_type": type(exc.__cause__ or exc).__name__},
+            )
+            return Failure("embedding_failed", EMBEDDING_FAILED)
         except Exception as exc:
             # Only the error type is logged: messages from parsers can quote document text.
             logger.error(
-                "unexpected error while reading or chunking a document",
+                "unexpected error while reading, chunking or embedding a document",
                 extra={"job_id": str(job_id), "error_type": type(exc).__name__},
             )
             return Failure("unexpected", UNEXPECTED)
@@ -177,11 +199,20 @@ class IngestionRunner:
                 )
             else:
                 extracted = outcome.extracted
-                await chunks.replace(version.id, _chunks(version.id, outcome.chunks))
+                rows = _chunks(version.id, outcome.chunks)
+                # Replacing the chunks also removes their old vectors (ON DELETE CASCADE).
+                await chunks.replace(version.id, rows)
+                await EmbeddingRepository(session).add_for_chunks(
+                    outcome.spec, [row.id for row in rows], outcome.vectors
+                )
                 await blocks.replace(version.id, _blocks(version.id, extracted))
                 metadata = dict(extracted.metadata)
                 metadata["chunk_count"] = len(outcome.chunks)
                 metadata["chunking"] = self.chunking.describe(self.counter.name)
+                metadata["embedding"] = outcome.spec.describe() | {
+                    "chunks": len(outcome.vectors),
+                    "truncated": outcome.truncated,
+                }
                 duplicate_of = await DocumentVersionRepository(session).find_document_with_text(
                     document.owner_id, extracted.text_hash, other_than=document.id
                 )
@@ -203,6 +234,7 @@ class IngestionRunner:
                         "version": version.version_number,
                         "blocks": len(extracted.blocks),
                         "chunks": len(outcome.chunks),
+                        "embedded": len(outcome.vectors),
                         "pages": extracted.page_count,
                         "needs_ocr": bool(metadata.get("needs_ocr")),
                         "duplicate": duplicate_of is not None,
@@ -261,14 +293,18 @@ async def _is_latest(session: AsyncSession, version: DocumentVersion) -> bool:
     return version.version_number == newest
 
 
-def _read_and_chunk(
+def _read_chunk_and_embed(
     data: bytes,
     content_type: str,
     max_pages: int,
     config: ChunkingConfig,
     counter: TokenCounter,
+    embedder: EmbeddingModel,
 ) -> _Processed:
-    """Read a file's text and split it into chunks. Raises IngestionError for unreadable files."""
+    """Read a file's text, split it into chunks and embed them.
+
+    Raises IngestionError for unreadable files and EmbeddingError if the vectors cannot be made.
+    """
     extracted = extract_document(data, content_type, max_pages)
     sources = [
         SourceBlock(
@@ -280,7 +316,13 @@ def _read_and_chunk(
         )
         for positioned in extracted.blocks
     ]
-    return _Processed(extracted, chunk_blocks(sources, config, counter))
+    # The semantic strategy finds topic changes with the same model that embeds the chunks.
+    chunks = chunk_blocks(sources, config, counter, ChunkingEmbedder(embedder))
+    spec = embedder.spec()
+    texts = [chunk.content for chunk in chunks]
+    vectors = validate_vectors(embedder.embed_documents(texts), len(texts), spec.dimensions)
+    truncated = sum(1 for tokens in embedder.count_tokens(texts) if tokens > embedder.max_tokens)
+    return _Processed(extracted, chunks, spec, vectors, truncated)
 
 
 def _chunks(version_id: uuid.UUID, chunks: list[TextChunk]) -> list[Chunk]:

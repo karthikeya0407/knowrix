@@ -93,7 +93,9 @@ def app(migrated_database: None, test_settings: Settings, upload_dir: Path) -> F
 
     async def run_job(job_id: uuid.UUID, request: Request) -> None:
         state = request.app.state
-        runner = IngestionRunner(state.database.session_factory, state.storage, state.settings)
+        runner = IngestionRunner(
+            state.database.session_factory, state.storage, state.settings, state.embedder
+        )
         await runner.run(job_id)
 
     application.add_api_route("/test/jobs/{document_id}", jobs)
@@ -270,6 +272,7 @@ def test_processed_event_is_audited_without_any_document_text(
         "version": 1,
         "blocks": 1,
         "chunks": 1,
+        "embedded": 1,
         "pages": None,
         "needs_ocr": False,
         "duplicate": False,

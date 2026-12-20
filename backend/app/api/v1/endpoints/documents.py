@@ -1,5 +1,5 @@
-"""Document endpoints: upload, versions, list, read, status, processing, content, chunks and
-delete. All need a login."""
+"""Document endpoints: upload, versions, list, read, status, processing, content, chunks,
+embeddings and delete. All need a login."""
 
 import uuid
 from typing import Annotated
@@ -16,7 +16,7 @@ from fastapi import (
     status,
 )
 
-from app.api.dependencies import CurrentUser, SettingsDep
+from app.api.dependencies import CurrentUser, EmbedderDep, SettingsDep
 from app.core.storage import StorageDep
 from app.db.session import SessionDep
 from app.schemas.documents import (
@@ -28,9 +28,11 @@ from app.schemas.documents import (
     DocumentChunksResponse,
     DocumentContentResponse,
     DocumentDetailResponse,
+    DocumentEmbeddingsResponse,
     DocumentListResponse,
     DocumentResponse,
     DocumentStatusResponse,
+    EmbeddingModelResponse,
 )
 from app.services.documents import DocumentService
 from app.services.ingestion import IngestionRunner
@@ -39,16 +41,20 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 
 
 def get_document_service(
-    session: SessionDep, settings: SettingsDep, storage: StorageDep, user: CurrentUser
+    session: SessionDep,
+    settings: SettingsDep,
+    storage: StorageDep,
+    user: CurrentUser,
+    embedder: EmbedderDep,
 ) -> DocumentService:
-    return DocumentService(session, settings, storage, user)
+    return DocumentService(session, settings, storage, user, embedder)
 
 
 def get_ingestion_runner(
-    request: Request, settings: SettingsDep, storage: StorageDep
+    request: Request, settings: SettingsDep, storage: StorageDep, embedder: EmbedderDep
 ) -> IngestionRunner:
     # Runs after the response is sent, so it opens its own database sessions.
-    return IngestionRunner(request.app.state.database.session_factory, storage, settings)
+    return IngestionRunner(request.app.state.database.session_factory, storage, settings, embedder)
 
 
 # Every endpoint below gets a service for the logged-in user (and so requires a login).
@@ -204,6 +210,28 @@ async def preview_document_chunks(
         total=preview.total,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get("/{document_id}/embeddings", response_model=DocumentEmbeddingsResponse)
+async def get_document_embeddings(
+    document_id: uuid.UUID, service: ServiceDep
+) -> DocumentEmbeddingsResponse:
+    """Which embedding model the newest version's chunks were embedded with, and how many.
+
+    `complete` is false after the embedding model was changed, until the document is
+    processed again or the backfill has run. The document must be ready.
+    """
+    result = await service.get_embeddings(document_id)
+    return DocumentEmbeddingsResponse(
+        document_id=result.document_id,
+        version_number=result.version_number,
+        current_model=result.current_model,
+        chunk_count=result.chunk_count,
+        embedded_count=result.embedded_count,
+        complete=result.embedded_count == result.chunk_count,
+        embedding=result.embedding,
+        models=[EmbeddingModelResponse.model_validate(model) for model in result.models],
     )
 
 

@@ -23,6 +23,8 @@ frontend/dist/
 # --- Local data and uploads (large or private) ---
 data/
 uploads/
+# Downloaded ML models (hundreds of MB; fetched again on demand)
+.models/
 *.log
 
 # --- Editors and OS ---

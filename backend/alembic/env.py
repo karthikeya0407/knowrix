@@ -22,6 +22,16 @@ if config.config_file_name is not None:
 # The tables Alembic compares against the database when you use --autogenerate.
 target_metadata = Base.metadata
 
+# Vector indexes (one per embedding model) are partial expression indexes that SQLAlchemy
+# models cannot describe. They are written by hand in migrations (app/embeddings/indexing.py),
+# so autogenerate must not offer to drop them.
+VECTOR_INDEX_PREFIX = "ix_embeddings_hnsw_"
+
+
+def include_object(obj, name, type_, reflected, compare_to) -> bool:
+    return not (type_ == "index" and reflected and (name or "").startswith(VECTOR_INDEX_PREFIX))
+
+
 # The connection address comes from our settings (.env), never from alembic.ini,
 # so the password is stored in only one place.
 database_url = build_database_url(Settings())
@@ -32,6 +42,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=database_url,
         target_metadata=target_metadata,
+        include_object=include_object,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -40,7 +51,9 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection, target_metadata=target_metadata, include_object=include_object
+    )
     with context.begin_transaction():
         context.run_migrations()
 
