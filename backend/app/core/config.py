@@ -129,6 +129,40 @@ class Settings(BaseSettings):
     rerank_max_tokens: int = Field(default=512, ge=32, le=512)
     rerank_threads: int | None = Field(default=None, ge=1, le=64)
 
+    # Answers (Phase 12, TD-083). "anthropic" calls Claude through the official SDK; "fake" is a
+    # deterministic stand-in for tests and for development without a key (no network).
+    llm_provider: Literal["anthropic", "fake"] = "anthropic"
+    llm_model: str = Field(default="claude-opus-5-5", max_length=100)
+    # How much the model thinks before answering: low, medium, high, xhigh, max. Claude Opus
+    # 5.5 always thinks; effort is the control (its own default is medium).
+    llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    # Upper limit on one answer's length in tokens (a cap, not a target).
+    llm_max_tokens: int = Field(default=16000, ge=256, le=64000)
+    llm_timeout_seconds: float = Field(default=120.0, ge=5, le=600)
+    # The SDK retries connection errors, 408/409/429 and 5xx this many times, with backoff.
+    llm_max_retries: int = Field(default=2, ge=0, le=5)
+    # If Claude's safety filters decline, let the API retry on a fallback model chosen for
+    # the refusal category (server-side fallbacks). Answers say which model served them.
+    llm_refusal_fallback: bool = True
+    # Optional. Empty: the SDK finds credentials itself (ANTHROPIC_API_KEY or `ant auth
+    # login`). Never commit a real key; .env is ignored by Git.
+    anthropic_api_key: SecretStr = SecretStr("")
+    # US dollars per million tokens, used to record what each answer cost. From Anthropic's
+    # price list as cached on 2026-11-03; update when prices change.
+    llm_prices: dict[str, dict[str, float]] = Field(
+        default_factory=lambda: {
+            "claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_read": 0.2},
+            "claude-sonnet-5-5": {"input": 2.0, "output": 10.0, "cache_read": 0.1},
+            "claude-haiku-5-5": {"input": 0.1, "output": 0.5},
+        }
+    )
+    # Context for answers: how many reranked chunks are considered, and how many tokens of
+    # them at most go to the model (approximate count, TD-063).
+    chat_retrieval_top_k: int = Field(default=8, ge=1, le=20)
+    chat_context_tokens: int = Field(default=3000, ge=200, le=50000)
+    # Earlier question-answer pairs sent with a follow-up question.
+    chat_history_turns: int = Field(default=3, ge=0, le=10)
+
     @field_validator("jwt_secret_key")
     @classmethod
     def _secret_key_is_long_enough(cls, value: SecretStr) -> SecretStr:

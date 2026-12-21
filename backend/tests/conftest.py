@@ -24,6 +24,8 @@ def settings() -> Settings:
         embedding_provider="hashing",
         # No reranking model download either: a word-overlap stand-in.
         rerank_provider="word-overlap",
+        # No language model calls in tests: a deterministic stand-in.
+        llm_provider="fake",
     )
 
 

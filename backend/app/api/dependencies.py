@@ -12,6 +12,7 @@ from app.core.exceptions import AuthenticationError, PermissionDeniedError
 from app.core.security import decode_access_token
 from app.db.session import SessionDep
 from app.embeddings.base import EmbeddingModel
+from app.generation.providers import LLMProvider
 from app.models import User
 from app.repositories.users import UserRepository
 from app.retrieval.rerank import Reranker
@@ -43,6 +44,14 @@ def get_reranker(request: Request) -> Reranker:
 
 
 RerankerDep = Annotated[Reranker, Depends(get_reranker)]
+
+
+def get_llm_provider(request: Request) -> LLMProvider:
+    """The app's language model provider (one per process)."""
+    return request.app.state.llm_provider
+
+
+LLMProviderDep = Annotated[LLMProvider, Depends(get_llm_provider)]
 
 
 def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:

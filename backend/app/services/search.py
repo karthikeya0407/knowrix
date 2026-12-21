@@ -69,11 +69,11 @@ class SearchService:
         """Dense or sparse search. Returns the top K used and the results. The question text
         (and the words taken from it) are never logged."""
         top_k = request.top_k or self.settings.search_default_top_k
-        filters = _filters(request.filters)
+        filters = search_filters(request.filters)
         if request.retriever == "sparse":
             result = await self.sparse.retrieve(request.query, self.owner_filter, top_k, filters)
         else:
-            async with _model_errors_become_503():
+            async with model_errors_become_503():
                 result = await self.dense.retrieve(
                     request.query, self.owner_filter, top_k, filters, request.min_score
                 )
@@ -86,10 +86,10 @@ class SearchService:
         if self.hybrid is None:
             raise RuntimeError("hybrid search needs a session factory")
         top_k = request.top_k or self.settings.search_default_top_k
-        fusion = self._fusion(request.fusion)
-        async with _model_errors_become_503():
+        fusion = fusion_settings(self.settings, request.fusion)
+        async with model_errors_become_503():
             result = await self.hybrid.retrieve(
-                request.query, self.owner_filter, top_k, _filters(request.filters), fusion
+                request.query, self.owner_filter, top_k, search_filters(request.filters), fusion
             )
         self._log("hybrid", top_k, request.filters is not None, result)
         return top_k, result
@@ -105,32 +105,17 @@ class SearchService:
             enabled=_given(asked and asked.enabled, self.settings.rerank_enabled),
             candidates=_given(asked and asked.candidates, self.settings.rerank_candidates),
         )
-        async with _model_errors_become_503():
+        async with model_errors_become_503():
             result = await self.reranked.retrieve(
                 request.query,
                 self.owner_filter,
                 top_k,
-                _filters(request.filters),
-                self._fusion(request.fusion),
+                search_filters(request.filters),
+                fusion_settings(self.settings, request.fusion),
                 rerank,
             )
         self._log("retrieve", top_k, request.filters is not None, result)
         return top_k, result
-
-    def _fusion(self, asked: FusionRequest | None) -> FusionSettings:
-        """The request's fusion settings, the server's defaults where it gave none."""
-        defaults = self.settings
-        return FusionSettings(
-            method=(asked and asked.method) or defaults.search_hybrid_method,
-            k=_given(asked and asked.rrf_k, defaults.search_rrf_k),
-            candidates=_given(asked and asked.candidates, defaults.search_hybrid_candidates),
-            weights={
-                "dense": _given(asked and asked.dense_weight, defaults.search_hybrid_dense_weight),
-                "sparse": _given(
-                    asked and asked.sparse_weight, defaults.search_hybrid_sparse_weight
-                ),
-            },
-        )
 
     def _log(self, retriever: str, top_k: int, filtered: bool, result: RetrievalResult) -> None:
         logger.info(
@@ -145,12 +130,25 @@ class SearchService:
         )
 
 
+def fusion_settings(settings: Settings, asked: FusionRequest | None = None) -> FusionSettings:
+    """The request's fusion settings, the server's defaults where it gave none."""
+    return FusionSettings(
+        method=(asked and asked.method) or settings.search_hybrid_method,
+        k=_given(asked and asked.rrf_k, settings.search_rrf_k),
+        candidates=_given(asked and asked.candidates, settings.search_hybrid_candidates),
+        weights={
+            "dense": _given(asked and asked.dense_weight, settings.search_hybrid_dense_weight),
+            "sparse": _given(asked and asked.sparse_weight, settings.search_hybrid_sparse_weight),
+        },
+    )
+
+
 def _given(value, default):
     """The request's value if it gave one (0 counts), else the server's default."""
     return default if value is None else value
 
 
-def _filters(requested: SearchFiltersRequest | None) -> SearchFilters:
+def search_filters(requested: SearchFiltersRequest | None) -> SearchFilters:
     if requested is None:
         return SearchFilters()
     return SearchFilters(
@@ -160,9 +158,11 @@ def _filters(requested: SearchFiltersRequest | None) -> SearchFilters:
 
 
 @asynccontextmanager
-async def _model_errors_become_503() -> AsyncIterator[None]:
+async def model_errors_become_503(message: str = SEARCH_UNAVAILABLE) -> AsyncIterator[None]:
+    """An embedding or reranking model that cannot be used becomes a 503 with a fixed
+    message (no model or stack details)."""
     try:
         yield
     except EmbeddingError as exc:
-        logger.warning("search failed: embedding model unavailable (%s)", type(exc).__name__)
-        raise ServiceUnavailableError(SEARCH_UNAVAILABLE) from exc
+        logger.warning("search failed: model unavailable (%s)", type(exc).__name__)
+        raise ServiceUnavailableError(message) from exc

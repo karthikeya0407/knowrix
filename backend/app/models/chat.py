@@ -1,9 +1,21 @@
 """Conversations, their messages, and the citations behind each answer."""
 
 import uuid
+from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint, false
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import (
@@ -48,6 +60,16 @@ class Message(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     latency_ms: Mapped[float | None]
     # True when Knowrix declined to answer because the evidence was too weak.
     abstained: Mapped[bool] = mapped_column(server_default=false())
+    # Since Phase 12 (answers only): prompt-cache tokens, the answer's cost in US dollars
+    # (from KNOWRIX_LLM_PRICES at the time), why generation stopped, and how the answer was
+    # made (status, sources, uncertainty, prompt version, retrieval settings, timings).
+    cache_read_tokens: Mapped[int | None]
+    cache_write_tokens: Mapped[int | None]
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    stop_reason: Mapped[str | None] = mapped_column(String(40))
+    generation_metadata: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb")
+    )
 
 
 class Citation(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -69,3 +91,9 @@ class Citation(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     # Order of the citation in the answer: 1, 2, 3, ...
     rank: Mapped[int]
     quote: Mapped[str] = mapped_column(Text)
+    # Since Phase 12: where the quote is in the cited version's text, and which part of the
+    # answer it supports (character positions, end exclusive).
+    start_char: Mapped[int | None]
+    end_char: Mapped[int | None]
+    answer_start: Mapped[int | None]
+    answer_end: Mapped[int | None]

@@ -22,6 +22,7 @@ from app.db.interface import Database, attach_database
 from app.db.postgres import PostgresDatabase
 from app.embeddings.base import EmbeddingModel
 from app.embeddings.factory import create_embedding_model
+from app.generation.providers import LLMProvider, create_llm_provider
 from app.retrieval.rerank import Reranker, create_reranker
 from app.services.ingestion import recover_interrupted_jobs
 
@@ -76,9 +77,10 @@ def create_app(
     storage: FileStorage | None = None,
     embedder: EmbeddingModel | None = None,
     reranker: Reranker | None = None,
+    llm_provider: LLMProvider | None = None,
 ) -> FastAPI:
     """Build a new app. Tests can pass their own settings, a fake database, a storage folder,
-    an embedding model and a reranker."""
+    an embedding model, a reranker and a language model provider."""
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_format)
     if not settings.jwt_secret_key.get_secret_value():
@@ -110,6 +112,9 @@ def create_app(
     app.state.embedder = embedder or create_embedding_model(settings)
     # The reranking model (TD-082), likewise loaded on first use.
     app.state.reranker = reranker or create_reranker(settings)
+    # The language model for answers (TD-083). It connects on the first answer, so the app
+    # starts without network or credentials.
+    app.state.llm_provider = llm_provider or create_llm_provider(settings)
 
     # Middleware added last runs first: request ID, then CORS, then the size limit.
     # Bigger request bodies are refused with 413 while they arrive, before they fill the disk.
