@@ -96,6 +96,33 @@ class HybridSearchRequest(BaseModel):
         return _clean_query(value)
 
 
+class RerankRequest(BaseModel):
+    """Reranking options. Leave a field out for the server's default (`KNOWRIX_RERANK_*`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool | None = None
+    # Fused candidates the reranker reads (at least top_k are always used).
+    candidates: int | None = Field(default=None, ge=1, le=MAX_TOP_K)
+
+
+class RetrieveRequest(BaseModel):
+    """The retrieval step answers use: hybrid search, then reranking."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=1, max_length=MAX_QUERY_CHARACTERS)
+    top_k: int | None = Field(default=None, ge=1, le=MAX_TOP_K)
+    filters: SearchFiltersRequest | None = None
+    fusion: FusionRequest | None = None
+    rerank: RerankRequest | None = None
+
+    @field_validator("query")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        return _clean_query(value)
+
+
 class SourceResponse(BaseModel):
     """Where one retriever placed a hybrid result, with that retriever's own score."""
 
@@ -109,6 +136,7 @@ class SearchResultResponse(BaseModel):
     rank: int
     # Higher is better. Dense: cosine similarity, 0–1. Sparse: BM25 score, 0 or more.
     # Hybrid: the fused score (RRF: Σ weight / (k + rank); weighted: 0 to the sum of weights).
+    # Retrieve with reranking: the reranker's relevance score (model-specific, may be < 0).
     score: float
     chunk_id: uuid.UUID
     document_id: uuid.UUID
@@ -123,7 +151,8 @@ class SearchResultResponse(BaseModel):
     start_char: int | None
     end_char: int | None
     metadata: dict[str, Any]
-    # Hybrid search only: "dense" / "sparse" → where that retriever placed this chunk.
+    # Hybrid and retrieve: "dense" / "sparse" (and "hybrid" after reranking) → where that
+    # step placed this chunk.
     sources: dict[str, SourceResponse] | None = None
 
 
@@ -135,6 +164,8 @@ class SearchResponse(BaseModel):
     ranking: dict[str, Any] | None = None
     # Hybrid search: the fusion method and its parameters. Otherwise null.
     fusion: dict[str, Any] | None = None
+    # Retrieve with reranking: the reranking model and how many candidates it read.
+    reranking: dict[str, Any] | None = None
     top_k: int
     results: list[SearchResultResponse]
     timings_ms: dict[str, float]

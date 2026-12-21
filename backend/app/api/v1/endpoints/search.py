@@ -1,12 +1,19 @@
-"""Search endpoints over your own documents: `POST /search` (semantic or keyword search) and
-`POST /search/hybrid` (both at once, fused)."""
+"""Search endpoints over your own documents: `POST /search` (semantic or keyword search),
+`POST /search/hybrid` (both at once, fused) and `POST /search/retrieve` (hybrid, reranked)."""
 
 from fastapi import APIRouter
 
-from app.api.dependencies import CurrentUser, EmbedderDep, SessionFactoryDep, SettingsDep
+from app.api.dependencies import (
+    CurrentUser,
+    EmbedderDep,
+    RerankerDep,
+    SessionFactoryDep,
+    SettingsDep,
+)
 from app.db.session import SessionDep
 from app.schemas.search import (
     HybridSearchRequest,
+    RetrieveRequest,
     SearchRequest,
     SearchResponse,
     SearchResultResponse,
@@ -56,6 +63,32 @@ async def hybrid_search(
         model=result.model,
         ranking=result.ranking,
         fusion=result.fusion,
+        top_k=top_k,
+        results=[SearchResultResponse.model_validate(item) for item in result.results],
+        timings_ms=result.timings_ms,
+    )
+
+
+@router.post("/retrieve", response_model=SearchResponse)
+async def retrieve(
+    body: RetrieveRequest,
+    user: CurrentUser,
+    session: SessionDep,
+    settings: SettingsDep,
+    embedder: EmbedderDep,
+    session_factory: SessionFactoryDep,
+    reranker: RerankerDep,
+) -> SearchResponse:
+    """The retrieval step for answers: hybrid search finds candidates, a cross-encoder
+    reranks them, and the best `top_k` are returned (reranking can be switched off)."""
+    service = SearchService(session, settings, user, embedder, session_factory, reranker)
+    top_k, result = await service.retrieve(body)
+    return SearchResponse(
+        retriever="hybrid",
+        model=result.model,
+        ranking=result.ranking,
+        fusion=result.fusion,
+        reranking=result.reranking,
         top_k=top_k,
         results=[SearchResultResponse.model_validate(item) for item in result.results],
         timings_ms=result.timings_ms,

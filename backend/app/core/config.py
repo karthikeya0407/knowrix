@@ -117,6 +117,17 @@ class Settings(BaseSettings):
     search_hybrid_candidates: int = Field(default=20, ge=1, le=50)
     search_hybrid_dense_weight: float = Field(default=1.0, ge=0, le=10)
     search_hybrid_sparse_weight: float = Field(default=1.0, ge=0, le=10)
+    # Reranking (POST /search/retrieve, TD-082): a cross-encoder re-scores the best hybrid
+    # candidates. "word-overlap" is a stand-in for tests (no download).
+    rerank_enabled: bool = True
+    rerank_provider: Literal["fastembed", "word-overlap"] = "fastembed"
+    rerank_model: str = Field(default="knowrix/ms-marco-MiniLM-L-6-v2-int8", max_length=200)
+    # How many fused candidates are reranked (about 40 ms each on the development laptop;
+    # 10 kept nearly all of the gain of 20 at half the time, EXP-H-1).
+    rerank_candidates: int = Field(default=10, ge=1, le=50)
+    # Question + chunk tokens the model reads; longer pairs lose the end of the chunk.
+    rerank_max_tokens: int = Field(default=512, ge=32, le=512)
+    rerank_threads: int | None = Field(default=None, ge=1, le=64)
 
     @field_validator("jwt_secret_key")
     @classmethod

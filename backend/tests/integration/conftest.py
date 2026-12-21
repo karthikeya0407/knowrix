@@ -39,6 +39,8 @@ def test_settings() -> Settings:
         database_name=TEST_DATABASE_NAME,
         # No model download in tests: the stand-in model gives the same vectors every time.
         embedding_provider="hashing",
+        # No reranking model download either: a word-overlap stand-in.
+        rerank_provider="word-overlap",
     )
 
 

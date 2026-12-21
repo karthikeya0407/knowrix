@@ -53,3 +53,5 @@ class RetrievalResult:
     ranking: dict[str, Any] | None = None
     # How results were fused (hybrid search: method and parameters), else None.
     fusion: dict[str, Any] | None = None
+    # How results were reranked (model and candidates read), else None.
+    reranking: dict[str, Any] | None = None

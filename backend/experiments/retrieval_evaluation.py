@@ -275,8 +275,8 @@ def run_service(
                 for round_ in range(repeats):
                     for question in dataset.questions:
                         begun = time.perf_counter()
-                        if retriever == "hybrid":
-                            path, request = "/search/hybrid", {}
+                        if retriever in ("hybrid", "retrieve"):
+                            path, request = f"/search/{retriever}", {}
                         else:
                             path, request = "/search", {"retriever": retriever}
                         status, body = call(
@@ -316,7 +316,7 @@ def main() -> None:
         "--retriever",
         nargs="+",
         default=["dense"],
-        help="service mode: dense, sparse and/or hybrid",
+        help="service mode: dense, sparse, hybrid and/or retrieve (hybrid + reranking)",
     )
     parser.add_argument("--suite", choices=("models", "chunking"), default="models")
     parser.add_argument("--only", nargs="*", help="run only configurations with these labels")

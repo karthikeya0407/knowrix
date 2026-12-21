@@ -1,5 +1,5 @@
-"""Searching the caller's documents: dense (semantic, Phase 8), sparse (keyword, Phase 9) or
-hybrid (both, fused, Phase 10)."""
+"""Searching the caller's documents: dense (semantic, Phase 8), sparse (keyword, Phase 9),
+hybrid (both, fused, Phase 10) and retrieve (hybrid, then reranked, Phase 11)."""
 
 import logging
 from collections.abc import AsyncIterator
@@ -14,8 +14,16 @@ from app.models import User
 from app.retrieval.base import RetrievalResult, SearchFilters
 from app.retrieval.dense import DenseRetriever
 from app.retrieval.hybrid import FusionSettings, HybridRetriever
+from app.retrieval.pipeline import RerankedRetriever, RerankSettings
+from app.retrieval.rerank import Reranker
 from app.retrieval.sparse import SparseRetriever
-from app.schemas.search import HybridSearchRequest, SearchFiltersRequest, SearchRequest
+from app.schemas.search import (
+    FusionRequest,
+    HybridSearchRequest,
+    RetrieveRequest,
+    SearchFiltersRequest,
+    SearchRequest,
+)
 from app.services.documents import ADMIN_ROLE
 
 logger = logging.getLogger(__name__)
@@ -31,6 +39,7 @@ class SearchService:
         user: User,
         embedder: EmbeddingModel,
         session_factory: async_sessionmaker[AsyncSession] | None = None,
+        reranker: Reranker | None = None,
     ) -> None:
         self.settings = settings
         self.user = user
@@ -48,6 +57,11 @@ class SearchService:
                 b=settings.search_bm25_b,
             )
             if session_factory is not None
+            else None
+        )
+        self.reranked = (
+            RerankedRetriever(self.hybrid, reranker)
+            if self.hybrid is not None and reranker is not None
             else None
         )
 
@@ -72,9 +86,41 @@ class SearchService:
         if self.hybrid is None:
             raise RuntimeError("hybrid search needs a session factory")
         top_k = request.top_k or self.settings.search_default_top_k
-        asked = request.fusion
+        fusion = self._fusion(request.fusion)
+        async with _model_errors_become_503():
+            result = await self.hybrid.retrieve(
+                request.query, self.owner_filter, top_k, _filters(request.filters), fusion
+            )
+        self._log("hybrid", top_k, request.filters is not None, result)
+        return top_k, result
+
+    async def retrieve(self, request: RetrieveRequest) -> tuple[int, RetrievalResult]:
+        """Hybrid candidates reranked by the cross-encoder (TD-082). Returns the top K used
+        and the results."""
+        if self.reranked is None:
+            raise RuntimeError("retrieve needs a session factory and a reranker")
+        top_k = request.top_k or self.settings.search_default_top_k
+        asked = request.rerank
+        rerank = RerankSettings(
+            enabled=_given(asked and asked.enabled, self.settings.rerank_enabled),
+            candidates=_given(asked and asked.candidates, self.settings.rerank_candidates),
+        )
+        async with _model_errors_become_503():
+            result = await self.reranked.retrieve(
+                request.query,
+                self.owner_filter,
+                top_k,
+                _filters(request.filters),
+                self._fusion(request.fusion),
+                rerank,
+            )
+        self._log("retrieve", top_k, request.filters is not None, result)
+        return top_k, result
+
+    def _fusion(self, asked: FusionRequest | None) -> FusionSettings:
+        """The request's fusion settings, the server's defaults where it gave none."""
         defaults = self.settings
-        fusion = FusionSettings(
+        return FusionSettings(
             method=(asked and asked.method) or defaults.search_hybrid_method,
             k=_given(asked and asked.rrf_k, defaults.search_rrf_k),
             candidates=_given(asked and asked.candidates, defaults.search_hybrid_candidates),
@@ -85,12 +131,6 @@ class SearchService:
                 ),
             },
         )
-        async with _model_errors_become_503():
-            result = await self.hybrid.retrieve(
-                request.query, self.owner_filter, top_k, _filters(request.filters), fusion
-            )
-        self._log("hybrid", top_k, request.filters is not None, result)
-        return top_k, result
 
     def _log(self, retriever: str, top_k: int, filtered: bool, result: RetrievalResult) -> None:
         logger.info(

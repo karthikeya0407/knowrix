@@ -14,6 +14,7 @@ from app.db.session import SessionDep
 from app.embeddings.base import EmbeddingModel
 from app.models import User
 from app.repositories.users import UserRepository
+from app.retrieval.rerank import Reranker
 
 # Reads "Authorization: Bearer <token>". auto_error=False lets us return our own 401 format.
 # It also adds the "Authorize" button to /docs.
@@ -34,6 +35,14 @@ def get_embedder(request: Request) -> EmbeddingModel:
 
 
 EmbedderDep = Annotated[EmbeddingModel, Depends(get_embedder)]
+
+
+def get_reranker(request: Request) -> Reranker:
+    """The app's reranking model: one per process, loaded on first use."""
+    return request.app.state.reranker
+
+
+RerankerDep = Annotated[Reranker, Depends(get_reranker)]
 
 
 def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
