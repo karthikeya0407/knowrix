@@ -144,6 +144,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `KNOWRIX_SEARCH_HYBRID_SPARSE_WEIGHT`.
 - 2026-12-20: `experiments/fusion_variants.py` (EXP-G-1); the service evaluation can run
   hybrid search (EXP-B-1).
+- 2026-12-20: Reranking: `POST /api/v1/search/retrieve` (hybrid candidates reranked by a
+  local cross-encoder, top K; switchable per request), `app/retrieval/rerank.py`
+  (`CrossEncoderReranker`, int8 ms-marco models registered with fastembed, test stand-in)
+  and `app/retrieval/pipeline.py` (`RerankedRetriever`; TD-082).
+- 2026-12-20: Settings `KNOWRIX_RERANK_ENABLED`, `_PROVIDER`, `_MODEL`, `_CANDIDATES`,
+  `_MAX_TOKENS`, `_THREADS`.
+- 2026-12-20: `experiments/rerank_variants.py` (EXP-C-1, EXP-H-1).
 
 ### Changed
 

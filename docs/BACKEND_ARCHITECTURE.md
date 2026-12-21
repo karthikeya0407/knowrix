@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 10.0, end of Backend Phase 10 (2026-12-20). The system-wide target design is in
+_Version 11.0, end of Backend Phase 11 (2026-12-20). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -52,7 +52,7 @@ backend/
 │   │           ├── health.py       # /health, /health/ready
 │   │           ├── auth.py         # /auth/register, /login, /refresh, /logout, /me
 │   │           ├── documents.py    # /documents: upload, versions, list, get, status, process, content, chunks, chunks/preview, embeddings, delete
-│   │           └── search.py       # POST /search (dense or sparse), POST /search/hybrid
+│   │           └── search.py       # POST /search (dense or sparse), POST /search/hybrid, POST /search/retrieve
 │   ├── schemas/
 │   │   ├── health.py               # HealthResponse, CheckResult, ReadinessResponse
 │   │   ├── auth.py                 # Register/Login/Refresh requests, TokenResponse, UserResponse
@@ -117,6 +117,8 @@ backend/
 │       ├── sparse.py               # SparseRetriever: question words and phrases, BM25 ranking, timings
 │       ├── fusion.py               # RRF and weighted min-max fusion, duplicates merged (pure functions)
 │       ├── hybrid.py               # HybridRetriever: both retrievers concurrently (two sessions), fused, sources
+│       ├── rerank.py               # Reranker Protocol, CrossEncoderReranker (fastembed, int8 models registered), WordOverlapReranker (tests), create_reranker
+│       ├── pipeline.py             # RerankedRetriever: hybrid candidates → reranker → top K (the retrieval step for answers)
 │       ├── text_search.py          # the SQL functions that make text searchable; phrases; safe tsquery text
 │       ├── metrics.py              # Precision@K, Recall@K, reciprocal rank, NDCG@K
 │       └── evaluation.py           # question sets, evidence located in the text, relevance by overlap, scoring
@@ -144,6 +146,7 @@ backend/
 │   ├── test_retrieval.py           # 19 tests (one checks both question sets against the pinned docs)
 │   ├── test_text_search.py         # 7 tests (one checks the migration's SQL)
 │   ├── test_fusion.py              # 9 tests (fusion worked out by hand; hybrid request rules)
+│   ├── test_rerank.py              # 8 tests (one uses the real reranker if downloaded)
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 10 tests
@@ -154,14 +157,16 @@ backend/
 │       ├── test_embeddings.py      # 11 tests
 │       ├── test_search.py          # 9 tests
 │       ├── test_sparse_search.py   # 9 tests
-│       └── test_hybrid_search.py   # 5 tests
+│       ├── test_hybrid_search.py   # 5 tests
+│       └── test_retrieve.py        # 5 tests
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
 │   ├── vector_index_benchmark.sql  # HNSW vs IVFFlat vs exact search (run with psql in knowrix_scratch)
 │   ├── retrieval_evaluation.py     # Experiments E/D part 2 (memory); the search service, dense and sparse (service, EXP-A-2)
 │   ├── sparse_variants.py          # Experiment A part 1: keyword-search designs in knowrix_scratch
-│   └── fusion_variants.py          # Experiments B / G: fusion variants on the live API's rankings
+│   ├── fusion_variants.py          # Experiments B / G: fusion variants on the live API's rankings
+│   └── rerank_variants.py          # Experiments C / H: rerankers and candidate counts on the same rankings
 ├── evaluation/
 │   └── datasets/                   # questions with evidence quotes in docs/ at f0aabfe
 │       ├── knowrix_docs_v1.json    # 45 paraphrased questions
@@ -177,8 +182,7 @@ backend/
 Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: reranking in `retrieval/`
-(11), `generation/` (12–13), the evaluation engine (14),
+Planned additions follow the modules in the master instruction, `generation/` (12–13), the evaluation engine (14),
 `workers/` (15).
 
 ## Request lifecycle
@@ -446,6 +450,28 @@ POST /search/hybrid ─► HybridSearchRequest (fusion overrides checked) ─►
 | `HybridRetriever` | Reuses both retrievers unchanged; one session each, because one session cannot run two queries at once |
 | `sources` | Explains each result: which retriever found it and where; Phase 11's reranker starts from these candidates |
 
+## Reranking and the retrieval step (Phase 11)
+
+```
+POST /search/retrieve ─► RetrieveRequest (fusion and rerank overrides) ─► SearchService
+   ─► RerankedRetriever.retrieve
+        ├─► HybridRetriever.retrieve(top_k = max(rerank candidates, top_k))   [TD-081]
+        ├─► worker thread: reranker.score(question, candidate texts)
+        │     CrossEncoderReranker: loaded on first use behind a lock (fastembed, ONNX),
+        │     input cut at KNOWRIX_RERANK_MAX_TOKENS; errors → RerankError → 503
+        ├─► sort by reranker score (ties: fused order) ─► top K
+        └─► each result: reranker score, sources {dense, sparse, hybrid: rank, score}
+   ─► SearchResponse (retriever "hybrid", model, ranking, fusion, reranking {model,
+      candidates}, timings: hybrid_*, rerank, total)
+   (rerank.enabled = false: the hybrid result as is)
+```
+
+| Piece | Role |
+|---|---|
+| `Reranker` Protocol | Any model that scores (question, text) pairs; the app holds one per process (`app.state.reranker`, like the embedder) |
+| `QUANTIZED_MODELS` | Registers the int8 ONNX files of the ms-marco MiniLM models with fastembed |
+| `RerankedRetriever` | Candidate generation, scoring, ranking and top-N selection in one place; Phase 12 calls it for answers |
+
 ## Configuration
 
 `Settings` in `app/core/config.py` reads, in priority order: values passed in code (tests),
@@ -493,6 +519,12 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_SEARCH_RRF_K` | `60` | 0 – 1000: the RRF constant |
 | `KNOWRIX_SEARCH_HYBRID_CANDIDATES` | `20` | 1 – 50: chunks each retriever contributes to fusion |
 | `KNOWRIX_SEARCH_HYBRID_DENSE_WEIGHT`, `..._SPARSE_WEIGHT` | `1.0` | 0 – 10: each retriever's weight in fusion |
+| `KNOWRIX_RERANK_ENABLED` | `true` | rerank in `POST /search/retrieve` unless a request switches it off (TD-082) |
+| `KNOWRIX_RERANK_PROVIDER` | `fastembed` | `fastembed` (real model) or `word-overlap` (test stand-in) |
+| `KNOWRIX_RERANK_MODEL` | `knowrix/ms-marco-MiniLM-L-6-v2-int8` | fastembed cross-encoder name, or one of the registered int8 models |
+| `KNOWRIX_RERANK_CANDIDATES` | `10` | 1 – 50 fused candidates the reranker reads |
+| `KNOWRIX_RERANK_MAX_TOKENS` | `512` | 32 – 512 tokens of question + chunk the model reads |
+| `KNOWRIX_RERANK_THREADS` | unset | 1 – 64; unset lets ONNX Runtime decide |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -514,7 +546,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 10
+## Design principles applied in Phases 1 to 11
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.

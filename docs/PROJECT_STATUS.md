@@ -1,12 +1,13 @@
 # Project Status
 
-_Last updated: 2026-12-20_
+_Last updated: 2026-12-21_
 
 ## Current phase
 
-**Backend Phase 10: Hybrid Retrieval and RRF**: complete (2026-12-20). Report:
-[phase-reports/BACKEND_PHASE_10_REPORT.md](phase-reports/BACKEND_PHASE_10_REPORT.md).
-**Next: Backend Phase 11 (Cross-Encoder Reranking).**
+**Backend Phase 11: Cross-Encoder Reranking**: complete (2026-12-21). Report:
+[phase-reports/BACKEND_PHASE_11_REPORT.md](phase-reports/BACKEND_PHASE_11_REPORT.md).
+**Next: Backend Phase 12 (Context Assembly and LLM Integration)**, which needs the user's
+choice of LLM provider and an API key (paid) before the real model can be called.
 
 **Working mode since 2026-12-20:** the user told Claude to complete every phase itself
 ("COMPLETE ALL PHASES BY YOUR OWN … COMPLETE EVERY MINUTE STEP OF THE PROJECT BY YOUR
@@ -33,6 +34,25 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 8: Dense Retrieval Engine | Complete (2026-12-20, built by Claude) |
 | Backend Phase 9: Sparse Retrieval Engine | Complete (2026-12-20, built by Claude) |
 | Backend Phase 10: Hybrid Retrieval and RRF | Complete (2026-12-20, built by Claude) |
+| Backend Phase 11: Cross-Encoder Reranking | Complete (2026-12-21, built by Claude) |
+
+## Backend Phase 11 checklist
+
+Started 2026-12-20, finished 2026-12-21, built by Claude. Decision: TECHNICAL_DECISIONS
+TD-082.
+
+- [x] Cross-encoders available locally through fastembed (no new dependency); speed probed;
+      int8 ONNX files registered (`QUANTIZED_MODELS`)
+- [x] Experiments C and H (EXP-C-1 / EXP-H-1): 7 models × 10/20/30/40 candidates on both
+      question sets; bge-reranker-v2-m3 run stopped unfinished (too slow on this CPU)
+- [x] `rerank.py` (`CrossEncoderReranker`, `WordOverlapReranker`, `create_reranker`),
+      `pipeline.py` (`RerankedRetriever`), `POST /search/retrieve`, settings, `.env.example`,
+      `RerankerDep`
+- [x] 13 new tests; **322 passed**; Ruff clean; no migration needed
+- [x] End-to-end run (retrieve against hybrid) and live check with the real model
+- [x] Documentation and the Phase 11 report
+- [x] Code and documentation committed and pushed (secret scan clean)
+- [ ] The user's clean-up: unused experiment models in `backend/.models/` (~2.5 GB, KI-055)
 
 ## Backend Phase 10 checklist
 

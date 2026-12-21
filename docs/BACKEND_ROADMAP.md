@@ -148,20 +148,31 @@ to end, EXP-B-1: all-question recall@10 0.80 / 0.78 → 0.89); 14 new tests (309
 documentation.
 Report: [phase-reports/BACKEND_PHASE_10_REPORT.md](phase-reports/BACKEND_PHASE_10_REPORT.md).
 
-## Phase 11 preview
+## Phase 11 scope (delivered)
 
-- **Builds on Phase 10:** hybrid candidates with the most evidence in the top 10, but a
-  weaker first place than the suited retriever (KI-051: MRR 0.594 / 0.690 against 0.622 /
-  0.846).
-- **New:** a cross-encoder reranker that reads the question and each candidate chunk
-  together and re-scores the hybrid candidates (top N); configurable (model, candidates,
-  on/off); latency tracking; `POST /search/retrieve` as the retrieval step answers will use.
-- **Must be measured, not assumed:** Experiment C (hybrid against hybrid + reranking) and
-  Experiment H (how many candidates to rerank) on both question sets; reranking latency on
-  this CPU.
-- **Decisions to make:** the model (local ONNX cross-encoders available through fastembed,
-  e.g. ms-marco MiniLM or bge-reranker; no paid service needed), candidate count, and the
-  latency budget.
+Reranking: `POST /api/v1/search/retrieve`, the retrieval step answers will use: hybrid
+candidates reranked by a local cross-encoder (`RerankedRetriever`, `CrossEncoderReranker`),
+default int8 ms-marco MiniLM-L-6 over the top 10 candidates, switchable per request, 503 on a
+model failure, each result with its dense, sparse and fused places (TD-082); int8 ONNX files
+registered with fastembed; a test stand-in; Experiments C and H (7 models × 4 depths,
+EXP-C-1 / EXP-H-1: all-question MRR 0.629 → 0.674 at 0.38 s) and an end-to-end run (MRR
++0.035 / +0.046, 389 ms p50); 13 new tests (322 in total); documentation.
+Report: [phase-reports/BACKEND_PHASE_11_REPORT.md](phase-reports/BACKEND_PHASE_11_REPORT.md).
+
+## Phase 12 preview
+
+- **Builds on Phase 11:** `RerankedRetriever` returns the best chunks with their source
+  (document, version, positions, pages, section) and all scores.
+- **New (master instruction):** context selection, ordering, deduplication and a token
+  budget; prompt templates; an LLM provider abstraction with request handling, timeouts,
+  retries, streaming, structured (validated) responses, token and cost tracking; responses
+  with the answer, source citations, document references, supporting passages and
+  uncertainty; `POST /chat` and conversation storage (tables from Phase 2).
+- **Must be measured, not assumed:** context token budgets (Experiment I); answer latency,
+  tokens and cost per question.
+- **Decision for the user (paid):** the LLM provider and model, and an API key. Without a
+  key, everything except the real model call can be built and tested with a stand-in
+  provider; the real provider is plugged in once the user has created the key.
 
 ## Required experiments
 

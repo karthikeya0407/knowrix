@@ -211,6 +211,24 @@ running both together (they share one event loop, the CPU and the database): 26�
 5–6 ms less than running them one after the other. Fusion is negligible. On large corpora
 keyword search's growth (KI-048) will dominate hybrid latency.
 
+## Backend Phase 11
+
+**No load benchmarks were run.** Single measurements on the same laptop:
+
+| Observation | Value | How |
+|---|---|---|
+| `POST /search/retrieve` (hybrid + int8 MiniLM-L-6, 10 candidates), live server, 70 questions × 3 | server p50 **389.22** / p95 460.97 ms (paraphrased), 367.94 / 452.12 ms (keywords); hybrid alone in the same run 31.45 / 35.72 and 34.21 / 60.92 ms | EXPERIMENT_LOG EXP-C-1 |
+| Reranking 10 / 20 candidates per question (24 questions, p50) | int8 MiniLM-L-6: 378 / 673 ms; MiniLM-L-6: 640 / 1129; int8 MiniLM-L-12: 760 / 1307; MiniLM-L-12: 1241 / 2223; jina tiny: 550 / 960; jina turbo: 810 / 1417; bge-reranker-base: 3951 / 7006 ms | EXP-C-1 / EXP-H-1 |
+| One cross-encoder pass, 10 identical ~300-token texts (5 runs, median) | MiniLM-L-6: 405 ms (all threads), 1114 ms (1 thread); int8: 218 ms; int8 MiniLM-L-12: 428 ms. Limiting input to 256 tokens: 5–10% faster (chunks are mostly shorter); batch size: no effect | quick benchmark while choosing |
+| Live check, 2 candidates | rerank 13.89 ms, total 44.92 ms | Phase 11 live check |
+| First load of the reranker (downloaded) | 0.2–0.3 s; first download 17–31 s for the small models, 245 s for bge-reranker-base (1 GB) | EXP-C-1 |
+| Full test suite (322 tests) | 56.72 s | `pytest` summary |
+
+**What this means:** on this CPU a cross-encoder pass costs about 35 ms per candidate, so
+reranking dominates the retrieval step (0.37 of 0.39 s). That is why only
+`POST /search/retrieve` reranks, with 10 candidates, and why the int8 file was chosen. On a
+faster server CPU the same budget may allow MiniLM-L-12 (KNOWN_ISSUES KI-054).
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`
@@ -267,7 +285,7 @@ keyword search's growth (KI-048) will dominate hybrid latency.
 | Metric | Phase |
 |---|---|
 | `hnsw.ef_search` against recall on a larger real corpus | 14 |
-| Retrieval latency of reranking (dense, sparse, hybrid done in Phases 8–10) | 11 |
+| Reranking latency on the production hardware and under load (KI-054) | 16, 20 |
 | Hybrid search under concurrent load (pool waits, two connections per request, KI-052) | 16 |
 | Keyword search on a large corpus after KI-048 is addressed | 16, 19 |
 | LLM latency, token usage, cost per query | 12 |

@@ -782,6 +782,102 @@ answers both halves of the question):
 | 422 | `validation_error` | A rule above broken, an unknown field, or both weights 0 |
 | 503 | `service_unavailable` | "Search is not available right now. Try again later." (the embedding model could not be loaded). Hybrid search never quietly falls back to keyword search |
 
+### `POST /api/v1/search/retrieve`: hybrid search, then reranking
+
+Needs `Authorization: Bearer <access_token>`. The retrieval step answers will use (Phase
+12): hybrid search (as `POST /search/hybrid`) finds candidates, then a **cross-encoder**
+reads the question together with each candidate's text and scores how well it answers
+(TECHNICAL_DECISIONS TD-082). The candidates are reordered by that score and the best
+`top_k` returned. Reranking put the right passage first more often than hybrid search alone
+(EXPERIMENT_LOG EXP-C-1). The reranking model runs locally (downloaded once from Hugging
+Face, then offline). Same visibility rule as the other search endpoints.
+
+**Request** (only `query` is required):
+
+```json
+{
+  "query": "Who approves business class? See form TRV-204",
+  "top_k": 3,
+  "filters": {"content_types": ["text/markdown"]},
+  "fusion": {"candidates": 20},
+  "rerank": {"enabled": true, "candidates": 10}
+}
+```
+
+| Field | Rules | Default |
+|---|---|---|
+| `query`, `top_k`, `filters`, `fusion` | as in `POST /search/hybrid` | |
+| `rerank.enabled` | `true` / `false`; `false` returns the hybrid order unchanged | `KNOWRIX_RERANK_ENABLED` (`true`) |
+| `rerank.candidates` | 1–50 fused candidates the reranker reads (at least `top_k` are always fetched). Each costs one model run (about 20–40 ms on the development laptop) | `KNOWRIX_RERANK_CANDIDATES` |
+
+The model cannot be chosen per request (an unknown field gives 422): it is a server setting
+(`KNOWRIX_RERANK_MODEL`).
+
+**200 OK** (a real response from the Phase 11 live check: `{"query": "Who has to approve a
+business class ticket?", "top_k": 2}` against a two-chunk travel policy, so only 2
+candidates existed):
+
+```json
+{
+  "retriever": "hybrid",
+  "model": {"model": "BAAI/bge-small-en-v1.5", "version": "aa8f8b060edb00e03bfdd08813a2949946c8ba55", "dimensions": 384},
+  "ranking": {"method": "bm25", "k1": 1.2, "b": 0.75},
+  "fusion": {"method": "rrf", "candidates": 20, "k": 60, "weights": {"dense": 1.0, "sparse": 1.0}},
+  "reranking": {"model": "knowrix/ms-marco-MiniLM-L-6-v2-int8", "candidates": 2},
+  "top_k": 2,
+  "results": [
+    {
+      "rank": 1,
+      "score": 3.05854,
+      "chunk_id": "01a29781-2119-79d2-bc1f-35ab5a9c6108",
+      "document_id": "01a29781-20b2-782d-b68d-521eddb9daa0",
+      "document_title": "travel-policy",
+      "filename": "travel-policy.md",
+      "content_type": "text/markdown",
+      "version_number": 1,
+      "chunk_index": 0,
+      "content": "Travel policy\n\nForm TRV-204 is used for every booking; set TRAVEL_DESK_EMAIL in the booking tool.\n\nEmployees book flights through the travel desk at least ten days before the trip.\nEconomy class is the rule; business class needs approval from a director.",
+      "token_count": 61,
+      "page_number": null,
+      "start_char": 0,
+      "end_char": 254,
+      "metadata": {"pages": [], "section": "Travel policy", "block_kinds": ["heading", "paragraph"]},
+      "sources": {
+        "dense": {"rank": 1, "score": 0.694184},
+        "sparse": {"rank": 1, "score": 2.025868},
+        "hybrid": {"rank": 1, "score": 0.03278689}
+      }
+    },
+    {
+      "rank": 2,
+      "score": -11.418886,
+      "chunk_index": 1,
+      "content": "Expenses\n\nReceipts are uploaded within thirty days of returning. Meals are paid up to forty euros per day.",
+      "sources": {"dense": {"rank": 2, "score": 0.467489}, "hybrid": {"rank": 2, "score": 0.01612903}},
+      "…": "other fields as above"
+    }
+  ],
+  "timings_ms": {"hybrid_dense": 27.99, "hybrid_sparse": 18.3, "hybrid_retrieval": 30.88, "hybrid_fusion": 0.12, "hybrid_total": 31.0, "rerank": 13.89, "total": 44.92}
+}
+```
+
+The fields are the same as in hybrid search, plus:
+
+- `reranking`: `{"model": "<name>", "candidates": <how many were read>}`, or `null` when
+  reranking was switched off.
+- `score`: the reranker's relevance score. Its scale belongs to the model (the ms-marco
+  models give unbounded values, negative for poor matches); compare it only within one list.
+- `sources`: where dense and sparse search placed the chunk, and `hybrid`: its place and
+  score in the fused list before reranking.
+- `timings_ms`: the hybrid steps (`hybrid_dense`, `hybrid_sparse`, `hybrid_retrieval`,
+  `hybrid_fusion`, `hybrid_total`), `rerank` and `total`.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `authentication_failed` | No or invalid access token |
+| 422 | `validation_error` | A rule above broken or an unknown field |
+| 503 | `service_unavailable` | "Search is not available right now. Try again later." (the embedding or reranking model could not be loaded or run). Never an unreranked list presented as reranked; send `"rerank": {"enabled": false}` to search without the reranker |
+
 ## Endpoints
 
 ### `GET /api/v1/health`: liveness
@@ -914,12 +1010,11 @@ back, because it might be a password or token.
 
 From the master instruction. Each is designed and documented in the phase that builds it.
 The auth group (Phase 3), the documents group (Phases 4 to 7), `POST /search` (dense in
-Phase 8, sparse in Phase 9) and `POST /search/hybrid` (Phase 10) are built and documented
-above.
+Phase 8, sparse in Phase 9) and `POST /search/hybrid` (Phase 10) and `POST /search/retrieve`
+(Phase 11) are built and documented above.
 
 | Group | Endpoints | Phase |
 |---|---|---|
-| Search | `POST /search/retrieve` (`POST /search` and `POST /search/hybrid` are built, Phases 8–10) | 11 |
 | Chat | `POST /chat`, `GET /chat/conversations`, `GET /chat/conversations/{conversation_id}`, `GET /chat/conversations/{conversation_id}/messages` | 12–13 |
 | Evaluation | `POST /evaluation/run`, `GET /evaluation/runs`, `GET /evaluation/runs/{run_id}` | 14 |
 

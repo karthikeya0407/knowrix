@@ -137,6 +137,17 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Resource limits | Each request runs at most two retrievers with at most 50 candidates each and holds at most two pooled connections (KNOWN_ISSUES KI-052) | `HybridRetriever` | code review; timings in PERFORMANCE_REPORT |
 | Privacy | The question is never logged; logs hold the retriever, counts and step timings | `SearchService._log` | live check: question, its normalised code and the phrase absent from the server log |
 
+### Added in Backend Phase 11 (reranking)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Authentication and permissions | `POST /search/retrieve` needs a token; candidates come from hybrid search, so the visibility rule and filters apply before the reranker sees any text | `RerankedRetriever` | `test_retrieve_keeps_the_visibility_rule_and_filters`, `test_retrieve_requests_are_checked` (401) |
+| Input validation | Rerank options bounded (candidates 1–50, on/off); unknown fields (e.g. a model name) refused, so a request cannot choose which model runs | `RerankRequest` | unit (6 cases) and integration tests |
+| Supply chain | Models from Hugging Face only (the Xenova, jinaai and BAAI organisations), through fastembed, into the ignored `backend/.models/`; licences checked (Apache-2.0 / MIT); a non-commercial model (jina v2, CC BY-NC) was left out | `rerank.py`, EXP-C-1 | documented in TD-082 |
+| Honest failure | A reranker that cannot be loaded or run gives 503 with the fixed message, never an unreranked list labelled as reranked; with reranking switched off the search still works | `SearchService` | `test_retrieve_answers_503_when_the_reranker_cannot_be_used` |
+| Resource limits | At most 50 candidates per request, input cut at `KNOWRIX_RERANK_MAX_TOKENS`; the model runs in a worker thread (about 35 ms per candidate here, KNOWN_ISSUES KI-054) | `CrossEncoderReranker` | PERFORMANCE_REPORT |
+| Privacy | Questions and chunk texts never logged (the log has counts and timings) | `SearchService._log` | live check |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:

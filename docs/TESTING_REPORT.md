@@ -605,6 +605,37 @@ No new dependencies. Built, run and checked by Claude.
 
 **Changed tests:** none. 14 new tests, 309 in total; all 295 earlier tests still pass.
 
+## Backend Phase 11 results
+
+Windows 11, Python 3.12.10, pytest 9.2.0, PostgreSQL 18.7 with pgvector 0.8.7 in Docker.
+No new dependencies (fastembed already provides cross-encoders). Built, run and checked by
+Claude.
+
+| Run | Result |
+|---|---|
+| 2026-12-21, new tests, first run | **13 passed** (8 unit including the real downloaded reranker, 5 end-to-end) |
+| 2026-12-21, full suite | **322 passed, 0 failed, 0 skipped** in 56.72 s |
+| 2026-12-20/21, Experiments C and H | 7 models × 70 questions × 20–39 candidates scored, latency on 24 questions; an 8th model stopped unfinished (no result recorded) |
+| 2026-12-21, end to end | 2 retrievers × 70 questions × 3 rounds on the live server, 0 errors |
+| 2026-12-21, live check | answering chunk first (reranker score 3.06; the other chunk −11.4); switch off works; another user 0 results (also by ID); no login 401; choosing a model in the request 422; question absent from the server log |
+
+### New tests
+
+| File | Test | Checks | Result |
+|---|---|---|---|
+| test_rerank.py | `test_candidates_are_reordered_by_the_reranker_and_cut_to_top_k` | order by score, ties keep fused order, top K, `sources["hybrid"]`, `reranking`, timing keys, candidates asked for | ✅ |
+| test_rerank.py | `test_at_least_top_k_candidates_are_fetched_and_reranking_can_be_off` | max(candidates, top_k); switched off returns the hybrid order | ✅ |
+| test_rerank.py | `test_the_stand_in_scores_the_share_of_question_words_present`, `test_quantized_models_are_registered_once`, `test_a_model_that_cannot_be_loaded_raises_rerank_error`, `test_settings_choose_the_reranker` | stand-in, registration, loading errors (and no load for nothing to score), factory | ✅ × 4 |
+| test_rerank.py | `test_retrieve_requests_are_checked` | 6 invalid requests | ✅ |
+| test_rerank.py | `test_the_real_reranker_prefers_the_passage_that_answers` | the real int8 model ranks the answering sentence above an unrelated one (skipped when not downloaded) | ✅ |
+| integration/test_retrieve.py | `test_retrieve_reranks_the_hybrid_candidates` | response fields; scores falling; every result's fused rank equals `POST /search/hybrid`'s | ✅ |
+| integration/test_retrieve.py | `test_reranking_can_be_switched_off_or_limited` | off = the hybrid order; candidate limit respected | ✅ |
+| integration/test_retrieve.py | `test_retrieve_keeps_the_visibility_rule_and_filters` | filters; another user's documents never appear | ✅ |
+| integration/test_retrieve.py | `test_retrieve_requests_are_checked`, `test_retrieve_answers_503_when_the_reranker_cannot_be_used` | 4 × 422, 401; a broken reranker gives 503, and switched off still answers | ✅ × 2 |
+
+**Changed tests:** both conftests now choose the word-overlap stand-in reranker (no download
+in tests). 13 new tests, 322 in total; all 309 earlier tests still pass.
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),

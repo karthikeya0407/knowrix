@@ -527,6 +527,40 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   dense search still gave identical metrics in each run.
 - **Fix:** none needed; differences under 0.01 between runs are not treated as real.
 
+## Reranking (Backend Phase 11)
+
+### KI-054: Reranking costs about 0.35–0.4 s per search on this CPU
+
+- **Status:** Accepted (only `POST /search/retrieve` reranks)
+- **Detail:** the cross-encoder runs once per candidate: about 35 ms each for the int8
+  MiniLM-L-6 on the development laptop (all threads), so 10 candidates take ~0.37 s and the
+  whole retrieve call 389 ms p50, against 31 ms for hybrid search. Larger models were 3× to
+  20× slower (EXP-C-1). The model runs in the API process (like the embedding model, KI-042),
+  so concurrent searches share the CPU.
+- **Fix:** measure on the production hardware (Phase 20) and under load (Phase 16); a faster
+  CPU or fewer candidates lowers it, a bigger budget allows MiniLM-L-12; Phase 15 can move
+  model work to workers.
+
+### KI-055: Experiment models take about 2.5 GB in `backend/.models/`
+
+- **Status:** Open (the user's clean-up; Claude may not delete folders)
+- **Detail:** Experiments E and C downloaded models that are not used: bge-reranker-base
+  (1,077 MB), bge-reranker-v2-m3 (561 MB, partial), MiniLM-L-12 (161 MB), jina-reranker tiny
+  and turbo (274 MB), bge-base-en (208 MB), snowflake-arctic-embed-s (128 MB), all-MiniLM-L6
+  (87 MB). In use: `models--Qdrant--bge-small-en-v1.5-onnx-Q` (64 MB) and
+  `models--Xenova--ms-marco-MiniLM-L-6-v2` (110 MB). The folder is ignored by Git.
+- **Fix:** delete the unused `models--…` folders in `D:\dev\knowrix\backend\.models`
+  (they download again if an experiment is rerun).
+
+### KI-056: Reranker scores are not calibrated either
+
+- **Status:** Accepted
+- **Detail:** the ms-marco models give unbounded scores (here +3.1 for the answer, −11.4 for
+  an unrelated chunk). They separate relevant from irrelevant better than search scores, but
+  no threshold has been measured, so no result is dropped by score.
+- **Fix:** abstention (Phase 13) measures a threshold on the reranker score with the
+  question sets (KI-047).
+
 ## Bugs
 
 None open.

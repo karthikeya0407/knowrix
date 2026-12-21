@@ -342,7 +342,8 @@ Phase 8 needed **no migration**: search reads the existing tables and indexes. T
 to the development database (existing chunks get their `search_vector` while the column is
 added), downgraded and applied again; `alembic check` clean (2026-12-20). A test checks that
 its function SQL matches `app/retrieval/text_search.py`. Phase 10 needed **no migration**: hybrid search reuses both
-retrievers' tables and indexes.
+retrievers' tables and indexes. Phase 11 needed **no migration** either: reranking reads the
+candidates' text, already in the results.
 
 New migration files are formatted and linted by Ruff automatically (`alembic.ini` post-write hooks).
 The test `test_migrations_match_the_models` fails if a model changes without a migration.

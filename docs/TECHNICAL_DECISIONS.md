@@ -1084,6 +1084,36 @@ only with a new entry that explains the reason and the migration impact.
   convex combination as the default (see above); learned fusion (needs training data,
   Phase 14 at the earliest); falling back to one retriever on failure (hides outages).
 
+## TD-082: Reranking with a local int8 cross-encoder over the top 10 hybrid candidates
+
+- **Date:** 2026-12-21 (Phase 11)
+- **Decision:** `POST /search/retrieve` is the retrieval step answers will use: hybrid
+  search (TD-081) generates candidates, a cross-encoder scores the first **10** (question and
+  chunk read together, in a worker thread), the candidates are sorted by that score (ties
+  keep the fused order) and the top K returned, each with its dense, sparse and fused places
+  in `sources`. The model is **`knowrix/ms-marco-MiniLM-L-6-v2-int8`**: the int8-quantized
+  ONNX file that the Xenova repository publishes for ms-marco MiniLM-L-6-v2 (Apache-2.0),
+  registered with fastembed (`app/retrieval/rerank.py`), downloaded once from Hugging Face
+  into `KNOWRIX_EMBEDDING_CACHE_DIR`, loaded on first use behind a lock. Settings:
+  `KNOWRIX_RERANK_ENABLED`, `_MODEL`, `_CANDIDATES`, `_MAX_TOKENS` (512), `_THREADS`; a
+  request may switch reranking off or change the candidate count, never the model. A model
+  that cannot be loaded or run gives 503 (no silent fallback).
+- **Measured (EXPERIMENT_LOG EXP-C-1, EXP-H-1):** over all 70 questions, hybrid MRR 0.629 →
+  **0.674** (recall@1 0.350 → 0.398) at **378 ms p50** for 10 candidates on the development
+  laptop; 20 candidates 0.677 at 673 ms. MiniLM-L-12 scored best (0.695–0.698) but took
+  1.2–2.2 s; its int8 file 0.681–0.685 at 0.8–1.3 s; bge-reranker-base was worse (0.658–0.669)
+  at 4–7 s; jina-v1-tiny was best on keywords (MRR 0.81) and below hybrid on paraphrased
+  questions. The int8 files cost almost nothing in quality and halve the time. End to end:
+  MRR 0.594 → 0.629 (paraphrased) and 0.690 → 0.736 (keywords), 389 ms p50 per search.
+- **Why the reranker is separate from `/search/hybrid`:** interactive search stays fast
+  (31 ms); the 0.35 s reranking is spent where it pays off, before an answer is generated
+  (Phase 12, where the LLM takes seconds anyway).
+- **Alternatives:** MiniLM-L-12 (better by 0.02 MRR, 3× slower: reconsider on faster
+  hardware, KNOWN_ISSUES KI-054); bge-reranker-base or bge-reranker-v2-m3 (1 GB / 0.6 GB,
+  seconds per question on this CPU; v2-m3's run was stopped unfinished); jina-reranker-v2
+  (non-commercial licence, not tested); a hosted reranking API (costs money and sends
+  document text to a third party; the user's choice, not needed now).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |

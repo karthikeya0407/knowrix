@@ -28,12 +28,12 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 |---|---|---|
 | A | Dense vs sparse retrieval | Run: keyword-search design (EXP-A-1), dense against sparse end to end (EXP-A-2) |
 | B | Dense-only vs hybrid retrieval | Run: dense, sparse and hybrid end to end (EXP-B-1) |
-| C | Hybrid vs hybrid + reranking | Not run |
+| C | Hybrid vs hybrid + reranking | Run: six cross-encoders and two int8 files (EXP-C-1) |
 | D | Chunking strategies | Run: chunk shape (EXP-D-1), search quality (EXP-D-2) |
 | E | Embedding models | Run: speed, size, limits (EXP-E-1); search quality and query prefixes (EXP-E-2) |
 | F | Top-K values | Partly: recall and context size at K = 1, 3, 5, 10 for dense search (EXP-E-2, EXP-D-2); the final K with token budgets and answers in Phases 12–13 |
 | G | RRF parameters | Run: RRF k, candidates, weights and min-max weighting (EXP-G-1) |
-| H | Reranking candidate sizes | Not run |
+| H | Reranking candidate sizes | Run: 10, 20, 30, 40 candidates (EXP-H-1, with EXP-C-1) |
 | I | Context token budgets | Not run |
 | J | Abstention enabled vs disabled | Not run |
 
@@ -517,3 +517,80 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 - **Conclusion:** hybrid retrieval is the best candidate generator for answers: the most
   evidence in the top 10 for both kinds of question. Putting the best chunk first is the job
   of reranking (Phase 11, Experiment C).
+
+## EXP-C-1 and EXP-H-1: Cross-encoder reranking of hybrid candidates
+
+- **Date:** 2026-12-20 to 2026-12-21 (run by Claude)
+- **Phase:** Backend Phase 11
+- **Git commit:** code `03d4f04` (`backend/experiments/rerank_variants.py`); corpus `f0aabfe`
+- **Dataset versions:** `knowrix-docs-retrieval` v1 (45) and `knowrix-docs-keywords` v1 (25).
+- **Question:** does reranking put the evidence higher than hybrid search (C), which model,
+  and how many candidates to rerank (H)?
+- **Method:** each question's dense and sparse top 50 from the live API (saved in Phase 10,
+  EXP-G-1), fused as the service does (RRF 60, 20 each: 20–39 candidates per question); each
+  candidate's text taken from the extracted document text (exactly the stored chunk). Every
+  candidate scored once per model with fastembed's `TextCrossEncoder` (input cut at 512
+  tokens); "rerank N" sorts the first N fused candidates by score, the rest keep the fused
+  order; top 10 scored as in EXP-E-2. Latency: N candidates reranked per question, on every
+  third question (24), on the development laptop (all threads). Models downloaded once from
+  Hugging Face (about 2.4 GB). The run of `BAAI/bge-reranker-v2-m3-int8` (0.57 GB) was
+  stopped unfinished after bge-reranker-base showed several seconds per question: no result
+  for it.
+
+Cells: recall@1 / recall@10 / MRR / NDCG@10.
+
+| Variant | Paraphrased (45) | Keywords (25) | All (70) | Rerank ms p50 / p95 |
+|---|---|---|---|---|
+| hybrid, no reranking | 0.319 / 0.826 / 0.594 / 0.614 | 0.407 / 1.000 / 0.690 / 0.735 | 0.350 / 0.888 / 0.629 / 0.657 | — |
+| ms-marco-MiniLM-L-6-v2, rerank 10 | 0.359 / 0.826 / 0.637 / 0.647 | 0.467 / 1.000 / 0.713 / 0.764 | 0.398 / 0.888 / 0.664 / 0.689 | 640 / 727 |
+| ms-marco-MiniLM-L-6-v2, rerank 20 | 0.382 / 0.856 / 0.658 / 0.674 | 0.467 / 0.980 / 0.705 / 0.750 | 0.412 / 0.900 / 0.675 / 0.701 | 1129 / 1343 |
+| ms-marco-MiniLM-L-6-v2, rerank 30 | 0.359 / 0.867 / 0.646 / 0.669 | 0.447 / 0.980 / 0.684 / 0.738 | 0.391 / 0.907 / 0.660 / 0.694 | — |
+| ms-marco-MiniLM-L-6-v2, rerank 40 | 0.359 / 0.856 / 0.640 / 0.662 | 0.447 / 0.980 / 0.684 / 0.738 | 0.391 / 0.900 / 0.656 / 0.689 | — |
+| **MiniLM-L-6-v2 int8, rerank 10** (chosen) | 0.359 / 0.826 / 0.650 / 0.656 | 0.467 / 1.000 / 0.717 / 0.767 | 0.398 / 0.888 / 0.674 / 0.696 | **378 / 448** |
+| MiniLM-L-6-v2 int8, rerank 20 | 0.359 / 0.856 / 0.659 / 0.674 | 0.467 / 0.980 / 0.709 / 0.752 | 0.398 / 0.900 / 0.677 / 0.702 | 673 / 838 |
+| MiniLM-L-6-v2 int8, rerank 30 | 0.337 / 0.859 / 0.644 / 0.667 | 0.447 / 0.980 / 0.688 / 0.740 | 0.376 / 0.902 / 0.660 / 0.693 | — |
+| MiniLM-L-6-v2 int8, rerank 40 | 0.337 / 0.859 / 0.640 / 0.664 | 0.447 / 0.980 / 0.688 / 0.740 | 0.376 / 0.902 / 0.657 / 0.691 | — |
+| ms-marco-MiniLM-L-12-v2, rerank 10 | **0.370** / 0.826 / 0.654 / 0.660 | 0.547 / 1.000 / 0.766 / 0.806 | **0.433** / 0.888 / 0.695 / 0.712 | 1241 / 1450 |
+| ms-marco-MiniLM-L-12-v2, rerank 20 | **0.370** / 0.867 / **0.668** / 0.686 | 0.547 / 1.000 / 0.752 / 0.791 | **0.433** / 0.914 / **0.698** / **0.724** | 2223 / 2655 |
+| ms-marco-MiniLM-L-12-v2, rerank 30 | **0.370** / **0.878** / 0.667 / **0.689** | 0.527 / 1.000 / 0.732 / 0.779 | 0.426 / **0.921** / 0.691 / 0.721 | — |
+| ms-marco-MiniLM-L-12-v2, rerank 40 | **0.370** / 0.867 / 0.667 / 0.685 | 0.527 / 1.000 / 0.732 / 0.779 | 0.426 / 0.914 / 0.691 / 0.718 | — |
+| MiniLM-L-12-v2 int8, rerank 10 | 0.359 / 0.826 / 0.642 / 0.654 | 0.547 / 1.000 / 0.752 / 0.796 | 0.426 / 0.888 / 0.681 / 0.705 | 760 / 897 |
+| MiniLM-L-12-v2 int8, rerank 20 | 0.359 / 0.874 / 0.653 / 0.681 | 0.547 / 1.000 / 0.742 / 0.784 | 0.426 / 0.919 / 0.685 / 0.718 | 1307 / 1661 |
+| MiniLM-L-12-v2 int8, rerank 30 | 0.359 / 0.859 / 0.652 / 0.674 | 0.527 / 1.000 / 0.722 / 0.773 | 0.419 / 0.909 / 0.677 / 0.710 | — |
+| MiniLM-L-12-v2 int8, rerank 40 | 0.359 / 0.859 / 0.652 / 0.674 | 0.527 / 1.000 / 0.722 / 0.773 | 0.419 / 0.909 / 0.677 / 0.710 | — |
+| jina-reranker-v1-tiny-en, rerank 10 | 0.337 / 0.826 / 0.603 / 0.617 | **0.567** / 1.000 / **0.813** / **0.835** | 0.419 / 0.888 / 0.678 / 0.695 | 550 / 690 |
+| jina-reranker-v1-tiny-en, rerank 20 | 0.315 / 0.841 / 0.596 / 0.617 | **0.567** / 0.980 / 0.812 / 0.826 | 0.405 / 0.890 / 0.673 / 0.692 | 960 / 1146 |
+| jina-reranker-v1-tiny-en, rerank 30 / 40 | 0.315 / 0.841 / 0.588 / 0.610 | 0.567 / 0.980 / 0.812 / 0.825 | 0.405 / 0.890 / 0.668 / 0.687 | — |
+| jina-reranker-v1-turbo-en, rerank 10 | **0.382** / 0.826 / 0.637 / 0.643 | 0.447 / 1.000 / 0.729 / 0.778 | 0.405 / 0.888 / 0.670 / 0.692 | 810 / 981 |
+| jina-reranker-v1-turbo-en, rerank 20 | 0.359 / 0.870 / 0.625 / 0.652 | 0.447 / 1.000 / 0.719 / 0.769 | 0.391 / 0.917 / 0.659 / 0.694 | 1417 / 1686 |
+| jina-reranker-v1-turbo-en, rerank 30 / 40 | 0.359 / 0.826 / 0.618 / 0.634 | 0.407 / 1.000 / 0.699 / 0.753 | 0.376 / 0.888 / 0.647 / 0.677 | — |
+| bge-reranker-base, rerank 10 | 0.267 / 0.826 / 0.593 / 0.598 | 0.507 / 1.000 / 0.774 / 0.796 | 0.352 / 0.888 / 0.658 / 0.668 | 3951 / 4616 |
+| bge-reranker-base, rerank 20 | 0.322 / 0.863 / 0.636 / 0.635 | 0.467 / 0.960 / 0.729 / 0.748 | 0.374 / 0.898 / 0.669 / 0.676 | 7006 / 8230 |
+| bge-reranker-base, rerank 30 | 0.311 / 0.856 / 0.622 / 0.624 | 0.467 / 0.960 / 0.727 / 0.746 | 0.367 / 0.893 / 0.660 / 0.668 | — |
+| bge-reranker-base, rerank 40 | 0.311 / 0.844 / 0.621 / 0.618 | 0.467 / 0.960 / 0.726 / 0.745 | 0.367 / 0.886 / 0.658 / 0.663 | — |
+
+- **End to end** (`retrieval_evaluation.py service --retriever retrieve hybrid`, live server,
+  defaults: int8 L-6, 10 candidates; 3 rounds):
+
+| Retriever | Questions | recall@1 | recall@3 | recall@5 | recall@10 | precision@5 | MRR | NDCG@10 | Server p50 / p95 ms |
+|---|---|---|---|---|---|---|---|---|---|
+| hybrid | paraphrased (45) | 0.319 | 0.544 | 0.652 | 0.826 | 0.200 | 0.594 | 0.614 | 31.45 / 35.72 |
+| **retrieve** (reranked) | paraphrased (45) | **0.337** | **0.615** | **0.711** | 0.826 | **0.213** | **0.629** | **0.641** | 389.22 / 460.97 |
+| hybrid | keywords (25) | 0.407 | 0.653 | 0.847 | 1.000 | 0.224 | 0.690 | 0.735 | 34.21 / 60.92 |
+| **retrieve** (reranked) | keywords (25) | **0.487** | **0.800** | **0.920** | 1.000 | **0.256** | **0.736** | **0.776** | 367.94 / 452.12 |
+
+- **Token usage and cost:** none; all models local.
+- **Observations:**
+  - **Every MiniLM reranker beats hybrid search on both sets** (all-question MRR +0.03 to
+    +0.07); the end-to-end run confirms it (MRR +0.035 / +0.046, recall@5 +0.06 / +0.07).
+  - **Deeper is not better:** 20 candidates gain at most 0.01 MRR over 10; 30–40 lose again
+    (more chances to promote a wrong chunk). Reranking 10 keeps the top-10 set, so recall@10
+    is unchanged; it reorders.
+  - **int8 files cost almost nothing:** L-6 int8 equals or beats L-6 at 40–60% of the time;
+    L-12 int8 loses about 0.01–0.015 MRR at 60% of the time.
+  - **Bigger is not better here:** bge-reranker-base is below MiniLM at 6–10× the time; jina
+    tiny is the best on keywords but below hybrid on paraphrased questions.
+  - The live MRR differs from the offline one by up to 0.02 because the live hybrid
+    candidates came from a new upload (HNSW variation, KI-053).
+- **Conclusion:** **MiniLM-L-6 int8, 10 candidates** (TD-082): most of the gain for ~0.37 s.
+  MiniLM-L-12 is the upgrade when ~1.2 s is acceptable or the hardware is faster (KI-054).
