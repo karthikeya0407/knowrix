@@ -1114,6 +1114,52 @@ only with a new entry that explains the reason and the migration impact.
   (non-commercial licence, not tested); a hosted reranking API (costs money and sends
   document text to a third party; the user's choice, not needed now).
 
+## TD-083: Answers through Claude's Citations API, checked again before they are shown
+
+- **Date:** 2026-12-21 (Phase 12)
+- **Decision (provider):** Claude (the user's choice, 2026-12-21) through the official
+  `anthropic` Python SDK 2.23 (PyPI; its compiled `jiter` part was run under Smart App Control
+  before use), default model **`claude-opus-5-5`**, effort `medium`, `max_tokens` 16,000,
+  always streamed (the final message is assembled by the SDK), the SDK's retries (2) and a
+  120 s timeout. Server-side refusal fallback is on (`fallbacks: "default"`, beta
+  `server-side-fallback-2026-07-01`): if Claude's safety filters decline, the API reruns the
+  request on a fallback model and the answer says so. All of it is configurable
+  (`KNOWRIX_LLM_*`); `LLMProvider` is an interface, with `AnthropicProvider` and a
+  deterministic `FakeLLMProvider` for tests and keyless development.
+- **Decision (context):** `POST /search/retrieve`'s pipeline (TD-082) gives the 8 best
+  chunks; `select_context` drops repeats and chunks overlapping a chosen one by more than half,
+  keeps the reranker's order (best first) and stays within 3,000 approximate tokens.
+- **Decision (grounding):** each chunk is sent as its own plain-text `document` with
+  `citations: {enabled: true}`, so Claude cites exact sentences and the API returns, for each
+  citation, the chunk and the character range; adding the chunk's start gives the position in
+  the document version's text. The system prompt (`answer-v1`, stored with every answer) keeps
+  the model to the documents, gives a fixed sentence for "not found", and tells it to treat
+  document text as data, not instructions. Structured JSON output was not used: the API
+  refuses it together with citations.
+- **Decision (checking):** every citation is verified again (document in range, characters
+  inside the chunk, text equal to the quote); failures are dropped and counted. The answer is
+  split into the model's text blocks; an uncited block of 8 words or more is an unsupported
+  claim. Status: `answered`, `partially_supported`, `unverified` (no valid citation),
+  `not_found`, `refused`. Unsupported text is marked (`segments[].supported: false`,
+  `uncertainty.unsupported_segments`), never presented as verified. With no retrieved chunk the
+  model is not called.
+- **Decision (storage and cost):** questions, answers (tokens, cache tokens, cost in USD from
+  `KNOWRIX_LLM_PRICES`, stop reason, metadata) and citations (quote, chunk, positions) are
+  saved; conversations belong to their owner only (administrators included: chats are
+  private). Follow-ups get the last 3 exchanges as plain text.
+- **Credentials:** never in code or Git: the SDK finds `ANTHROPIC_API_KEY` or an `ant auth
+  login` profile, or `KNOWRIX_ANTHROPIC_API_KEY` in the ignored `backend/.env`
+  (`backend/scripts/set_anthropic_key.ps1` writes it from a hidden prompt). Without
+  credentials the SDK refuses locally before sending anything; the answer is a 503 and the log
+  names the missing credentials.
+- **Not yet verified:** no answer from the real model yet (no key on 2026-12-21, KNOWN_ISSUES
+  KI-057); Experiment I (context budgets) waits for it.
+- **Alternatives:** JSON answers with quotes checked by us (structured output, but citations
+  are then only as reliable as our matching); custom-content documents (whole-chunk
+  citations, coarser); LangChain or similar frameworks (more dependencies, less control over
+  citations and errors); a local open model (much weaker at grounded answers, slow on this
+  CPU, and Smart App Control risks).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |

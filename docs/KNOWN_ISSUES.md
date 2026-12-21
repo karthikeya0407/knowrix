@@ -561,6 +561,52 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Fix:** abstention (Phase 13) measures a threshold on the reranker score with the
   question sets (KI-047).
 
+## Answers (Backend Phase 12)
+
+### KI-057: Answers from the real model have not been checked yet
+
+- **Status:** Open (waiting for the user's API key)
+- **Detail:** everything was built and tested with the stand-in model: 13 unit and 7
+  end-to-end tests, a live check, and the Claude provider against a stub that imitates the
+  SDK's stream. No request has reached Claude: answer quality, real citations, latency, tokens
+  and cost per answer are unmeasured, and so is Experiment I (context budgets).
+- **Fix:** once the key is in `backend/.env` (`backend/scripts/set_anthropic_key.ps1`), run one
+  answer, report the cost, then Experiment I on both question sets within a budget the user
+  approves.
+
+### KI-058: Follow-up questions are searched on their own words
+
+- **Status:** Open
+- **Detail:** the model sees the last three exchanges, but retrieval uses only the new
+  question, so "and who approves them?" searches for "approves" without "holidays".
+- **Fix:** rewrite follow-ups into stand-alone questions before searching (a short model call
+  or the earlier question added), measured on follow-up questions in Phase 14.
+
+### KI-059: "Not found" is recognised by a fixed sentence
+
+- **Status:** Open, until Phase 13
+- **Detail:** the prompt gives the model an exact sentence for "the documents do not answer
+  this"; the checker looks for it at the start of the answer. A differently worded refusal is
+  classed by its citations instead (usually `unverified`).
+- **Fix:** Phase 13 adds measured abstention (reranker-score threshold, citation coverage).
+
+### KI-060: A failed answer leaves an empty conversation
+
+- **Status:** Accepted
+- **Detail:** a new conversation is created before the model is called (streamed answers need
+  its ID first); if the model then fails, the conversation stays, with no messages.
+- **Fix:** none needed now; a clean-up of empty conversations can come with deletion
+  endpoints.
+
+### KI-061: Prices are a manual list
+
+- **Status:** Accepted
+- **Detail:** `KNOWRIX_LLM_PRICES` holds Anthropic's prices as cached on 2026-11-03 (Opus 5.5
+  $4 / $20 per million input / output tokens, cache reads $0.20). Recorded costs are only as
+  right as that list; a model missing from it records no cost.
+- **Fix:** update the setting when prices change; Phase 17 (monitoring) can compare with the
+  Console's usage reports.
+
 ## Bugs
 
 None open.

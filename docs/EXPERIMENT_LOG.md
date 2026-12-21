@@ -34,7 +34,7 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 | F | Top-K values | Partly: recall and context size at K = 1, 3, 5, 10 for dense search (EXP-E-2, EXP-D-2); the final K with token budgets and answers in Phases 12–13 |
 | G | RRF parameters | Run: RRF k, candidates, weights and min-max weighting (EXP-G-1) |
 | H | Reranking candidate sizes | Run: 10, 20, 30, 40 candidates (EXP-H-1, with EXP-C-1) |
-| I | Context token budgets | Not run |
+| I | Context token budgets | Waiting for the API key (KI-057): planned on both question sets, measured by cited evidence, status, tokens, cost and latency |
 | J | Abstention enabled vs disabled | Not run |
 
 ## Results

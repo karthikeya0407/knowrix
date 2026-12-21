@@ -159,20 +159,31 @@ EXP-C-1 / EXP-H-1: all-question MRR 0.629 → 0.674 at 0.38 s) and an end-to-end
 +0.035 / +0.046, 389 ms p50); 13 new tests (322 in total); documentation.
 Report: [phase-reports/BACKEND_PHASE_11_REPORT.md](phase-reports/BACKEND_PHASE_11_REPORT.md).
 
-## Phase 12 preview
+## Phase 12 scope (built; real-model check pending)
 
-- **Builds on Phase 11:** `RerankedRetriever` returns the best chunks with their source
-  (document, version, positions, pages, section) and all scores.
-- **New (master instruction):** context selection, ordering, deduplication and a token
-  budget; prompt templates; an LLM provider abstraction with request handling, timeouts,
-  retries, streaming, structured (validated) responses, token and cost tracking; responses
-  with the answer, source citations, document references, supporting passages and
-  uncertainty; `POST /chat` and conversation storage (tables from Phase 2).
-- **Must be measured, not assumed:** context token budgets (Experiment I); answer latency,
-  tokens and cost per question.
-- **Decision for the user (paid):** the LLM provider and model, and an API key. Without a
-  key, everything except the real model call can be built and tested with a stand-in
-  provider; the real provider is plugged in once the user has created the key.
+Answers with citations: `POST /api/v1/chat` (JSON or Server-Sent Events) and the conversation
+endpoints; context selection (deduplication, the reranker's order, a 3,000-token budget), a
+versioned prompt with one citable document per chunk, an `LLMProvider` interface with Claude
+(`anthropic` SDK: streaming, retries, timeouts, refusal fallback) and a stand-in, answer
+checking (every citation verified, uncited claims flagged, five statuses), token and cost
+tracking, owner-only conversations with history (migration `2b4cc2151ef0`, TD-083); 20 new
+tests (342 in total); documentation. **Waiting for the user's API key:** the first real
+answers, their cost and latency, and Experiment I (KNOWN_ISSUES KI-057).
+Report: [phase-reports/BACKEND_PHASE_12_REPORT.md](phase-reports/BACKEND_PHASE_12_REPORT.md).
+
+## Phase 13 preview
+
+- **Builds on Phase 12:** checked answers with statuses, verified citations with positions, and
+  `uncertainty` (supported share, unsupported segments); reranker scores for every source.
+- **New (master instruction):** a citation and abstention engine: citation-to-claim mapping,
+  evidence sufficiency checks before generation (abstain without calling the model when the
+  best evidence is too weak), abstention after generation (unsupported answers withheld or
+  flagged), and responses that say clearly why Knowrix cannot answer reliably.
+- **Must be measured, not assumed:** Experiment J (abstention on and off) on answerable and
+  unanswerable questions; thresholds from the reranker-score distributions of the question
+  sets (KI-056); false-abstention and false-answer rates.
+- **Can be built now:** sufficiency checks and thresholds use retrieval scores (local, free);
+  measuring abstention on real answers needs the API key.
 
 ## Required experiments
 

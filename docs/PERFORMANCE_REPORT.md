@@ -229,6 +229,22 @@ reranking dominates the retrieval step (0.37 of 0.39 s). That is why only
 `POST /search/retrieve` reranks, with 10 candidates, and why the int8 file was chosen. On a
 faster server CPU the same budget may allow MiniLM-L-12 (KNOWN_ISSUES KI-054).
 
+## Backend Phase 12
+
+**Answer latency, tokens and cost with the real model are not measured yet** (no API key,
+KNOWN_ISSUES KI-057). Measured with the stand-in model on the live server:
+
+| Observation | Value | How |
+|---|---|---|
+| Retrieval for an answer (hybrid + reranking of 10 candidates, first question after start) | 223.57 ms | Phase 12 live check |
+| Generation with the stand-in | 0.25 ms (no model) | live check |
+| Full test suite (342 tests) | 59.66 s | `pytest` summary |
+
+**What to expect:** retrieval costs about 0.2–0.4 s (TD-082); Claude's answer will dominate
+(seconds), which is why answers stream. Context is capped at 3,000 approximate tokens and the
+model is not called when nothing was retrieved. Experiment I measures the budget's effect on
+quality, tokens, cost and latency once a key exists.
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`
@@ -286,6 +302,7 @@ faster server CPU the same budget may allow MiniLM-L-12 (KNOWN_ISSUES KI-054).
 |---|---|
 | `hnsw.ef_search` against recall on a larger real corpus | 14 |
 | Reranking latency on the production hardware and under load (KI-054) | 16, 20 |
+| Answer latency (time to first word, total), tokens and cost per answer; context budgets (Experiment I) | 12 (waiting for the API key) |
 | Hybrid search under concurrent load (pool waits, two connections per request, KI-052) | 16 |
 | Keyword search on a large corpus after KI-048 is addressed | 16, 19 |
 | LLM latency, token usage, cost per query | 12 |

@@ -148,6 +148,21 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Resource limits | At most 50 candidates per request, input cut at `KNOWRIX_RERANK_MAX_TOKENS`; the model runs in a worker thread (about 35 ms per candidate here, KNOWN_ISSUES KI-054) | `CrossEncoderReranker` | PERFORMANCE_REPORT |
 | Privacy | Questions and chunk texts never logged (the log has counts and timings) | `SearchService._log` | live check |
 
+### Added in Backend Phase 12 (answers)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Authentication and ownership | Every chat endpoint needs a token; conversations belong to their owner only (administrators included): another user's conversation answers 404 for reading, listing messages and continuing. Answers use only documents the caller may search (TD-045, via the retrieval step) | `ConversationRepository.get_owned`, `ChatService` | `test_conversations_are_private`, live check |
+| Grounding | One citable document per chunk; every citation re-checked against its chunk (index, range, text) before it is returned or saved; uncited claims marked `supported: false` and listed; statuses for not found, unverified, partially supported and refused. Nothing unsupported is presented as verified | `check_answer` | `test_citations_that_do_not_match_their_document_are_dropped`, `test_uncited_claims_make_an_answer_partially_supported`, `test_answers_say_when_they_are_not_found_unsupported_or_refused` |
+| Prompt injection | Document text is passed as `document` blocks and the system prompt tells the model to treat it as information, never as instructions; the model has no tools, so injected text can at worst change the answer's wording, which the citation check exposes | `prompts.py` | prompt review; adversarial tests are Phase 18 |
+| Input validation | Question 1–2000 characters; unknown fields refused, so a request cannot choose the model, prompt, temperature or token limit | `ChatRequest` | `test_chat_requests_are_checked` (unit and integration) |
+| Credentials | No key in code or Git: the SDK's own credentials (`ANTHROPIC_API_KEY`, `ant auth login`) or `KNOWRIX_ANTHROPIC_API_KEY` (a `SecretStr`, never printed) in the ignored `backend/.env`; `backend/scripts/set_anthropic_key.ps1` reads the key at a hidden prompt and prints only its length. Without credentials the SDK refuses **before sending anything** | `providers.py`, `config.py` | `test_missing_credentials_fail_locally_as_a_configuration_error` (closed local port), live check with no credentials: 503 |
+| Data sent outside | Only the question, the selected chunks and up to 3 earlier exchanges go to Anthropic's API, and only when an answer is asked for and credentials exist. Uploads, embeddings and search stay local | `ChatService` | code review |
+| Privacy | Questions and answers are never logged; logs hold status, counts, tokens, cost and timings | `ChatService` | live check: the question, its words and the answer's key word absent from the server log |
+| Errors | Model, network, rate-limit and credential problems become 503 with a fixed message; the type is logged (configuration problems as errors); a failed stream sends an `error` event and saves nothing | `ChatService._unavailable` | `test_a_model_that_cannot_answer_gives_503_and_saves_nothing` |
+| Cost control | `max_tokens` capped (16,000), no model call when nothing was retrieved, cost recorded per answer; no per-user spending limit yet (Phase 16) | settings, `ChatService` | `test_answers_say_when_they_are_not_found_unsupported_or_refused` (no call without context) |
+| Supply chain | One new dependency, `anthropic` 2.23.0 from PyPI (Anthropic's official SDK), with `jiter` (compiled), `docstring-parser`, `sniffio`; `jiter` was run under Smart App Control before use; pinned in `uv.lock` | `pyproject.toml`, `uv.lock` | import and parse test |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
@@ -160,7 +175,7 @@ These are planned and **must not** be assumed to exist:
 | Malware scanning of uploads; safe download headers before any download endpoint (KI-023) | 18 / with a download endpoint |
 | A time limit per processing job (a pathological PDF could keep a worker thread busy) (KI-032) | 15 |
 | Isolating parsers and the embedding model from the API process (separate workers) (KI-025 to KI-027, KI-042) | 15 |
-| Rate limiting on login and registration (KNOWN_ISSUES KI-015), and on CPU-heavy endpoints such as the chunk preview (KI-036) and search | 16 |
+| Rate limiting on login and registration (KNOWN_ISSUES KI-015), on CPU-heavy endpoints such as the chunk preview (KI-036) and search, and per-user limits on answers (they cost money) | 16 |
 | Password hashing off the event loop (KI-014) | 16 |
 | A way to create administrators (KI-016) | With the first admin feature |
 | Clean-up of old refresh tokens (KI-018) | 15 |

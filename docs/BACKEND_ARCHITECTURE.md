@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 11.0, end of Backend Phase 11 (2026-12-20). The system-wide target design is in
+_Version 12.0, Backend Phase 12 (2026-12-21). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -52,20 +52,23 @@ backend/
 │   │           ├── health.py       # /health, /health/ready
 │   │           ├── auth.py         # /auth/register, /login, /refresh, /logout, /me
 │   │           ├── documents.py    # /documents: upload, versions, list, get, status, process, content, chunks, chunks/preview, embeddings, delete
-│   │           └── search.py       # POST /search (dense or sparse), POST /search/hybrid, POST /search/retrieve
+│   │           ├── search.py       # POST /search (dense or sparse), POST /search/hybrid, POST /search/retrieve
+│   │           └── chat.py         # POST /chat (JSON or Server-Sent Events), GET /chat/conversations[/{id}[/messages]]
 │   ├── schemas/
 │   │   ├── health.py               # HealthResponse, CheckResult, ReadinessResponse
 │   │   ├── auth.py                 # Register/Login/Refresh requests, TokenResponse, UserResponse
 │   │   └── documents.py            # Document(Detail|List|Status|Content|Block|Chunks)Response, DocumentVersionResponse,
 │   │                               # ChunkResponse, ChunkPreviewRequest / Response, ChunkMetricsResponse,
 │   │                               # DocumentEmbeddingsResponse, EmbeddingModelResponse
-│   │   └── search.py               # SearchRequest (+ filters), SearchResultResponse, SearchResponse
+│   │   ├── search.py               # SearchRequest (+ filters), SearchResultResponse, SearchResponse
+│   │   └── chat.py                 # ChatRequest, ChatResponse (segments, citations, sources, uncertainty, usage, cost), conversations
 │   ├── services/
 │   │   ├── auth.py                 # AuthService: register, login, refresh, logout
 │   │   ├── documents.py            # DocumentService: upload, add_version, get, status, process_again, get_content,
 │   │   │                           # get_chunks, preview_chunks, get_embeddings, list, delete
 │   │   ├── ingestion.py            # IngestionRunner (one background run: read, chunk, embed, save), recover_interrupted_jobs
-│   │   └── search.py               # SearchService: visibility rule, filters, 503 on model failure, logs without the question
+│   │   ├── search.py               # SearchService: visibility rule, filters, 503 on model failure, logs without the question
+│   │   └── chat.py                 # ChatService: prepare (conversation, history, retrieval, context), answer, stream (SSE), save
 │   ├── db/
 │   │   ├── interface.py            # Database Protocol (ping, close, session_factory) + attach_database()
 │   │   ├── postgres.py             # PostgresDatabase: async engine, pool, session factory
@@ -87,7 +90,8 @@ backend/
 │       ├── documents.py            # Document (owner-limited), DocumentVersion, DocumentBlock, Chunk, ProcessingJob repositories
 │       ├── embeddings.py           # EmbeddingRepository (store, counts per model, backfill queries, prune, nearest), nearest_query
 │       ├── search_scope.py         # searchable() and filtered(): what a search may return (shared by dense and sparse)
-│       └── text_search.py          # TextSearchRepository: analyse a question, BM25 over the GIN matches (bm25_query)
+│       ├── text_search.py          # TextSearchRepository: analyse a question, BM25 over the GIN matches (bm25_query)
+│       └── chat.py                 # Conversation (owner only), Message (recent exchanges), Citation repositories
 │   └── ingestion/                  # no database, no web framework: bytes in, blocks out
 │       ├── results.py              # Block, ParsedDocument, IngestionError and its subclasses
 │       ├── cleaning.py             # normalize_text, unwrap_lines, page numbers, repeated lines
@@ -122,12 +126,19 @@ backend/
 │       ├── text_search.py          # the SQL functions that make text searchable; phrases; safe tsquery text
 │       ├── metrics.py              # Precision@K, Recall@K, reciprocal rank, NDCG@K
 │       └── evaluation.py           # question sets, evidence located in the text, relevance by overlap, scoring
+│   └── generation/                 # answers from the retrieved chunks (no web framework, no database)
+│       ├── context.py              # select_context: deduplicate, keep the reranker's order, token budget
+│       ├── prompts.py              # SYSTEM_PROMPT (answer-v1), one citable document per chunk, build_messages
+│       ├── providers.py            # LLMProvider: AnthropicProvider (SDK, streaming, fallback), FakeLLMProvider, errors
+│       ├── answer.py               # check_answer: verify citations, segments, unsupported claims, status
+│       └── cost.py                 # answer_cost from KNOWRIX_LLM_PRICES
 ├── alembic/
 │   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows; ignores ix_embeddings_hnsw_*
 │   ├── script.py.mako              # template for new migrations
 │   └── versions/                   # 5d4173b6cd21 (initial schema), 839f67df9b62 (refresh tokens, roles),
 │                                   # 5ae1e4bc35c6 (document blocks), 72fe9ed984fc (embedding indexes),
-│                                   # 1e74b5a864ca (chunk search vectors: functions, column, GIN index)
+│                                   # 1e74b5a864ca (chunk search vectors: functions, column, GIN index),
+│                                   # 2b4cc2151ef0 (answer cost, cache tokens, metadata; citation positions)
 ├── alembic.ini                     # Alembic settings (no database URL), Ruff post-write hooks
 ├── tests/
 │   ├── conftest.py                 # settings, database (fake), app, client fixtures
@@ -147,6 +158,7 @@ backend/
 │   ├── test_text_search.py         # 7 tests (one checks the migration's SQL)
 │   ├── test_fusion.py              # 9 tests (fusion worked out by hand; hybrid request rules)
 │   ├── test_rerank.py              # 8 tests (one uses the real reranker if downloaded)
+│   ├── test_generation.py          # 13 tests (context, prompt, answer checking, cost, both providers)
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 10 tests
@@ -158,7 +170,8 @@ backend/
 │       ├── test_search.py          # 9 tests
 │       ├── test_sparse_search.py   # 9 tests
 │       ├── test_hybrid_search.py   # 5 tests
-│       └── test_retrieve.py        # 5 tests
+│       ├── test_retrieve.py        # 5 tests
+│       └── test_chat.py            # 7 tests
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
@@ -173,6 +186,8 @@ backend/
 │       └── knowrix_keywords_v1.json  # 25 keyword questions (names, codes, IDs, acronyms)
 ├── .env.example                    # documented configuration template (committed)
 ├── .env                            # local configuration (ignored by Git)
+├── scripts/
+│   └── set_anthropic_key.ps1       # saves KNOWRIX_ANTHROPIC_API_KEY in backend/.env from a hidden prompt
 ├── uploads/                        # uploaded files, created on the first upload (ignored by Git)
 ├── .models/                        # downloaded embedding models, created on first use (ignored by Git)
 ├── .python-version                 # 3.12
@@ -472,6 +487,29 @@ POST /search/retrieve ─► RetrieveRequest (fusion and rerank overrides) ─�
 | `QUANTIZED_MODELS` | Registers the int8 ONNX files of the ms-marco MiniLM models with fastembed |
 | `RerankedRetriever` | Candidate generation, scoring, ranking and top-N selection in one place; Phase 12 calls it for answers |
 
+## Answers (Phase 12)
+
+```
+POST /chat ─► ChatRequest ─► ChatService.prepare
+   ├─► conversation: one of the caller's (404 otherwise) or a new one (committed)
+   ├─► history: last KNOWRIX_CHAT_HISTORY_TURNS exchanges, as plain text
+   ├─► RerankedRetriever (TD-082): top KNOWRIX_CHAT_RETRIEVAL_TOP_K chunks
+   ├─► select_context: dedupe, best first, ≤ KNOWRIX_CHAT_CONTEXT_TOKENS
+   └─► LLMRequest: SYSTEM_PROMPT + history + one citable document per chunk + question
+ ─► answer (JSON)            or  stream (Server-Sent Events)
+   provider.stream ─► TextDelta / CitationDelta / Completed  (no chunks: model not called)
+   ─► check_answer: verify citations, segments, unsupported claims, status
+   ─► answer_cost ─► save question, answer, citations (stream: its own session, TD-078)
+   ─► ChatResponse (status, answer, segments, citations, sources, uncertainty, usage, cost)
+```
+
+| Piece | Role |
+|---|---|
+| `LLMProvider` | One interface: `AnthropicProvider` (Claude through the SDK) or `FakeLLMProvider` (tests, no key); held per process in `app.state.llm_provider` |
+| Citations API | Each chunk is its own document; cited character ranges map to the document version's text by adding the chunk's start (TD-083) |
+| `check_answer` | Nothing unsupported is shown as verified: every citation re-checked, uncited claims listed |
+| `generation_metadata` | Everything needed to explain or reproduce an answer: status, prompt version, sources, retrieval settings, uncertainty, timings |
+
 ## Configuration
 
 `Settings` in `app/core/config.py` reads, in priority order: values passed in code (tests),
@@ -525,6 +563,17 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_RERANK_CANDIDATES` | `10` | 1 – 50 fused candidates the reranker reads |
 | `KNOWRIX_RERANK_MAX_TOKENS` | `512` | 32 – 512 tokens of question + chunk the model reads |
 | `KNOWRIX_RERANK_THREADS` | unset | 1 – 64; unset lets ONNX Runtime decide |
+| `KNOWRIX_LLM_PROVIDER` | `anthropic` | `anthropic` (Claude) or `fake` (stand-in, no network) (TD-083) |
+| `KNOWRIX_LLM_MODEL` | `claude-opus-5-5` | the Claude model for answers |
+| `KNOWRIX_LLM_EFFORT` | `medium` | `low`, `medium`, `high`, `xhigh`, `max` |
+| `KNOWRIX_LLM_MAX_TOKENS` | `16000` | 256 – 64,000: longest answer |
+| `KNOWRIX_LLM_TIMEOUT_SECONDS`, `..._MAX_RETRIES` | `120`, `2` | per request; the SDK retries temporary errors |
+| `KNOWRIX_LLM_REFUSAL_FALLBACK` | `true` | server-side fallback model after a safety decline |
+| `KNOWRIX_ANTHROPIC_API_KEY` | empty | secret, only in `backend/.env`; empty: the SDK's own credentials |
+| `KNOWRIX_LLM_PRICES` | Opus / Sonnet / Haiku 5.5 | USD per million tokens, for recorded costs |
+| `KNOWRIX_CHAT_RETRIEVAL_TOP_K` | `8` | 1 – 20 chunks considered for context |
+| `KNOWRIX_CHAT_CONTEXT_TOKENS` | `3000` | 200 – 50,000 approximate tokens of context |
+| `KNOWRIX_CHAT_HISTORY_TURNS` | `3` | 0 – 10 earlier exchanges sent with a follow-up |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -546,7 +595,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 11
+## Design principles applied in Phases 1 to 12
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.

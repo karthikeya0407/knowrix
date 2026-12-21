@@ -151,6 +151,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-20: Settings `KNOWRIX_RERANK_ENABLED`, `_PROVIDER`, `_MODEL`, `_CANDIDATES`,
   `_MAX_TOKENS`, `_THREADS`.
 - 2026-12-20: `experiments/rerank_variants.py` (EXP-C-1, EXP-H-1).
+- 2026-12-21: Answers with citations: `POST /api/v1/chat` (JSON or Server-Sent Events) and
+  `GET /api/v1/chat/conversations`, `/{id}`, `/{id}/messages`; `app/generation/` (context
+  selection, prompt `answer-v1`, provider interface with Claude and a stand-in, answer
+  checking, cost) and `ChatService` (TD-083).
+- 2026-12-21: Dependency `anthropic` 2.23.0 (Anthropic's official SDK).
+- 2026-12-21: Migration `2b4cc2151ef0`: answer cost, cache tokens, stop reason and metadata on
+  `messages`; positions on `citations`.
+- 2026-12-21: Settings `KNOWRIX_LLM_*`, `KNOWRIX_ANTHROPIC_API_KEY`, `KNOWRIX_CHAT_*`;
+  `backend/scripts/set_anthropic_key.ps1` saves the key from a hidden prompt.
 
 ### Changed
 
@@ -203,6 +212,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   moved to `app/repositories/search_scope.py`, shared by dense and sparse search.
 - 2026-12-20: The corpus upload of the service evaluation is a reusable helper
   (`uploaded_corpus`); search responses may carry `fusion` and results `sources`.
+- 2026-12-21: `fusion_settings`, `search_filters` and `model_errors_become_503` in
+  `app/services/search.py` are shared with the chat service.
 
 ### Fixed
 

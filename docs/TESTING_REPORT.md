@@ -636,6 +636,45 @@ Claude.
 **Changed tests:** both conftests now choose the word-overlap stand-in reranker (no download
 in tests). 13 new tests, 322 in total; all 309 earlier tests still pass.
 
+## Backend Phase 12 results
+
+Windows 11, Python 3.12.10, pytest 9.2.0, PostgreSQL 18.7 with pgvector 0.8.7 in Docker.
+New dependency: `anthropic` 2.23.0. Built, run and checked by Claude. **No request reached the
+real model** (no API key yet, KNOWN_ISSUES KI-057): every test uses the stand-in provider or a
+stub of the SDK.
+
+| Run | Result |
+|---|---|
+| 2026-12-21, generation unit tests, first run | **12 passed** |
+| 2026-12-21, chat integration tests, first run | 1 failed, 6 passed: the test read the chunk list under the wrong field name (`items` instead of `chunks`), then looked chunks up by an ID the response does not contain. Fixed in the test (chunks matched by position, quote compared exactly); the code was right |
+| 2026-12-21, missing credentials | a request without credentials raised a plain `TypeError` from the SDK (before sending anything), which would have been a 500. Now a configuration error and a 503; a new test checks it against a closed local port |
+| 2026-12-21, full suite | **342 passed, 0 failed, 0 skipped** in 59.66 s (117 against PostgreSQL) |
+| 2026-12-21, migration `2b4cc2151ef0` | upgrade, downgrade, upgrade; `alembic check` clean |
+| 2026-12-21, live check (stand-in model) | cited answer; streamed answer over HTTP (22 events, `sources` … `done`); follow-up in the same conversation; another user: list empty, read 404, continue 404; no login 401; after deleting the document the citation keeps its quote (`chunk_id` null); question absent from the log |
+| 2026-12-21, live check (Claude provider, no credentials, SDK pointed at a closed local port) | 503 with the fixed message; the log names the missing credentials; nothing sent |
+
+### New tests
+
+| File | Test | Checks | Result |
+|---|---|---|---|
+| test_generation.py | `test_context_skips_duplicates_and_overlaps_and_keeps_the_order`, `test_context_stays_within_the_token_budget` | deduplication, overlap rule, order, budget | ✅ × 2 |
+| test_generation.py | `test_every_chunk_becomes_a_citable_document_before_the_question` | document blocks, citations enabled, title and context, history as plain text, the not-found sentence and data-not-instructions rule in the prompt | ✅ |
+| test_generation.py | `test_valid_citations_are_ranked_and_placed_in_the_document_and_the_answer`, `test_citations_that_do_not_match_their_document_are_dropped`, `test_uncited_claims_make_an_answer_partially_supported`, `test_not_found_refused_and_truncated_answers` | ranks, absolute positions, answer spans, rejected citations, every status | ✅ × 4 |
+| test_generation.py | `test_cost_is_worked_out_from_the_price_list` | cost by hand, cache prices, unknown models | ✅ |
+| test_generation.py | `test_the_stand_in_cites_the_first_sentence_and_reacts_to_triggers` | the stand-in's events and triggers | ✅ |
+| test_generation.py | `test_the_claude_provider_streams_and_parses_the_final_message` | request sent to the SDK (model, effort, limits, fallback beta, no sampling parameters), stream events, final message parsing (thinking skipped, citations, usage, request ID) | ✅ |
+| test_generation.py | `test_claude_errors_become_unavailable_or_configuration_errors`, `test_missing_credentials_fail_locally_as_a_configuration_error` | timeout and 529 → unavailable, 401 → configuration; no fallback beta when switched off; no credentials → configuration error, nothing sent | ✅ × 2 |
+| test_generation.py | `test_chat_requests_are_checked` | 3 invalid requests | ✅ |
+| integration/test_chat.py | `test_an_answer_cites_its_source_and_is_saved` | status, model, usage, cost, timings; the quote is exactly at its positions in the cited chunk; answer span; sources; saved conversation, messages and citations | ✅ |
+| integration/test_chat.py | `test_follow_up_questions_get_the_earlier_exchange` | the model receives the earlier question and answer; message count | ✅ |
+| integration/test_chat.py | `test_answers_say_when_they_are_not_found_unsupported_or_refused` | not found, partially supported, refused; no model call without context (cost 0) | ✅ |
+| integration/test_chat.py | `test_answers_can_stream_as_server_sent_events` | event order, streamed text equals the final answer, saved | ✅ |
+| integration/test_chat.py | `test_conversations_are_private`, `test_chat_requests_are_checked` | 404s for another user; 422 × 3, 401, unknown conversation 404 | ✅ × 2 |
+| integration/test_chat.py | `test_a_model_that_cannot_answer_gives_503_and_saves_nothing` | 503 JSON; stream `error` event; no messages saved | ✅ |
+
+**Changed tests:** both conftests now choose the stand-in language model (no network, no
+cost). 20 new tests, 342 in total; all 322 earlier tests still pass.
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),

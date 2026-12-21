@@ -4,10 +4,11 @@ _Last updated: 2026-12-21_
 
 ## Current phase
 
-**Backend Phase 11: Cross-Encoder Reranking**: complete (2026-12-21). Report:
-[phase-reports/BACKEND_PHASE_11_REPORT.md](phase-reports/BACKEND_PHASE_11_REPORT.md).
-**Next: Backend Phase 12 (Context Assembly and LLM Integration)**, which needs the user's
-choice of LLM provider and an API key (paid) before the real model can be called.
+**Backend Phase 12: Context Assembly and LLM Integration**: built and tested with a stand-in
+model (2026-12-21); the first real answers wait for the user's Anthropic API key. Report:
+[phase-reports/BACKEND_PHASE_12_REPORT.md](phase-reports/BACKEND_PHASE_12_REPORT.md).
+**Next: Backend Phase 13 (Citation and Abstention Engine)**, continued without the key on the
+user's instruction (2026-12-21); the real-model check is done whenever the key is saved.
 
 **Working mode since 2026-12-20:** the user told Claude to complete every phase itself
 ("COMPLETE ALL PHASES BY YOUR OWN … COMPLETE EVERY MINUTE STEP OF THE PROJECT BY YOUR
@@ -35,6 +36,29 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 9: Sparse Retrieval Engine | Complete (2026-12-20, built by Claude) |
 | Backend Phase 10: Hybrid Retrieval and RRF | Complete (2026-12-20, built by Claude) |
 | Backend Phase 11: Cross-Encoder Reranking | Complete (2026-12-21, built by Claude) |
+| Backend Phase 12: Context Assembly and LLM Integration | Built (2026-12-21, by Claude); real-model check pending (API key) |
+
+## Backend Phase 12 checklist
+
+Started and built 2026-12-21 by Claude. Decision: TECHNICAL_DECISIONS TD-083. LLM provider:
+Claude, chosen by the user on 2026-12-21.
+
+- [x] Claude API guidance and Citations API docs read; design: one citable document per chunk,
+      citations checked again, no structured output (incompatible with citations)
+- [x] `anthropic` 2.23.0 added; its compiled part run under Smart App Control first
+- [x] `app/generation/` (context, prompts, providers, answer, cost), `ChatService`,
+      chat repositories and schemas, `POST /chat` (JSON and SSE), conversation endpoints,
+      settings, `.env.example`
+- [x] Migration `2b4cc2151ef0`; upgrade, downgrade, upgrade; `alembic check` clean
+- [x] 20 new tests; **342 passed**; Ruff clean
+- [x] Live check with the stand-in model; live check of the no-credentials path (503, nothing
+      sent); code committed and pushed (`12b1221`)
+- [x] `backend/scripts/set_anthropic_key.ps1` (hidden prompt)
+- [x] Documentation and the Phase 12 report
+- [ ] **The user's step:** create an API key in the Claude Console (with credits) and save it
+      with `scripts/set_anthropic_key.ps1` (attempts on 2026-12-21 did not reach the file)
+- [ ] First real answers: quality, latency, tokens, cost per answer (KI-057)
+- [ ] Experiment I (context budgets), within a budget the user approves
 
 ## Backend Phase 11 checklist
 

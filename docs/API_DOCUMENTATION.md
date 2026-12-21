@@ -878,6 +878,140 @@ The fields are the same as in hybrid search, plus:
 | 422 | `validation_error` | A rule above broken or an unknown field |
 | 503 | `service_unavailable` | "Search is not available right now. Try again later." (the embedding or reranking model could not be loaded or run). Never an unreranked list presented as reranked; send `"rerank": {"enabled": false}` to search without the reranker |
 
+## Chat endpoints
+
+Answers to questions about your documents, with citations (Phase 12, TECHNICAL_DECISIONS
+TD-083). Every endpoint needs `Authorization: Bearer <access_token>`. Conversations are
+private: only their owner can read or continue them (administrators too).
+
+### `POST /api/v1/chat`: ask a question
+
+The question goes through the retrieval step (`POST /search/retrieve`: hybrid search and
+reranking over the newest version of your ready documents); the best chunks within a token
+budget are given to Claude, one document per chunk, with citations enabled. Claude answers
+only from them and cites the sentences it uses; Knowrix checks every citation again and marks
+any statement without one as unsupported.
+
+**Request:**
+
+```json
+{
+  "question": "Who has to approve a business class ticket?",
+  "conversation_id": null,
+  "filters": {"content_types": ["text/markdown"]},
+  "stream": false
+}
+```
+
+| Field | Rules | Default |
+|---|---|---|
+| `question` | 1–2000 characters after trimming spaces | required |
+| `conversation_id` | one of your conversations, to ask a follow-up (the last 3 exchanges are sent along) | a new conversation, titled with the question |
+| `filters` | as in `POST /search` | all your documents |
+| `stream` | `true`: Server-Sent Events (below) | `false` |
+
+Unknown fields are refused (422): the model, temperature or prompt cannot be chosen per request.
+
+**200 OK** (a real response from the Phase 12 live check, **made with the stand-in model**
+`fake-llm-v1`, which cites the first sentence of the best chunk; Claude writes real answers
+the same way once a key is set, KNOWN_ISSUES KI-057):
+
+```json
+{
+  "conversation_id": "…",
+  "question_message_id": "…",
+  "message_id": "…",
+  "status": "answered",
+  "answer": "According to your documents, Travel policy\n\nForm TRV-204 is used for every booking; set TRAVEL_DESK_EMAIL in the booking tool.",
+  "segments": [
+    {"text": "According to your documents, ", "start": 0, "end": 29, "citations": [], "supported": false},
+    {"text": "Travel policy\n\nForm TRV-204 is used for every booking; set TRAVEL_DESK_EMAIL in the booking tool.", "start": 29, "end": 126, "citations": [1], "supported": true}
+  ],
+  "citations": [
+    {
+      "rank": 1,
+      "chunk_id": "01a297a3-35a3-7aa2-8d4a-c1c14e969ce3",
+      "document_id": "01a297a3-18bb-7fa3-adef-e2e6bf99777e",
+      "document_title": "travel-policy",
+      "filename": "travel-policy.md",
+      "version_number": 1,
+      "page_number": null,
+      "section": "Travel policy",
+      "quote": "Travel policy\n\nForm TRV-204 is used for every booking; set TRAVEL_DESK_EMAIL in the booking tool.",
+      "start_char": 0,
+      "end_char": 97,
+      "answer_start": 29,
+      "answer_end": 126
+    }
+  ],
+  "sources": [
+    {"number": 1, "chunk_id": "01a297a3-35a3-7aa2-8d4a-c1c14e969ce3", "document_id": "…", "document_title": "travel-policy", "filename": "travel-policy.md", "version_number": 1, "page_number": null, "section": "Travel policy", "retrieval_rank": 1, "retrieval_score": 4.1, "cited": true},
+    {"number": 2, "…": "…", "cited": false}
+  ],
+  "uncertainty": {"supported_share": 0.776, "unsupported_segments": [], "citations_rejected": 0, "truncated": false, "fallback_used": false, "notes": []},
+  "model": "fake-llm-v1",
+  "stop_reason": "end_turn",
+  "usage": {"input_tokens": 289, "output_tokens": 25, "cache_read_tokens": 0, "cache_write_tokens": 0},
+  "cost_usd": null,
+  "prompt_version": "answer-v1",
+  "timings_ms": {"retrieval": 223.57, "generation": 0.25, "total": 223.82}
+}
+```
+
+- `status`: `answered` (every claim cited), `partially_supported` (at least one claim without a
+  citation: listed in `uncertainty.unsupported_segments`), `unverified` (no valid citation),
+  `not_found` (the documents do not answer it, or nothing matched; then the model is not even
+  asked), `refused` (the model declined; `answer` is empty).
+- `segments` split the answer as the model wrote it; `supported: false` text is not backed by a
+  citation and must not be shown as verified. A short connecting phrase ("According to your
+  documents,") is not counted as a claim.
+- `citations[].quote` is exactly the text at `start_char`–`end_char` of the cited document
+  version (`GET /documents/{id}/content`); `answer_start`–`answer_end` is the part of the answer
+  it supports. Citations are checked again before they are returned
+  (`uncertainty.citations_rejected` counts dropped ones).
+- `sources` are all chunks the model was given, `cited` or not.
+- `usage` and `cost_usd` (US dollars, from `KNOWRIX_LLM_PRICES`; `null` for a model without a
+  price, `0` when the model was not called). `model` is the model that answered (a fallback
+  model after a safety decline: see `uncertainty.notes`).
+- Questions and answers are never written to the logs.
+
+**Streaming (`"stream": true`)**: `Content-Type: text/event-stream`. Events, in order:
+
+| Event | `data` |
+|---|---|
+| `sources` | `{"conversation_id": "…", "sources": [...]}` (as above, `cited` still false) |
+| `delta` | `{"text": "…"}`: the next piece of the answer, as written |
+| `citation` | `{"source": <number in sources>, "quote": "…"}`: a citation for the text just written |
+| `done` | the complete checked response, exactly as with `stream: false` |
+| `error` | `{"code": "service_unavailable", "message": "Answers are not available right now. Try again later."}`; nothing is saved |
+
+Errors found before the answer starts (an unknown conversation, search unavailable) are normal
+JSON errors also when streaming was asked for.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `authentication_failed` | No or invalid access token |
+| 404 | `not_found` | "Conversation not found." (not yours, or does not exist) |
+| 422 | `validation_error` | A rule above broken, or an unknown field |
+| 503 | `service_unavailable` | "Answers are not available right now. Try again later." (the language model, embedding model or reranker could not be used: no credentials, network, rate limit after retries, provider error) |
+
+### `GET /api/v1/chat/conversations`
+
+Your conversations, most recently active first. Query: `limit` 1–100 (20), `offset` (0).
+**200**: `{"items": [{"id", "title", "created_at", "updated_at"}], "total", "limit", "offset"}`.
+
+### `GET /api/v1/chat/conversations/{conversation_id}`
+
+**200**: `{"id", "title", "created_at", "updated_at", "message_count"}`. **404** if it is not
+yours.
+
+### `GET /api/v1/chat/conversations/{conversation_id}/messages`
+
+The questions and answers in order. Query: `limit` 1–100 (50), `offset`. Each item: `id`,
+`role` (`user` / `assistant`), `content`, `created_at`, and for answers `status`, `model`,
+`usage`, `cost_usd` and `citations` (as above; a citation keeps its quote and document details
+even after the document is deleted, with `chunk_id: null`). **404** if it is not yours.
+
 ## Endpoints
 
 ### `GET /api/v1/health`: liveness
@@ -1010,12 +1144,11 @@ back, because it might be a password or token.
 
 From the master instruction. Each is designed and documented in the phase that builds it.
 The auth group (Phase 3), the documents group (Phases 4 to 7), `POST /search` (dense in
-Phase 8, sparse in Phase 9) and `POST /search/hybrid` (Phase 10) and `POST /search/retrieve`
-(Phase 11) are built and documented above.
+Phase 8, sparse in Phase 9) and `POST /search/hybrid` (Phase 10), `POST /search/retrieve`
+(Phase 11) and the chat group (Phase 12) are built and documented above.
 
 | Group | Endpoints | Phase |
 |---|---|---|
-| Chat | `POST /chat`, `GET /chat/conversations`, `GET /chat/conversations/{conversation_id}`, `GET /chat/conversations/{conversation_id}/messages` | 12–13 |
 | Evaluation | `POST /evaluation/run`, `GET /evaluation/runs`, `GET /evaluation/runs/{run_id}` | 14 |
 
 ## Versioning policy
