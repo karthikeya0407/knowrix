@@ -6,8 +6,9 @@ _Last updated: 2026-12-22_
 
 **Backend Phase 19: API Testing and Automated Quality Gates**: complete (2026-12-23).
 Report: [phase-reports/BACKEND_PHASE_19_REPORT.md](phase-reports/BACKEND_PHASE_19_REPORT.md).
-**Next: Backend Phase 20 (Production Deployment and Final Audit).** Waiting for the user:
-branch protection for `main` (KI-087) and, still, the Anthropic API key (KI-057). Still open from Phases
+**Next: Backend Phase 20 (Production Deployment and Final Audit).** `main` is protected:
+changes go through pull requests with six required checks. Still waiting for the user: the
+Anthropic API key (KI-057). Still open from Phases
 12 to 14: the first real answers and the judged metrics wait for the user's Anthropic API key
 (KNOWN_ISSUES KI-057, KI-066).
 
@@ -44,7 +45,7 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 16: Caching and Performance Engineering | Complete (2026-12-22, built by Claude) |
 | Backend Phase 17: Observability and Monitoring | Complete (2026-12-22, built by Claude) |
 | Backend Phase 18: Security and Reliability Testing | Complete (2026-12-23, built by Claude) |
-| Backend Phase 19: API Testing and Automated Quality Gates | Complete (2026-12-23, built by Claude); required checks wait for the user |
+| Backend Phase 19: API Testing and Automated Quality Gates | Complete (2026-12-23, built by Claude); `main` protected by six required checks |
 
 ## Backend Phase 19 checklist
 
@@ -55,7 +56,7 @@ Built 2026-12-23 by Claude. Decision: TECHNICAL_DECISIONS TD-091.
 - [x] API contract snapshot; end-to-end journey test; coverage measured (91%)
 - [x] 3 new tests; **476 passed** locally
 - [x] Pull request #1 with CI on GitHub
-- [ ] Branch protection requiring the checks (the user's setting, KI-087)
+- [x] Branch protection on `main` requiring the six checks (approved by the user)
 
 ## Backend Phase 18 checklist
 

@@ -1435,8 +1435,11 @@ only with a new entry that explains the reason and the migration impact.
   question with `evaluation/baselines/gate.json`. It fails when a key metric drops clearly
   (paired bootstrap, 95% interval below 0) and by at least 0.02. Checked: it passes against its
   own baseline and fails with reranking switched off (recall@3 −0.083).
-- **Decision (merging):** pull requests, with the CI checks required before merging, once the
-  user enables branch protection (only the repository owner may change that setting). The
+- **Decision (merging):** pull requests, with the CI checks required before merging: branch
+  protection on `main` (enabled 2026-12-23 with the user's approval) requires Lint and format,
+  Unit tests, Integration tests (1) and (2), Coverage and Dependency audit; it applies to
+  administrators, forbids force pushes and deletion, and needs no approving review (one
+  developer cannot approve their own pull request). The
   evaluation gate is not a required check: it runs only for some changes, and a required check
   that never starts would block every other pull request.
 - **Why:** the master instruction asks for automated tests that must pass before merging, and

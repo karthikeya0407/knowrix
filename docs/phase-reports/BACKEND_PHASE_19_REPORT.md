@@ -59,13 +59,17 @@ That failure is the gate doing its job: a setup that only worked on the develope
   CVE-2026-137940) cannot be reached here (KI-084).
 - The secret scan before each commit found nothing.
 
+## Branch protection (enabled 2026-12-23, with the user's approval)
+
+`main` now requires six checks before anything is merged: Lint and format, Unit tests,
+Integration tests (1), Integration tests (2), Coverage, Dependency audit. The rule applies to
+administrators too, forbids force pushes and deleting `main`, and requires review conversations
+to be resolved. Direct pushes to `main` are refused, so every change goes through a pull request
+(this one included). The evaluation gate stays optional: it runs only for some changes, and a
+required check that never starts would block other pull requests.
+
 ## Not done (waiting for the user)
 
-- **Branch protection (KI-087):** GitHub still allows merging with failing checks until the
-  repository owner requires them. The checks to require: Lint and format, Unit tests,
-  Integration tests (1), Integration tests (2), Coverage, Dependency audit. The evaluation gate
-  stays optional: it runs only for some changes, and a required check that never starts would
-  block other pull requests.
 - Real-model answer quality (KI-057) still needs the Anthropic API key; the gate uses the
   stand-in answer model, so it guards retrieval, context and abstention, not answer wording.
 

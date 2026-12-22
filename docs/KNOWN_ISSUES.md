@@ -879,7 +879,10 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-087: Merging is not yet blocked by failing checks
 
-- **Status:** Open (waiting for the user)
+- **Status:** Resolved (2026-12-23): with the user's approval, branch protection on `main`
+  requires the six CI checks, applies to administrators too, keeps review conversations open
+  until resolved, and forbids force pushes and deletion. Every change now goes through a pull
+  request
 - **Detail:** CI runs on every pull request, but GitHub lets a pull request be merged (or `main`
   be pushed) even when checks fail until branch protection requires them. Only the repository
   owner can turn that on.
