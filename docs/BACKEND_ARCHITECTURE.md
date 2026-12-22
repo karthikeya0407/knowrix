@@ -145,8 +145,14 @@ backend/
 │       ├── metrics.py              # context precision / recall, citation metrics, the run summary
 │       ├── judge.py                # Judge: AnthropicJudge (structured output, judge-v1), FakeJudge; faithfulness, citation support
 │       └── compare.py              # paired bootstrap, verdicts, changed settings
+│   ├── core/ratelimit.py           # RateLimiter (Redis or memory, fixed windows), limited(group, per)
 │   ├── admin.py                    # management command: `uv run python -m app.admin grant|revoke <email>`
 │   ├── worker.py                   # the Celery worker: `uv run python -m celery -A app.worker worker --pool threads`
+│   ├── cache/                      # caching (Phase 16, TD-087)
+│   │   ├── store.py                # Cache: RedisCache (breaker), MemoryCache, NullCache; store_later
+│   │   ├── embeddings.py           # CachingEmbedder: question vectors by model version
+│   │   ├── retrieval.py            # RetrievalCache: results by scope, settings and the documents' fingerprint
+│   │   └── answers.py              # AnswerCache: complete answers by the whole model request
 │   └── jobs/                       # background jobs (Phase 15, TD-086)
 │       ├── dispatch.py             # JobKind, queues, InlineDispatcher, CeleryDispatcher (send, record dispatched_at)
 │       ├── celery_app.py           # create_celery: Redis broker, late acknowledgement, prefetch 1, routes
@@ -188,6 +194,7 @@ backend/
 │   ├── test_evidence.py            # 23 tests (evidence, abstention, conflicts, passages)
 │   ├── test_evaluation_framework.py  # 21 tests (datasets, metrics, summary, comparison, judge, run settings)
 │   ├── test_job_queue.py           # 10 tests (retry waits, leases, Redis address, Celery settings, dispatchers, heartbeats)
+│   ├── test_cache.py               # 9 tests (stores, breaker, question vectors, results, answers, rate limits, hashing)
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 10 tests
@@ -203,7 +210,9 @@ backend/
 │       ├── test_chat.py            # 7 tests
 │       ├── test_abstention.py      # 8 tests
 │       ├── test_evaluation.py      # 11 tests (datasets, runs, results, comparison, limits, access, roles)
-│       └── test_jobs.py            # 10 tests (two jobs, retries, dead letters, takeover, sweep, clean-up, admin, a real Celery worker)
+│       ├── test_jobs.py            # 10 tests (two jobs, retries, dead letters, takeover, sweep, clean-up, admin, a real Celery worker)
+│       ├── test_cache.py           # 7 tests (cached searches and answers, invalidation, no sharing, rate limits, stats)
+│       └── test_limits.py          # 2 tests (storage quota, daily spending limit)
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
@@ -213,7 +222,9 @@ backend/
 │   ├── fusion_variants.py          # Experiments B / G: fusion variants on the live API's rankings
 │   ├── rerank_variants.py          # Experiments C / H: rerankers and candidate counts on the same rankings
 │   ├── abstention_thresholds.py    # Experiment J: evidence cut-offs and the conflict check
-│   └── evaluation_benchmark.py     # EXP-K-1: the whole benchmark through the evaluation API
+│   ├── evaluation_benchmark.py     # EXP-K-1: the whole benchmark through the evaluation API
+│   ├── load_test.py                # EXP-L-1: latency, throughput, errors, CPU, memory, tokens, cost per query
+│   └── query_plans.py              # EXPLAIN ANALYZE of the queries behind every search
 ├── evaluation/
 │   └── datasets/                   # questions with evidence quotes in docs/ at f0aabfe
 │       ├── knowrix_docs_v1.json    # 45 paraphrased questions
@@ -232,8 +243,7 @@ backend/
 Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: caching (16), observability
-(17).
+Planned additions follow the modules in the master instruction: observability (17).
 
 ## Request lifecycle
 
@@ -583,6 +593,26 @@ GET /evaluation/compare ─► paired bootstrap per metric, changed settings, wa
 | `compare.py` | A difference is called a change only when its 95% interval excludes 0 |
 | `app.admin` | The only way to make an administrator: needs the server and its database settings |
 
+## Caching and limits (Phase 16)
+
+```
+request ─► rate limit (Redis INCR per group and user/address; 429 over the limit)
+search  ─► fingerprint of the searched documents (count, latest updated_at: PostgreSQL)
+        ─► Redis GET ret:<kind>:<scope>:<fingerprint>:<hash of question and settings>
+             hit  ─► the stored result (cached: true)
+             miss ─► search (question vector: Redis first, by model version) ─► store later
+answer  ─► the same for the retrieval step, then Redis GET ans:<user>:<hash of the request>
+             hit  ─► replay (checked again, cost 0)   miss ─► model ─► store if complete
+```
+
+| Piece | Role |
+|---|---|
+| Fingerprint | Makes every cached result of a scope stale the moment a document changes; no invalidation message to lose |
+| Breaker | A Redis error turns the cache (or the limiter) off for 30 s instead of slowing every request |
+| `store_later` | A miss does not wait for the cache write |
+| Per-user limits | Storage quota at upload; daily spending checked before a question is answered |
+| `GET /system/stats` | Hits, misses, refusals and the database pool of this process |
+
 ## Background jobs (Phase 15)
 
 ```
@@ -688,6 +718,12 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_JOB_RESEND_AFTER_SECONDS`, `..._SWEEP_SECONDS` | `600`, `60` | a queued job not started is sent again; how often workers check |
 | `KNOWRIX_WORKER_CONCURRENCY` | `2` | jobs per worker process |
 | `KNOWRIX_CLEANUP_ENABLED`, `..._SECONDS`, `..._FILE_AGE_SECONDS` | `true`, `3600`, `86400` | hourly clean-up of expired tokens and unused files older than a day |
+| `KNOWRIX_CACHE_BACKEND` | `redis` | `redis`, `memory` (this process) or `none` |
+| `KNOWRIX_CACHE_QUERY_EMBEDDING_TTL_SECONDS`, `..._RETRIEVAL_TTL_SECONDS`, `..._ANSWER_TTL_SECONDS` | a week, 10 min, 1 h | how long entries live |
+| `KNOWRIX_CACHE_ANSWERS_ENABLED` | `true` | replay answers to exactly the same request |
+| `KNOWRIX_RATE_LIMIT_ENABLED`, `KNOWRIX_RATE_LIMITS` | `true`, see TD-088 | JSON: group → `"<count>/<second|minute|hour|day>"` |
+| `KNOWRIX_STORAGE_QUOTA_BYTES` | 1 GB | total stored file size per user (0 = none) |
+| `KNOWRIX_CHAT_DAILY_SPEND_LIMIT_USD` | `5` | answer cost per user per UTC day (0 = none) |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -709,7 +745,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 15
+## Design principles applied in Phases 1 to 16
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.
@@ -739,3 +775,5 @@ to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers th
   larger than the noise of the question set (Phase 14).
 - **One source of truth:** a job's state lives in PostgreSQL; the queue only carries "run job
   X", so a lost or repeated message can delay work but never lose or double it (Phase 15).
+- **A cache never decides correctness:** keys hold everything that changes a result, staleness
+  is decided by the database, and a cache failure is only a slower request (Phase 16).

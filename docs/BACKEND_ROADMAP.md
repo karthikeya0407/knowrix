@@ -23,7 +23,7 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 13 | Citation and Abstention Engine | Validated citations; abstains on weak evidence | Complete (2026-12-22, built by Claude); check on real answers pending |
 | 14 | Evaluation Backend | Golden datasets, retrieval and generation metrics | Complete (2026-12-22, built by Claude); judged metrics pending (API key) |
 | 15 | Background Processing and Job Management | Celery + Redis jobs with retries and status | Complete (2026-12-22, built by Claude) |
-| 16 | Caching and Performance Engineering | Measured p50/p95 latency, throughput, cost per query | Not started |
+| 16 | Caching and Performance Engineering | Measured p50/p95 latency, throughput, cost per query | Complete (2026-12-22, built by Claude) |
 | 17 | Observability and Monitoring | OpenTelemetry traces, Prometheus, Grafana | Not started |
 | 18 | Security and Reliability Testing | Security and reliability test report | Not started |
 | 19 | API Testing and Automated Quality Gates | GitHub Actions with required tests | Not started |
@@ -203,14 +203,23 @@ files (migration `da1f4036589e`, TD-086); 20 new tests (425 in total); live chec
 worker; documentation.
 Report: [phase-reports/BACKEND_PHASE_15_REPORT.md](phase-reports/BACKEND_PHASE_15_REPORT.md).
 
-## Phase 16 preview
+## Phase 16 scope (delivered)
 
-- **Goal (master instruction):** caching where useful (query embeddings, retrieval results,
-  frequently requested metadata) and measured performance: p50/p95 latency, throughput, cost
-  per query.
-- **Builds on:** Redis (now running), the evaluation backend for checking that caching changes
-  no result, and the timings every response already reports.
-- **Needs from the user:** nothing paid.
+Caching in Redis of question vectors, search results (invalidated by a fingerprint of the
+searched documents) and answers; rate limits per address for sign-in and per user for
+expensive work; a storage quota and a daily spending limit per user; password hashing off the
+event loop; `GET /system/stats`; a load test and query plans (EXP-L-1: reranked searches 25×
+faster when repeated, answers free when repeated; uncached work unchanged; no index needed at
+this size) (TD-087, TD-088); 18 new tests (443 in total); documentation.
+Report: [phase-reports/BACKEND_PHASE_16_REPORT.md](phase-reports/BACKEND_PHASE_16_REPORT.md).
+
+## Phase 17 preview
+
+- **Goal (master instruction):** observability: OpenTelemetry traces, Prometheus metrics,
+  Grafana dashboards, request and step latencies, errors, token and cost tracking.
+- **Builds on:** the structured JSON logs with request IDs, the timings every response
+  reports, `GET /system/stats`, `GET /jobs/workers`, and the recorded costs.
+- **Needs from the user:** nothing paid; Prometheus and Grafana run in Docker.
 
 ## Required experiments
 

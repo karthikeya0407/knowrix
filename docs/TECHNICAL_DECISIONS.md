@@ -1290,6 +1290,64 @@ only with a new entry that explains the reason and the migration impact.
   RQ, Dramatiq or arq (the master instruction names Celery); Celery's time limits (they need
   signals that Windows does not have, KI-032).
 
+## TD-087: Caching in Redis: question vectors, search results and answers
+
+- **Date:** 2026-12-22 (Phase 16)
+- **Decision (what):** three caches, measured to matter (EXPERIMENT_LOG EXP-L-1):
+  - **question vectors**: key = model name, exact version (files revision), dimensions and a
+    hash of the query prefix and question; kept a week (a vector never changes for a model
+    version, so it needs no invalidation). float32 bytes.
+  - **search results** (dense, sparse, hybrid, reranked, and the retrieval step of answers):
+    key = scope (the user, or every document for administrators), a fingerprint of the
+    searched documents, and a hash of the question and of every request and server setting
+    that changes the result (top K, filters, fusion, reranking, models, BM25, HNSW); kept 10
+    minutes. JSON.
+  - **answers**: key = the user and a hash of the whole model request (provider, model,
+    effort, length limit, system prompt, history, the exact passages and the question); only
+    complete answers (`end_turn`); kept an hour. A cached answer is checked against its sources
+    again and costs nothing. JSON.
+- **Decision (invalidation):** the documents' fingerprint is read from PostgreSQL with every
+  search (`count(*)` and `max(updated_at)` of the scope's documents, one indexed query of about
+  a millisecond). Every upload, processing step, new version or deletion changes it, so stale
+  entries are never read again and expire on their own. No invalidation message can be lost,
+  because there is none.
+- **Decision (safety):** a cache never breaks a request: a Redis error is a miss, and Redis is
+  left alone for 30 s after one (a breaker), so an outage adds no timeouts. Nothing read from
+  Redis is executed (no pickles). Keys always carry the user, so results and answers are
+  never shared between users. Evaluation runs and background jobs use no cache, so they
+  measure the real work. `KNOWRIX_CACHE_BACKEND=memory|none` for tests and trials;
+  `KNOWRIX_CACHE_ANSWERS_ENABLED=false` keeps every answer fresh.
+- **Not cached, measured:** document metadata (`GET /documents` answers in 17–18 ms at the
+  median, most of it HTTP and authentication; caching it would risk showing a stale status
+  for a gain of a few milliseconds); the user lookup on every request (re-reading the role on
+  every request is a security decision, TD-039).
+- **Why:** a reranked search costs about half a second of CPU (EXP-L-1 baseline: 2.2 searches
+  per second at most on this laptop), and every answer costs money; questions repeat (the same
+  user, a refreshed page, a shared question). A cache hit costs a fingerprint query and a
+  Redis round trip.
+- **Alternatives:** invalidation by deleting keys on each change (an event can be lost, and
+  every write path would have to know every key); versions per user kept in Redis (lost with
+  Redis, or missed when a bump fails); caching in each process's memory only (not shared by
+  several server processes; still available as `memory`); Anthropic prompt caching (the system
+  prompt is under the minimum cacheable length, and the passages change with every question).
+
+## TD-088: Rate limits per address for sign-in, per user for expensive work
+
+- **Date:** 2026-12-22 (Phase 16)
+- **Decision:** fixed windows counted in Redis (`INCR`, `EXPIRE`, shared by every server
+  process), or in memory without Redis. Groups and defaults (`KNOWRIX_RATE_LIMITS`): `auth`
+  10 per minute per client address (register, login, refresh: password guessing), `upload`
+  30, `search` 120, `chat` 20 (answers cost money), `preview` 20 (CPU), `evaluation` 10 per
+  minute per user. Over the limit: 429 `rate_limited` with `Retry-After`.
+- **Decision (Redis down):** requests are let through and a warning logged; an outage of the
+  counter must not take the API down. A breaker avoids a timeout on every request.
+- **Why:** the master instruction asks for rate limits on sensitive endpoints; KI-015 (login
+  guessing) and the cost of answers. Fixed windows are simple and cheap (one round trip); a
+  burst of twice the limit across a window boundary is accepted.
+- **Alternatives:** sliding windows or token buckets (smoother, more Redis work); a library
+  such as slowapi (another dependency for about 100 lines); limits at a reverse proxy (Phase 20
+  can add them; the application still knows users, the proxy only addresses).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |
@@ -1308,4 +1366,5 @@ and the password-hashing library (TD-034) (Phase 3); file storage for uploads (T
 semantic chunking against an embedder interface (TD-065) (Phase 6); embedding runtime, CPU
 (TD-070), vector storage and indexes (TD-071) and the default embedding model (TD-072)
 (Phase 7); the evaluation framework, Ragas's definitions without the library (TD-085)
-(Phase 14); background jobs in Celery workers with Redis (TD-086) (Phase 15).
+(Phase 14); background jobs in Celery workers with Redis (TD-086) (Phase 15); caching
+(TD-087) and rate limits (TD-088) (Phase 16).

@@ -294,6 +294,30 @@ laptop:
 The API process no longer parses or embeds documents; the embedding model is loaded there only
 for search and answers.
 
+## Backend Phase 16
+
+EXP-L-1 (70 questions, two passes, 1 and 4 clients; details in EXPERIMENT_LOG):
+
+| Request | Uncached p50 / p95 | Cached p50 / p95 | Throughput uncached → cached |
+|---|---|---|---|
+| Reranked search, 1 client | 469 / 550 ms | 19 / 22 ms | 2.2 → 50.8 req/s |
+| Reranked search, 4 clients | 1,612 / 1,893 ms | 37 / 50 ms | 2.5 → 105.8 req/s |
+| Answer (stand-in model), 1 client | 506 / 581 ms | 62 / 73 ms | 2.0 → 15.0 req/s |
+| Hybrid search, 4 clients | 146 / 241 ms | 31 / 37 ms | 25 → 125 req/s |
+| Document list, 4 clients | 32 / 60 ms | (not cached) | 108–119 req/s |
+
+| Other observation | Value |
+|---|---|
+| Error rate | 0 in every measured run |
+| Server memory | 1.4–1.9 GB (embedding model, reranker, four concurrent rerankings) |
+| CPU per uncached reranked search | about 3 s of CPU time across cores |
+| Tokens and estimated cost per answer | 1,591 input and 55 output tokens, about $0.0075 at Opus 5.5 prices (stand-in token counts); $0 when cached |
+| A Redis round trip | 1.1 ms p50 (through Docker Desktop's network) |
+| What a cache miss adds | 5–10 ms on fast searches; not measurable on reranked search |
+| Database queries of a search | 2–7 ms (24 documents) |
+| 16 logins at once | 1.6 s; health check 7.8 ms p50 meanwhile |
+| Test suite (443 tests) | about 62 s in three groups side by side |
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`
@@ -349,16 +373,15 @@ for search and answers.
 
 | Metric | Phase |
 |---|---|
-| `hnsw.ef_search` against recall on a larger real corpus | 14 |
-| Reranking latency on the production hardware and under load (KI-054) | 16, 20 |
+| `hnsw.ef_search` against recall on a larger real corpus | 20 |
+| Reranking latency on the production hardware (KI-054) | 20 |
 | Answer latency (time to first word, total), tokens and cost per answer; context budgets (Experiment I) | 12 (waiting for the API key) |
-| Hybrid search under concurrent load (pool waits, two connections per request, KI-052) | 16 |
-| Keyword search on a large corpus after KI-048 is addressed | 16, 19 |
-| LLM latency, token usage, cost per query | 12 |
-| p50 / p95 latency, throughput, error rate, resource usage | 16 |
-| Login throughput with hashing moved off the event loop (KI-014) | 16 |
-| Upload throughput and latency for large files over HTTP | 16 |
-| Ingestion time on real documents (by format and page count) and its effect on other requests | 15–16 |
+| Keyword search on a large corpus after KI-048 is addressed | 19 |
+| Upload throughput and latency for large files over HTTP | 20 |
+| Ingestion time on real documents (by format and page count) in the worker | 20 |
 
-Method for Phase 16: a load-testing tool against the API running in Docker, with the
-machine, data set, concurrency and duration recorded next to every result.
+Measured in Phase 16 (EXP-L-1): p50 / p95 latency, throughput, error rate, CPU and memory,
+tokens and cost per query, hybrid search under concurrent load (no pool waits or errors with
+four clients), logins with hashing off the event loop. Method: `experiments/load_test.py`
+against the server on the development laptop, with the data set, concurrency and passes
+recorded next to every result.

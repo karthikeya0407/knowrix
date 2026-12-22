@@ -130,7 +130,9 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-014: Password hashing blocks the event loop
 
-- **Status:** Open
+- **Status:** Resolved (2026-12-22, Phase 16): hashing and checking run in a worker thread
+  (`hash_password_async`, `verify_password_async`); 16 logins at once left a health check at
+  7.8 ms p50 (EXP-L-1)
 - **Detail:** Argon2id takes about 80 ms per hash or check on this laptop (measured
   2026-12-07). Register and login run it directly inside `async` code, so while one password
   is checked, the server cannot handle any other request.
@@ -139,7 +141,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-015: No rate limiting on login and registration
 
-- **Status:** Open
+- **Status:** Resolved (2026-12-22, Phase 16): 10 per minute per client address for
+  registering, logging in and refreshing (TD-088); per account is not counted (KI-075)
 - **Detail:** Nothing limits how many passwords one client can try. The slow hash (KI-014)
   and the audit log of failures (`auth.login_failed`) make attacks slower and visible, but do
   not stop them.
@@ -203,7 +206,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-022: No storage quota per user
 
-- **Status:** Open
+- **Status:** Resolved (2026-12-22, Phase 16): `KNOWRIX_STORAGE_QUOTA_BYTES` (1 GB, every
+  version counts); over it, uploads get 422 `quota_exceeded`
 - **Detail:** Each file is limited to 25 MB, but nothing limits how many files a user uploads.
   The default upload folder (`backend/uploads`) was on C:, which has little free space
   (KI-001); since the move on 2026-12-20 it is on D: with the project (TD-069).
@@ -261,7 +265,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   in the same process.
 - **Status update (Phase 15):** with the Celery backend parsing runs in the worker, not in
   the API process; the worker's own jobs still share its CPU (`KNOWRIX_WORKER_CONCURRENCY`).
-- **Fix:** measure under load in Phase 16.
+- **Fix:** measure parsing under load on real files on the production hardware (Phase 20);
+  Phase 16 measured searches and answers, not uploads.
 
 ### KI-028: Documents uploaded before Phase 5 have no processing job
 
@@ -353,11 +358,12 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-036: The preview chunks in the API process
 
-- **Status:** Open (bounded)
+- **Status:** Mitigated (2026-12-22, Phase 16): 20 previews per minute per user (TD-088); the
+  work itself still runs in the API process
 - **Detail:** `POST /documents/{id}/chunks/preview` chunks the whole document again in a
   worker thread of the API server (TD-068). It is fast (the 74,000-token test corpus takes
   0.1–0.5 s with any strategy, EXP-D-1) and bounded by the page and upload limits, but many
-  previews at once would slow other requests, and there is no rate limiting yet (KI-015 covers
+  previews at once would slow other requests; before Phase 16 nothing limited them (KI-015 covered
   login; none of the API is limited).
 - **Fix:** rate limiting with Redis (Phase 16); move CPU work to workers (Phase 15) if measurements show
   it is needed.
@@ -485,7 +491,7 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   ("use", "old"), which match about half of all chunks. Measured on copies of the docs corpus
   (PERFORMANCE_REPORT, Phase 9): p50 10 ms at 451 chunks, 96 ms at 4,510, 435 ms at 22,550
   chunks searchable by one user. Dense search stays fast (HNSW).
-- **Fix (Phase 16 or 19):** a real inverted index with term frequencies (a BM25 extension
+- **Fix (Phase 19):** a real inverted index with term frequencies (a BM25 extension
   such as ParadeDB `pg_search` in the project's own database image, Phase 19), or leaving
   very common words out of the candidate search (scoring them only for chunks found by rarer
   words), measured against the current results on both question sets.
@@ -525,7 +531,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-052: A hybrid search uses two database connections and costs about as much as both
 
-- **Status:** Accepted
+- **Status:** Accepted. Measured under load in Phase 16: four concurrent clients, no pool waits
+  or errors (EXP-L-1); size the pool for about three connections per concurrent search
 - **Detail:** dense and sparse run concurrently in two sessions, so a hybrid search holds two
   pooled connections for ~30 ms (pool: 5 + 10). Running together, each retriever slows down
   (same event loop, CPU and database): measured 26–32 ms p50 for hybrid against 18–20 ms
@@ -546,7 +553,9 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-054: Reranking costs about 0.35–0.4 s per search on this CPU
 
-- **Status:** Accepted (only `POST /search/retrieve` reranks)
+- **Status:** Accepted. Under load (Phase 16, EXP-L-1) it limits reranked searches and answers
+  to about 2.2–2.5 per second on this laptop, whatever the concurrency; repeated questions are
+  now served from the cache in about 20 ms
 - **Detail:** the cross-encoder runs once per candidate: about 35 ms each for the int8
   MiniLM-L-6 on the development laptop (all threads), so 10 candidates take ~0.37 s and the
   whole retrieve call 389 ms p50, against 31 ms for hybrid search. Larger models were 3× to
@@ -756,6 +765,45 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   job at once (and dead-letters it), as before Phase 15, because nothing can wait for a later
   try inside the API.
 - **Fix:** use the Celery backend wherever reliability matters (it is the default).
+
+### KI-075: Rate limits: fixed windows, per address, let through without Redis
+
+- **Status:** Accepted
+- **Detail:** a client can make up to twice a limit around the boundary of two windows. Sign-in
+  is limited per client address, so many addresses can still guess one account's password
+  (the slow hash and the audit log remain). Behind a proxy every client has the proxy's address
+  until the proxy passes the real one (Phase 20). If Redis is down the limits are not applied.
+- **Fix:** per-account sign-in limits and a sliding window if attacks are seen; limits at the
+  reverse proxy in Phase 20.
+
+### KI-076: A cache miss costs 5–10 ms on the fast searches
+
+- **Status:** Accepted
+- **Detail:** a miss makes up to four Redis round trips (rate limit, question vector, result,
+  each about 1.1 ms through Docker Desktop's network on Windows) and the documents'
+  fingerprint query (about 1 ms). Dense search went from 32 to 42 ms at the median for a new
+  question (EXP-L-1); reranked search and answers show no difference.
+- **Fix:** none needed now; on Linux hosting a local Redis round trip is far shorter.
+
+### KI-077: The cache holds document text and answers in Redis
+
+- **Status:** Accepted
+- **Detail:** cached results contain chunk text, and cached answers the answer, for up to 10
+  minutes and an hour. Redis listens only on 127.0.0.1 with a password (TD-086) but keeps data
+  unencrypted in memory and in its append-only file (`redis-data` volume), like PostgreSQL's
+  data on the same machine. Deleting a document makes its cached results unreachable at once;
+  they disappear when they expire.
+- **Fix:** `KNOWRIX_CACHE_BACKEND=none` where that is not acceptable; encrypted volumes and TLS
+  for a hosted Redis in Phase 20.
+
+### KI-078: Spending and cost figures depend on the price list
+
+- **Status:** Accepted
+- **Detail:** the daily spending limit sums `messages.cost_usd`, computed from
+  `KNOWRIX_LLM_PRICES` (KI-061). A model missing from the list records no cost, so it is not
+  limited by spending (still by the rate limit). Costs per query in EXP-L-1 price the
+  stand-in's token counts: an estimate.
+- **Fix:** keep the price list current; measure real costs with the API key.
 
 ## Bugs
 

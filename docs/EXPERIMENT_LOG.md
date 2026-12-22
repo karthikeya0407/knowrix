@@ -37,6 +37,7 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 | I | Context token budgets | Waiting for the API key (KI-057): planned on both question sets, measured by cited evidence, status, tokens, cost and latency |
 | J | Abstention enabled vs disabled | Run: evidence cut-offs, held-out check, conflict check (EXP-J-1); with real answers once the key exists |
 | K | The evaluation backend against Experiments A to J (added in Phase 14) | Run: reproduction and significance (EXP-K-1) |
+| L | Latency, throughput and cost before and after caching (added in Phase 16) | Run: load test (EXP-L-1) |
 
 ## Results
 
@@ -713,3 +714,61 @@ With 13 metrics per pair, about one may cross the line by chance.
   API. Reranking stays (TD-082): its clear effect is on the top 3 results. Future tuning needs
   more questions (KNOWN_ISSUES KI-070). The dataset, the six runs and their 600 per-question
   results are stored in the development database.
+
+## EXP-L-1: Load test before and after caching
+
+- **Date:** 2026-12-22 (run by Claude)
+- **Phase:** Backend Phase 16
+- **Git commit:** baseline on `35816ca` (Phase 15); after on the working tree committed as
+  `809828f` (`backend/experiments/load_test.py`). Corpus `f0aabfe` (23 files).
+- **Dataset version:** the 70 answerable questions of `knowrix-docs-retrieval` v1 and
+  `knowrix-docs-keywords` v1.
+- **Question:** what do searches and answers cost in latency, throughput, CPU and money, and
+  what does caching change?
+- **Method:** the server on the development laptop (12 cores; jobs inline, stand-in answer
+  model, real embedding model and reranker, rate limits raised for the test), a throwaway
+  account with the corpus. Each scenario sends the 70 questions twice ("cold", then "warm":
+  the same questions again) with 1 and 4 clients at once; the after run empties the cache
+  before every scenario and concurrency level. CPU time and memory of the server process from
+  Windows. The baseline was run twice; the quieter second run is reported (the first was
+  within about 15%). Cost per query prices the stand-in's token counts at Claude Opus 5.5's
+  rates ($4 / $20 per million): an estimate until real answers exist.
+- **Results (client latency p50 / p95 in ms, throughput in requests per second):**
+
+| Scenario, clients | Before (cold = warm) | After, cold | After, warm (cached) | Throughput before → after warm |
+|---|---|---|---|---|
+| reranked search, 1 | 466 / 529 | 469 / 550 | **19 / 22** | 2.2 → 50.8 |
+| reranked search, 4 | 1,575 / 1,945 | 1,612 / 1,893 | **37 / 50** | 2.5 → 105.8 |
+| answer (stand-in model), 1 | 486 / 560 | 506 / 581 | **62 / 73** | 2.0 → 15.0 |
+| answer (stand-in model), 4 | 1,618 / 1,964 | 1,691 / 2,021 | **123 / 150** | 2.5 → 30.9 |
+| hybrid search, 1 | 49 / 58 | 55 / 64 | 19 / 21 | 20 → 52 |
+| hybrid search, 4 | 142 / 222 | 146 / 241 | 31 / 37 | 27 → 125 |
+| dense search, 1 | 32 / 35 | 42 / 47 | 18 / 20 | 29 → 54 |
+| sparse search, 1 | 32 / 37 | 37 / 50 | 19 / 22 | 31 → 52 |
+| document list, 1 / 4 | 18 / 31 | 18 / 32 | (not cached) | 55 / 127 → 57 / 119 |
+
+Error rate: 0 in every run of the second baseline and the after run (the first baseline had 2
+connection errors out of 140 in one run, not repeated).
+
+| Resource (server process) | Before | After |
+|---|---|---|
+| CPU for 140 reranked searches (one client) | 413 s | 211 s (70 cold, 70 cached) |
+| CPU per reranked search, uncached | about 3 s (all cores) | the same |
+| Memory (working set) | 0.85–1.34 GB | 1.37–1.86 GB (highest during 4 concurrent rerankings) |
+| Estimated cost per answer | $0.0075 (1,591 input, 55 output tokens) | $0.0075 cold, **$0 cached** |
+
+- **Observations:** the reranker's CPU sets the limit: about 2.2–2.5 reranked searches or
+  answers per second, whatever the concurrency, so four clients wait about four times longer.
+  A cached search answers in about 4 ms inside the server (19 ms at the client, the rest is
+  HTTP and authentication). A cache miss costs 5–10 ms more on the fast searches (dense,
+  sparse, hybrid): a Redis round trip takes about 1.1 ms through Docker Desktop's network, and
+  a miss makes up to four of them plus the documents' fingerprint query (about 1 ms); it is not
+  measurable next to reranking. The database queries behind a search take 2–7 ms
+  (`experiments/query_plans.py`, 24 documents, about 900 chunks): the planner rightly scans the
+  small tables, and HNSW is not used at this size (KI-040). No index was added. Sixteen
+  logins at once took 1.6 s while a health check still answered in 7.8 ms at the median
+  (3.1 ms idle): password hashing no longer holds up other requests (not measured before the
+  change).
+- **Conclusion:** cache reranked search results and answers (TD-087): repeated questions are
+  25× faster and answers repeated within an hour cost nothing. Uncached work is unchanged.
+  Throughput for new questions needs a faster reranker or CPU (KI-054, Phase 20).

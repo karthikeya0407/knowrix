@@ -1225,6 +1225,49 @@ question:
 stand-in model, questions measured in only one run. 422 if a run has not succeeded or the
 questions differ.
 
+## Caching and limits (Phase 16)
+
+**Caching** (TECHNICAL_DECISIONS TD-087). Search responses have `cached: true` when the same
+search over unchanged documents was done recently (`timings_ms` then has only `cache` and
+`total`). Answers have `answer_cached: true` when exactly the same question with the same
+passages was answered within the hour: the answer is replayed and checked again, and costs
+nothing (`usage` zero, `cost_usd` 0). Any upload, processing, new version or deletion of your
+documents makes earlier cached results unreachable at once. Results are never shared between
+users.
+
+**Rate limits** (TD-088), per minute by default (`KNOWRIX_RATE_LIMITS`):
+
+| Group | Endpoints | Limit | Counted per |
+|---|---|---|---|
+| `auth` | `POST /auth/register`, `/auth/login`, `/auth/refresh` | 10 | client address |
+| `upload` | `POST /documents/upload`, `/documents/{id}/versions` | 30 | user |
+| `search` | `POST /search`, `/search/hybrid`, `/search/retrieve` | 120 | user |
+| `chat` | `POST /chat` | 20 | user |
+| `preview` | `POST /documents/{id}/chunks/preview` | 20 | user |
+| `evaluation` | `POST /evaluation/run` | 10 | user |
+
+Over a limit: 429 `rate_limited` with `Retry-After` (seconds). If the counter (Redis) cannot be
+reached, requests are let through.
+
+**Per-user limits:** the total size of your stored files, every version included, is limited
+to `KNOWRIX_STORAGE_QUOTA_BYTES` (1 GB; 422 `quota_exceeded`); once your answers today (UTC)
+have cost `KNOWRIX_CHAT_DAILY_SPEND_LIMIT_USD` ($5), new questions get 429 `spending_limit`
+until midnight UTC (cached answers and withheld ones cost nothing).
+
+### `GET /api/v1/system/stats`: cache, rate limits and database pool (administrators)
+
+Counters of this server process since it started:
+
+```json
+{
+  "cache": {"backend": "redis", "kinds": {"retrieval": {"hits": 70, "misses": 70, "hit_rate": 0.5},
+            "query_embedding": {"hits": 0, "misses": 70, "hit_rate": 0.0}, "answer": {"hits": 65, "misses": 70, "hit_rate": 0.481}},
+            "errors": 0},
+  "rate_limits": {"enabled": true, "rules": {"auth": "10/minute", "…": "…"}, "rejected": {"auth": 3}, "errors": 0},
+  "database_pool": {"size": 5, "checked_out": 0, "overflow": 0, "max_overflow": 10}
+}
+```
+
 ## Job endpoints
 
 Background jobs (Phase 15, TECHNICAL_DECISIONS TD-086). **Administrators only** (403
@@ -1363,6 +1406,9 @@ Every error response has the same shape:
 | 415 | `unsupported_file_type` | The file is not an accepted type, or its content does not match its extension |
 | 422 | `invalid_file` | The file is empty, or a new version is a different type of file |
 | 422 | `invalid_request` | Well-formed, but cannot be done as asked; `details` says why (evaluation runs, Phase 14) |
+| 422 | `quota_exceeded` | The upload would take your stored files over your quota (Phase 16) |
+| 429 | `rate_limited` | Too many requests of one kind; `Retry-After` gives the seconds to wait (Phase 16) |
+| 429 | `spending_limit` | Your answers today have cost your daily limit; `Retry-After` runs to midnight UTC (Phase 16) |
 | 422 | `validation_error` | Request data failed validation |
 | 500 | `internal_error` | Unexpected server error; message is always generic |
 | 503 | `service_unavailable` | A required dependency is unavailable, e.g. the database is down or every pooled connection is busy |
@@ -1408,7 +1454,7 @@ back, because it might be a password or token.
 ## Planned endpoints
 
 From the master instruction. Each is designed and documented in the phase that builds it.
-Every endpoint in the master instruction's list is built and documented above: the auth group
+Phase 16 added `GET /system/stats`. Every endpoint in the master instruction's list is built and documented above: the auth group
 (Phase 3), the documents group (Phases 4 to 7), `POST /search` (dense in Phase 8, sparse in
 Phase 9), `POST /search/hybrid` (Phase 10), `POST /search/retrieve` (Phase 11), the chat group
 (Phase 12) and the evaluation group (Phase 14, which added datasets, results and comparisons to

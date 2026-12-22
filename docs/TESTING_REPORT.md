@@ -15,7 +15,7 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 146 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 155 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `D:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
@@ -759,6 +759,30 @@ Redis started: the sweep sent the job, `ready` 12 s later. An evaluation run wen
 | integration/test_jobs.py (10) | two jobs per version and a repeated delivery, retries with growing waits, dead letter and administrator retry, an unreadable file failing at once, takeover of an abandoned job, a running job left alone, a job abandoned on its last try, the sweep (lost and abandoned jobs, dead and live evaluation runs), administrator access, the clean-up (old tokens and unused app files only), **a real Celery worker** (in-memory broker) processing an upload | ✅ |
 
 20 new tests, 425 in total.
+
+## Backend Phase 16 results
+
+No new dependency (redis-py came with Phase 15). Built, run and checked by Claude.
+
+| Run | Result |
+|---|---|
+| 2026-12-22, existing tests with caching and limits (switched off in test settings) | **425 passed** |
+| 2026-12-22, new cache and rate-limit tests, first run | **16 passed** |
+| 2026-12-22, after writing cache entries in the background | 1 failed: a unit test read an answer back before the background write ran; it now lets the write run first |
+| 2026-12-22, full suite | 1 error: two files named `test_cache.py`, the third such clash. Pytest now uses `--import-mode=importlib`, so test files may share names |
+| 2026-12-22, limits added, full suite | 1 failed: an administrator search test expected two documents in its top 20, and documents left by other test files in the shared database crowded them out once the files were regrouped. It now names the documents it looks for; the new tests use their own words and clean up |
+| 2026-12-22, full suite | **443 passed, 0 failed, 0 skipped** (155 against PostgreSQL); Ruff and format clean; `alembic check` clean (no migration this phase) |
+| 2026-12-22, EXP-L-1 load test, before and after | 0 errors in every measured run |
+
+### New tests
+
+| File | Checks | Result |
+|---|---|---|
+| test_cache.py (9) | memory cache expiry and eviction, an unreachable Redis (miss, then the breaker), question vectors by model version, retrieval results round trip, only complete answers cached and replayed free, rate-limit rules, limits per subject and group, limits let through without Redis, password hashing in a thread | ✅ |
+| integration/test_cache.py (7) | repeated searches cached (all four kinds) with identical results, other settings miss, upload and delete make results stale, users never share results, answers replayed at no cost (JSON and streaming), answer cache switched off, rate limits (429, `Retry-After`, unlimited groups), the statistics endpoint | ✅ |
+| integration/test_limits.py (2) | the storage quota (every version, per user, freed by deleting), the daily spending limit (429 until midnight, per user) | ✅ |
+
+18 new tests, 443 in total.
 
 ## Gaps
 

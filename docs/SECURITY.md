@@ -160,7 +160,7 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Data sent outside | Only the question, the selected chunks and up to 3 earlier exchanges go to Anthropic's API, and only when an answer is asked for and credentials exist. Uploads, embeddings and search stay local | `ChatService` | code review |
 | Privacy | Questions and answers are never logged; logs hold status, counts, tokens, cost and timings | `ChatService` | live check: the question, its words and the answer's key word absent from the server log |
 | Errors | Model, network, rate-limit and credential problems become 503 with a fixed message; the type is logged (configuration problems as errors); a failed stream sends an `error` event and saves nothing | `ChatService._unavailable` | `test_a_model_that_cannot_answer_gives_503_and_saves_nothing` |
-| Cost control | `max_tokens` capped (16,000), no model call when nothing was retrieved, cost recorded per answer; no per-user spending limit yet (Phase 16) | settings, `ChatService` | `test_answers_say_when_they_are_not_found_unsupported_or_refused` (no call without context) |
+| Cost control | `max_tokens` capped (16,000), no model call when nothing was retrieved, cost recorded per answer; a per-user daily spending limit since Phase 16 | settings, `ChatService` | `test_answers_say_when_they_are_not_found_unsupported_or_refused` (no call without context) |
 | Supply chain | One new dependency, `anthropic` 2.23.0 from PyPI (Anthropic's official SDK), with `jiter` (compiled), `docstring-parser`, `sniffio`; `jiter` was run under Smart App Control before use; pinned in `uv.lock` | `pyproject.toml`, `uv.lock` | import and parse test |
 
 ### Added in Backend Phase 13 (evidence and abstention)
@@ -195,6 +195,16 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Isolation | Parsing and embedding uploaded files run in the worker process, not in the API (KI-025 to KI-027, KI-042) | `app/worker.py` | `test_a_celery_worker_processes_an_uploaded_document` |
 | Data retention | Expired refresh tokens and unused stored files are deleted hourly; valid revoked tokens are kept for theft detection | `app/jobs/cleanup.py` | `test_clean_up_removes_old_tokens_and_unused_files_only` |
 
+### Added in Backend Phase 16 (caching and limits)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Password guessing | 10 sign-in requests per minute per client address (register, login, refresh); 429 with `Retry-After` | `core/ratelimit.py`, `endpoints/auth.py` | `test_rate_limits_refuse_with_429_and_retry_after` |
+| Abuse and cost | Per-user limits on uploads, searches, answers, previews and evaluation runs; storage quota; daily spending limit | `ratelimit.py`, `DocumentService`, `ChatService` | the same test, `test_uploads_stop_at_the_storage_quota`, `test_answers_stop_at_the_daily_spending_limit` |
+| Availability | Password hashing in a worker thread (KI-014); cache and limiter errors never fail a request (breaker) | `security.py`, `cache/store.py`, `ratelimit.py` | `test_passwords_are_hashed_off_the_event_loop`, `test_an_unreachable_redis_is_a_miss_and_then_left_alone` |
+| Isolation | Cached results and answers are keyed by user (administrators: their own scope); a change to a user's documents makes their cached results unreachable | `cache/retrieval.py`, `cache/answers.py` | `test_users_never_share_cached_results`, `test_a_document_change_makes_cached_results_stale` |
+| Deserialization | Cached values are JSON or float32 bytes; nothing read from Redis is executed (no pickles) | `cache/` | code review |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
@@ -202,11 +212,8 @@ These are planned and **must not** be assumed to exist:
 | Control | Phase |
 |---|---|
 | Audit events beyond authentication and documents | 18 |
-| Per-user storage quotas (KNOWN_ISSUES KI-022) | 16 |
 | Malware scanning of uploads; safe download headers before any download endpoint (KI-023) | 18 / with a download endpoint |
 | A time limit per processing job (a pathological PDF could keep a worker thread busy) (KI-032, KI-071) | 20 (Linux workers) |
-| Rate limiting on login and registration (KNOWN_ISSUES KI-015), on CPU-heavy endpoints such as the chunk preview (KI-036) and search, and per-user limits on answers (they cost money) | 16 |
-| Password hashing off the event loop (KI-014) | 16 |
 | Refresh token in an `HttpOnly` cookie instead of the JSON body | With the frontend |
 | A least-privilege database user for the app (today it uses the owner account) | 20 |
 | Database backups and encrypted connections (TLS) for a hosted database | 20 |
@@ -214,9 +221,10 @@ These are planned and **must not** be assumed to exist:
 | Dependency vulnerability scanning in CI; checking downloaded model files against pinned revisions | 19 |
 | Security and reliability test campaign | 18 |
 
-Authentication exists since Phase 3 and protects `/auth/me` and every document endpoint, but
-there is **no rate limiting** and **no storage quota** yet. The API must still only run on a
-developer machine (Uvicorn binds to `127.0.0.1` by default).
+Authentication exists since Phase 3 and protects every endpoint except health and sign-in;
+rate limits, a storage quota and a daily spending limit exist since Phase 16. The API must
+still only run on a developer machine until Phase 20 (no TLS; Uvicorn binds to `127.0.0.1` by
+default).
 
 **Known limits** (details in KNOWN_ISSUES): access tokens stay valid until they expire, at
 most 15 minutes (KI-017); registration reveals whether an email already has an account

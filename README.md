@@ -4,7 +4,7 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 15 (Background Processing and Job Management) is built: a tested
+> **Status:** Backend Phase 16 (Caching and Performance Engineering) is built: a tested
 > FastAPI backend on PostgreSQL + pgvector with registration, login, roles, document upload
 > and versioning with ownership checks, background reading of PDF, Word, HTML, Markdown and
 > text files into clean text blocks that remember their page and section, chunking with four
@@ -22,7 +22,9 @@ questions, and get answers that are grounded in those documents, with citations,
 > through the same code users get, keeps every question's result and tells real improvements
 > from noise (`/api/v1/evaluation`). Documents and evaluation runs are processed by Celery
 > workers through a Redis queue, with retries, dead letters and takeover of jobs whose worker
-> stopped. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> stopped. Repeated searches and questions are served from a cache (reranked search: 470 ms →
+> 20 ms; repeated answers cost nothing), with rate limits, a storage quota and a daily
+> spending limit per user. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
 
@@ -68,7 +70,7 @@ Every major component is justified by a measured experiment. See
 | [PERFORMANCE_REPORT](docs/PERFORMANCE_REPORT.md) | Measured performance results |
 | [CHANGELOG](docs/CHANGELOG.md) | History of changes |
 | [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) | Bugs, risks and technical debt |
-| [EXPERIMENT_LOG](docs/EXPERIMENT_LOG.md) | Experiments A–K and their results |
+| [EXPERIMENT_LOG](docs/EXPERIMENT_LOG.md) | Experiments A–L and their results |
 | [EVALUATION_REPORT](docs/EVALUATION_REPORT.md) | Benchmark and evaluation results |
 
 ## Getting started (backend)
@@ -128,7 +130,7 @@ PowerShell.
    uploads wait in the queue; `KNOWRIX_TASK_BACKEND=inline` runs them inside the server instead
    (no retries).
 
-3. Run the tests and checks (the 146 integration tests need the database; without it they are
+3. Run the tests and checks (the 155 integration tests need the database; without it they are
    skipped):
 
    ```powershell

@@ -184,6 +184,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `KNOWRIX_WORKER_CONCURRENCY`; migration `da1f4036589e`; hourly clean-up of expired refresh
   tokens (KI-018) and unused stored files (KI-021), `KNOWRIX_CLEANUP_*`; 20 tests.
 
+- 2026-12-22: Phase 16: caching (TD-087) of question vectors, search results and answers in
+  Redis, invalidated by a fingerprint of the searched documents; `cached` on search responses
+  and `answer_cached` on answers; rate limits (TD-088) with 429 `rate_limited`; a storage quota
+  (422 `quota_exceeded`) and a daily spending limit (429 `spending_limit`) per user;
+  `GET /system/stats`; settings `KNOWRIX_CACHE_*`, `KNOWRIX_RATE_LIMIT*`,
+  `KNOWRIX_STORAGE_QUOTA_BYTES`, `KNOWRIX_CHAT_DAILY_SPEND_LIMIT_USD`;
+  `experiments/load_test.py` and `query_plans.py` (EXP-L-1); 18 tests.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
@@ -248,6 +256,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-22: Each version is processed by two jobs, `ingestion` then `embedding`; processing
   again creates a new job instead of reusing the old one. Document status lists the jobs.
   Startup recovery of jobs runs only with the inline backend.
+- 2026-12-22: Password hashing and checking run in a worker thread (KI-014). Pytest uses
+  `--import-mode=importlib`. The administrator search test names the documents it expects.
 
 ### Fixed
 
@@ -262,6 +272,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   answered 503 after 30 s and processing runs failed (KNOWN_ISSUES, Bugs).
 
 ### Security
+
+- 2026-12-22: Rate limits on sign-in (per address) and expensive endpoints (per user); cached
+  data is keyed by user and never executed when read.
 
 - 2026-12-22: Redis listens on 127.0.0.1 only and needs a password; job messages carry only
   ids; job administration is for administrators only.
