@@ -873,7 +873,7 @@ Smart App Control).
 | 2026-12-23, evaluation gate, baseline and check (local) | the same figures as EXP-K-1; a check against the baseline passes in 106 s |
 | 2026-12-23, evaluation gate with reranking switched off | **fails** as it should: recall@3 0.681 → 0.598 (−0.083, interval −0.169 to −0.000) |
 | 2026-12-23, full suite (local) | **476 passed, 0 failed, 0 skipped**; Ruff and format clean |
-| 2026-12-23, CI on pull request #1 | see the Phase 19 report |
+| 2026-12-23, CI on pull request #1 (commit c8a10f5) | **all 7 jobs passed** in about 2 minutes; coverage 91%; evaluation gate passed with the baseline's figures |
 
 ### New tests
 
