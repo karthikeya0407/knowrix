@@ -14,7 +14,8 @@ streaming simply wait for the final event.
 """
 
 import re
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -121,6 +122,30 @@ async def complete(provider: LLMProvider, request: LLMRequest) -> LLMResult:
 # --- Claude ---------------------------------------------------------------------------------
 
 
+@contextmanager
+def claude_errors() -> Iterator[None]:
+    """The SDK's errors as ours: temporary ones, and ones that need a fix on our side."""
+    import anthropic
+
+    try:
+        yield
+    except (anthropic.RateLimitError, anthropic.APIConnectionError) as exc:
+        raise LLMUnavailableError(type(exc).__name__) from exc
+    except anthropic.APIStatusError as exc:
+        if exc.status_code >= 500 or exc.status_code in (408, 409):
+            raise LLMUnavailableError(f"{type(exc).__name__} {exc.status_code}") from exc
+        raise LLMConfigurationError(f"{type(exc).__name__} {exc.status_code}") from exc
+    except anthropic.AnthropicError as exc:
+        if "Credentials" in type(exc).__name__:  # no usable credentials, found locally
+            raise LLMConfigurationError(NO_CREDENTIALS) from exc
+        raise LLMConfigurationError(type(exc).__name__) from exc
+    except TypeError as exc:
+        # The SDK refuses locally, before sending anything, when it finds no credentials.
+        if "authentication" not in str(exc):
+            raise
+        raise LLMConfigurationError(NO_CREDENTIALS) from exc
+
+
 class AnthropicProvider:
     name = "anthropic"
 
@@ -151,8 +176,6 @@ class AnthropicProvider:
         return self._client
 
     async def stream(self, request: LLMRequest) -> AsyncIterator[LLMEvent]:
-        import anthropic
-
         kwargs: dict[str, Any] = {
             "model": self.model,
             "max_tokens": request.max_tokens,
@@ -165,7 +188,7 @@ class AnthropicProvider:
             # the refusal category, inside the same call.
             kwargs["betas"] = [REFUSAL_FALLBACK_BETA]
             kwargs["fallbacks"] = "default"
-        try:
+        with claude_errors():
             client = self._get_client()
             async with client.beta.messages.stream(**kwargs) as stream:
                 async for event in stream:
@@ -176,21 +199,6 @@ class AnthropicProvider:
                         if citation is not None:
                             yield CitationDelta(citation)
                 final = await stream.get_final_message()
-        except (anthropic.RateLimitError, anthropic.APIConnectionError) as exc:
-            raise LLMUnavailableError(type(exc).__name__) from exc
-        except anthropic.APIStatusError as exc:
-            if exc.status_code >= 500 or exc.status_code in (408, 409):
-                raise LLMUnavailableError(f"{type(exc).__name__} {exc.status_code}") from exc
-            raise LLMConfigurationError(f"{type(exc).__name__} {exc.status_code}") from exc
-        except anthropic.AnthropicError as exc:
-            if "Credentials" in type(exc).__name__:  # no usable credentials, found locally
-                raise LLMConfigurationError(NO_CREDENTIALS) from exc
-            raise LLMConfigurationError(type(exc).__name__) from exc
-        except TypeError as exc:
-            # The SDK refuses locally, before sending anything, when it finds no credentials.
-            if "authentication" not in str(exc):
-                raise
-            raise LLMConfigurationError(NO_CREDENTIALS) from exc
         yield Completed(_result(final))
 
 

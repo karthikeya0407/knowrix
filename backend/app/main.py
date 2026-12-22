@@ -22,8 +22,10 @@ from app.db.interface import Database, attach_database
 from app.db.postgres import PostgresDatabase
 from app.embeddings.base import EmbeddingModel
 from app.embeddings.factory import create_embedding_model
+from app.evaluation.judge import Judge, create_judge
 from app.generation.providers import LLMProvider, create_llm_provider
 from app.retrieval.rerank import Reranker, create_reranker
+from app.services.evaluation import recover_interrupted_runs
 from app.services.ingestion import recover_interrupted_jobs
 
 logger = logging.getLogger("knowrix")
@@ -53,13 +55,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 async def _recover_interrupted_jobs(app: FastAPI) -> None:
-    """Processing runs inside the server, so a restart stops it. Mark those jobs failed."""
+    """Processing and evaluation runs happen inside the server, so a restart stops them.
+    Mark them failed."""
     session_factory = getattr(app.state.database, "session_factory", None)
     if session_factory is None:  # a test's fake database
         return
     try:
         async with asyncio.timeout(RECOVERY_TIMEOUT_SECONDS):
             count = await recover_interrupted_jobs(session_factory)
+            runs = await recover_interrupted_runs(session_factory)
     except Exception as exc:
         # The server still starts; /health/ready reports a database that is down.
         logger.warning(
@@ -69,6 +73,8 @@ async def _recover_interrupted_jobs(app: FastAPI) -> None:
         return
     if count:
         logger.warning("marked interrupted processing jobs as failed", extra={"jobs": count})
+    if runs:
+        logger.warning("marked interrupted evaluation runs as failed", extra={"runs": runs})
 
 
 def create_app(
@@ -78,9 +84,10 @@ def create_app(
     embedder: EmbeddingModel | None = None,
     reranker: Reranker | None = None,
     llm_provider: LLMProvider | None = None,
+    judge: Judge | None = None,
 ) -> FastAPI:
     """Build a new app. Tests can pass their own settings, a fake database, a storage folder,
-    an embedding model, a reranker and a language model provider."""
+    an embedding model, a reranker, a language model provider and an evaluation judge."""
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_format)
     if not settings.jwt_secret_key.get_secret_value():
@@ -115,6 +122,8 @@ def create_app(
     # The language model for answers (TD-083). It connects on the first answer, so the app
     # starts without network or credentials.
     app.state.llm_provider = llm_provider or create_llm_provider(settings)
+    # The judge for evaluation runs (TD-085); it too connects only when first used.
+    app.state.judge = judge or create_judge(settings)
 
     # Middleware added last runs first: request ID, then CORS, then the size limit.
     # Bigger request bodies are refused with 413 while they arrive, before they fill the disk.

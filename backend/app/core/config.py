@@ -181,6 +181,18 @@ class Settings(BaseSettings):
     # Sources whose newest version is older than this are marked as possibly out of date.
     chat_stale_after_days: int = Field(default=365, ge=1, le=36500)
 
+    # Evaluation (Phase 14, TD-085). The judge scores faithfulness, answer relevance and
+    # citation support; it uses the provider above ("fake": a word-overlap stand-in).
+    evaluation_judge_model: str = Field(default="claude-opus-5-5", max_length=100)
+    evaluation_judge_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    # The most one run may be allowed to spend, in US dollars. Each run that uses a paid model
+    # must also state its own limit, at most this.
+    evaluation_max_cost_usd: float = Field(default=5.0, gt=0, le=1000)
+    # Questions answered at the same time when a real model is used.
+    evaluation_concurrency: int = Field(default=4, ge=1, le=16)
+    # The code's commit, stored with every run. Empty: read from the Git folder, if any.
+    git_commit: str = Field(default="", max_length=40)
+
     @field_validator("jwt_secret_key")
     @classmethod
     def _secret_key_is_long_enough(cls, value: SecretStr) -> SecretStr:

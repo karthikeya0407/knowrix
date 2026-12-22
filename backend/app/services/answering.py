@@ -1,0 +1,211 @@
+"""One question to one checked answer, without conversations or storage (TD-083, TD-084).
+
+`AnswerEngine` is what both `POST /chat` and evaluation runs (Phase 14) use, so an evaluation
+measures exactly the pipeline users get:
+
+prepare   retrieval (hybrid + reranking), context selection, the evidence check, possible
+          conflicts between sources, and the model request.
+generate  the model's answer (or the fixed "not found" answer when the evidence is too weak
+          and the model is not asked).
+check     the answer checked against its sources; withheld if no citation is valid.
+"""
+
+import time
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.chunking.tokens import ApproximateTokenCounter
+from app.core.config import Settings
+from app.embeddings.base import EmbeddingModel
+from app.generation.abstention import Abstention, after_generation, before_generation
+from app.generation.answer import CheckedAnswer, check_answer
+from app.generation.conflicts import Conflict, find_conflicts
+from app.generation.context import ContextSelection, select_context
+from app.generation.cost import answer_cost
+from app.generation.evidence import EvidenceAssessment, EvidenceThresholds, assess_evidence
+from app.generation.prompts import SYSTEM_PROMPT, build_messages
+from app.generation.providers import (
+    LLMProvider,
+    LLMRequest,
+    LLMResult,
+    TextPart,
+    Usage,
+    complete,
+)
+from app.repositories.evidence import EvidenceRepository
+from app.retrieval.base import SearchFilters
+from app.retrieval.hybrid import HybridRetriever
+from app.retrieval.pipeline import RerankedRetriever, RerankSettings
+from app.retrieval.rerank import Reranker
+from app.services.search import fusion_settings, model_errors_become_503
+
+ANSWER_UNAVAILABLE = "Answers are not available right now. Try again later."
+# stop_reason of an answer given without asking the model (abstention before generation).
+NOT_ASKED = "not_asked"
+
+
+@dataclass
+class PreparedAnswer:
+    question: str
+    history_turns: int
+    selection: ContextSelection
+    request: LLMRequest
+    retrieval: dict[str, Any]
+    retrieval_ms: float
+    evidence: EvidenceAssessment
+    # Set when the model is not asked (TD-084).
+    abstention: Abstention | None = None
+    unknown_terms: list[str] = field(default_factory=list)
+    conflicts: list[Conflict] = field(default_factory=list)
+
+
+@dataclass
+class FinalAnswer:
+    checked: CheckedAnswer
+    abstention: Abstention | None
+    # The model's draft, when it was withheld because none of its citations was valid.
+    withheld: str | None = None
+
+
+class AnswerEngine:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        embedder: EmbeddingModel,
+        reranker: Reranker,
+        session_factory: async_sessionmaker[AsyncSession],
+        provider: LLMProvider,
+    ) -> None:
+        self.settings = settings
+        self.provider = provider
+        hybrid = HybridRetriever(
+            session_factory,
+            embedder,
+            ef_search=settings.search_hnsw_ef_search,
+            k1=settings.search_bm25_k1,
+            b=settings.search_bm25_b,
+        )
+        self.retriever = RerankedRetriever(hybrid, reranker)
+
+    async def prepare(
+        self,
+        session: AsyncSession,
+        question: str,
+        owner_id: uuid.UUID | None,
+        filters: SearchFilters,
+        history: Sequence[tuple[str, str]] = (),
+    ) -> PreparedAnswer:
+        """`owner_id=None` searches every owner's documents (administrators, TD-045)."""
+        started = time.perf_counter()
+        top_k = self.settings.chat_retrieval_top_k
+        rerank = RerankSettings(
+            enabled=self.settings.rerank_enabled,
+            candidates=max(self.settings.rerank_candidates, top_k),
+        )
+        async with model_errors_become_503(ANSWER_UNAVAILABLE):
+            retrieved = await self.retriever.retrieve(
+                question, owner_id, top_k, filters, fusion_settings(self.settings), rerank
+            )
+        selection = select_context(
+            retrieved.results, self.settings.chat_context_tokens, ApproximateTokenCounter()
+        )
+        evidence_repository = EvidenceRepository(session)
+        dates = await evidence_repository.upload_dates([c.document_id for c in selection.chunks])
+        selection = replace(
+            selection,
+            chunks=[replace(c, updated_at=dates.get(c.document_id)) for c in selection.chunks],
+        )
+        scorer = self.retriever.reranker.name if retrieved.reranking is not None else None
+        evidence = assess_evidence(
+            question,
+            [result.score for result in retrieved.results],
+            [chunk.content for chunk in selection.chunks],
+            scorer=scorer,
+            thresholds=self._thresholds(scorer),
+        )
+        unknown_terms: list[str] = []
+        abstention = None
+        if self.settings.evidence_abstention_enabled:
+            if evidence.level == "weak" and evidence.missing_terms:
+                unknown_terms = await evidence_repository.unknown_terms(
+                    evidence.missing_terms, owner_id, filters
+                )
+            abstention = before_generation(evidence, unknown_terms)
+        elif evidence.level == "none":
+            abstention = before_generation(evidence)
+        await session.commit()
+        retrieval_ms = round((time.perf_counter() - started) * 1000, 2)
+        return PreparedAnswer(
+            question=question,
+            history_turns=len(history),
+            selection=selection,
+            request=LLMRequest(
+                system=SYSTEM_PROMPT,
+                messages=build_messages(question, selection.chunks, history),
+                max_tokens=self.settings.llm_max_tokens,
+                effort=self.settings.llm_effort,
+            ),
+            retrieval={
+                "top_k": top_k,
+                "candidates": len(retrieved.results),
+                "context_chunks": len(selection.chunks),
+                "context_tokens": selection.tokens,
+                "context_budget": self.settings.chat_context_tokens,
+                "skipped_duplicates": selection.skipped_duplicates,
+                "skipped_for_budget": selection.skipped_for_budget,
+                "reranking": retrieved.reranking,
+                "fusion": retrieved.fusion,
+                "embedding_model": retrieved.model,
+            },
+            retrieval_ms=retrieval_ms,
+            evidence=evidence,
+            abstention=abstention,
+            unknown_terms=unknown_terms,
+            conflicts=[] if abstention else find_conflicts(selection.chunks),
+        )
+
+    def _thresholds(self, scorer: str | None) -> EvidenceThresholds | None:
+        values = self.settings.evidence_thresholds.get(scorer) if scorer else None
+        return EvidenceThresholds(**values) if values else None
+
+    async def generate(self, prepared: PreparedAnswer) -> LLMResult:
+        """The whole answer at once. Raises `LLMError` if the model cannot be used."""
+        if prepared.abstention is not None:
+            return not_asked_result(prepared.abstention)
+        return await complete(self.provider, prepared.request)
+
+    def check(self, prepared: PreparedAnswer, result: LLMResult) -> FinalAnswer:
+        checked = check_answer(result, prepared.selection.chunks)
+        abstention = prepared.abstention or after_generation(
+            checked.status, self.settings.chat_withhold_uncited
+        )
+        if abstention is None or abstention.reason != "no_valid_citations":
+            return FinalAnswer(checked, abstention)
+        shown = CheckedAnswer(
+            text=abstention.text,
+            status="not_found",
+            segments=[],
+            citations=[],
+            uncertainty={**checked.uncertainty, "unsupported_segments": []},
+        )
+        return FinalAnswer(shown, abstention, withheld=checked.text)
+
+    def cost(self, result: LLMResult) -> Decimal | None:
+        """US dollars, 0 when the model was not asked, None for a model without a price."""
+        if result.stop_reason == NOT_ASKED:
+            return Decimal("0")
+        return answer_cost(result.model, result.usage, self.settings.llm_prices)
+
+
+def not_asked_result(abstention: Abstention) -> LLMResult:
+    """The evidence is too weak: the model is not called (no cost, no chance to make things
+    up), and the answer says why."""
+    return LLMResult(
+        parts=[TextPart(abstention.text)], stop_reason=NOT_ASKED, model="", usage=Usage()
+    )

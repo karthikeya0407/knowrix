@@ -61,6 +61,13 @@ class ServiceUnavailableError(AppError):
     code = "service_unavailable"
 
 
+class InvalidRequestError(AppError):
+    """The request is well-formed but cannot be carried out as asked (details say why)."""
+
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    code = "invalid_request"
+
+
 class InvalidFileError(AppError):
     status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
     code = "invalid_file"

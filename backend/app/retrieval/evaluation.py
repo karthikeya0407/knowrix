@@ -39,6 +39,8 @@ class Question:
     question: str
     evidence: tuple[Evidence, ...]
     tags: tuple[str, ...] = ()
+    # False for a question the corpus does not answer (abstention, Phase 13): no evidence.
+    answerable: bool = True
 
 
 @dataclass(frozen=True)
@@ -47,8 +49,7 @@ class Dataset:
     version: str
     corpus: dict
     questions: tuple[Question, ...]
-    # False for a set of questions the corpus does not answer (abstention, Phase 13): every
-    # question then has no evidence.
+    # The default for its questions; a question can say otherwise (Phase 14).
     answerable: bool = True
 
 
@@ -67,25 +68,26 @@ class DatasetError(ValueError):
 
 def load_dataset(path: Path) -> Dataset:
     data = json.loads(path.read_text(encoding="utf-8"))
+    answerable = bool(data.get("answerable", True))
     questions = tuple(
         Question(
             id=item["id"],
             question=item["question"],
             evidence=tuple(Evidence(e["file"], e["quote"]) for e in item["evidence"]),
             tags=tuple(item.get("tags", ())),
+            answerable=bool(item.get("answerable", answerable)),
         )
         for item in data["questions"]
     )
     ids = [question.id for question in questions]
     if len(set(ids)) != len(ids):
         raise DatasetError("question ids must be unique")
-    answerable = bool(data.get("answerable", True))
     for question in questions:
         if not question.question.strip():
             raise DatasetError(f"{question.id}: a question needs text")
-        if answerable and not question.evidence:
+        if question.answerable and not question.evidence:
             raise DatasetError(f"{question.id}: a question needs evidence")
-        if not answerable and question.evidence:
+        if not question.answerable and question.evidence:
             raise DatasetError(f"{question.id}: an unanswerable question has no evidence")
     return Dataset(
         data["name"], str(data["version"]), data.get("corpus", {}), questions, answerable
