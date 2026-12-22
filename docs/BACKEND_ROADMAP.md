@@ -22,7 +22,7 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 12 | Context Assembly and LLM Integration | Grounded, streamed answers with token and cost tracking | Built (2026-12-21, by Claude); real-model check pending (API key) |
 | 13 | Citation and Abstention Engine | Validated citations; abstains on weak evidence | Complete (2026-12-22, built by Claude); check on real answers pending |
 | 14 | Evaluation Backend | Golden datasets, retrieval and generation metrics | Complete (2026-12-22, built by Claude); judged metrics pending (API key) |
-| 15 | Background Processing and Job Management | Celery + Redis jobs with retries and status | Not started |
+| 15 | Background Processing and Job Management | Celery + Redis jobs with retries and status | Complete (2026-12-22, built by Claude) |
 | 16 | Caching and Performance Engineering | Measured p50/p95 latency, throughput, cost per query | Not started |
 | 17 | Observability and Monitoring | OpenTelemetry traces, Prometheus, Grafana | Not started |
 | 18 | Security and Reliability Testing | Security and reliability test report | Not started |
@@ -192,15 +192,25 @@ TD-085); EXP-K-1 (the benchmark through the API); 32 new tests (405 in total); d
 KI-066).
 Report: [phase-reports/BACKEND_PHASE_14_REPORT.md](phase-reports/BACKEND_PHASE_14_REPORT.md).
 
-## Phase 15 preview
+## Phase 15 scope (delivered)
 
-- **Goal (master instruction):** reliable asynchronous processing: Redis, Celery, background
-  ingestion and embedding jobs, job status, retries, dead letters, idempotent processing,
-  concurrency controls, worker monitoring.
-- **Builds on:** the in-server runners (`IngestionRunner`, `EvaluationRunner`), the
-  `processing_jobs` table and its status endpoint, startup recovery of interrupted work.
-- **Needs from the user:** nothing paid; Redis runs in Docker like PostgreSQL. Celery's
-  worker on Windows needs the `solo` or `threads` pool (to be checked).
+Redis (Docker, password, append-only) and Celery workers; two jobs per version (ingestion,
+then embedding), claimed under locks so repeated messages are harmless; heartbeats, takeover of
+abandoned jobs and a sweep for lost work; retries with growing waits and dead letters;
+evaluation runs in the worker; document status with jobs; `GET /jobs`, `POST /jobs/{id}/retry`,
+`GET /jobs/workers`; a `queue` readiness check; hourly clean-up of expired tokens and unused
+files (migration `da1f4036589e`, TD-086); 20 new tests (425 in total); live check with a real
+worker; documentation.
+Report: [phase-reports/BACKEND_PHASE_15_REPORT.md](phase-reports/BACKEND_PHASE_15_REPORT.md).
+
+## Phase 16 preview
+
+- **Goal (master instruction):** caching where useful (query embeddings, retrieval results,
+  frequently requested metadata) and measured performance: p50/p95 latency, throughput, cost
+  per query.
+- **Builds on:** Redis (now running), the evaluation backend for checking that caching changes
+  no result, and the timings every response already reports.
+- **Needs from the user:** nothing paid.
 
 ## Required experiments
 

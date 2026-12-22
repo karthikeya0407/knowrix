@@ -276,6 +276,24 @@ one question at a time in retrieval runs):
 A judged answer run costs one model call per answered question on top of the answer itself;
 not measured until the API key exists (KNOWN_ISSUES KI-066).
 
+## Backend Phase 15
+
+From the live check with a real worker (`threads` pool, 2 jobs at once) on the development
+laptop:
+
+| Observation | Value | How |
+|---|---|---|
+| Upload request (the API only saves and sends) | 225–265 ms | client time |
+| Upload to `ready`, first document of a worker | 4.5 s | most of it loading the embedding model |
+| Reading and chunking `API_DOCUMENTATION.md` (ingestion job) | 0.1 s | job timestamps |
+| Worker killed mid-job to `ready` | 82 s | 30 s lease, 10 s sweep, worker start, a 617 KB document embedded again |
+| Redis stopped to `ready` after it is back | 12 s | sweep interval 10 s, resend after 20 s |
+| Upload while Redis is down | 2.8 s (was 8.8 s) | the send gives up after one quick retry |
+| Test suite (425 tests) | 53 s in three groups side by side | wall clock |
+
+The API process no longer parses or embeds documents; the embedding model is loaded there only
+for search and answers.
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`

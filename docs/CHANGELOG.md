@@ -167,6 +167,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `KNOWRIX_CHAT_WITHHOLD_UNCITED`, `KNOWRIX_CHAT_STALE_AFTER_DAYS`.
 - 2026-12-22: 30 unanswerable questions (`knowrix_unanswerable_v1.json`) and
   `experiments/abstention_thresholds.py` (EXP-J-1).
+- 2026-12-22: Phase 14: the evaluation backend (TD-085): `POST /evaluation/datasets` (frozen,
+  hashed versions), `POST /evaluation/run` (retrieval or answer runs, background, one at a
+  time, spending limit), `GET /evaluation/runs`, `/runs/{id}`, `/runs/{id}/results`,
+  `GET /evaluation/compare` (paired bootstrap); metrics for context, citations, abstention and,
+  with the Claude judge (`judge-v1`), faithfulness, answer relevance and citation support;
+  table `evaluation_results` and new run columns (migration `0049f1c5171d`); error code
+  `invalid_request`; settings `KNOWRIX_EVALUATION_*` and `KNOWRIX_GIT_COMMIT`; management
+  command `python -m app.admin` (KI-016); EXP-K-1 and `experiments/evaluation_benchmark.py`;
+  32 tests.
+- 2026-12-22: Phase 15: background jobs (TD-086): Redis in `docker-compose.yml`; Celery 5.7
+  and redis 8.2; the worker (`python -m celery -A app.worker worker --pool threads`);
+  retries with growing waits, heartbeats, takeover of abandoned jobs, a sweep for lost work,
+  dead letters; `GET /jobs`, `POST /jobs/{id}/retry`, `GET /jobs/workers`; a `queue`
+  readiness check; settings `KNOWRIX_TASK_BACKEND`, `KNOWRIX_REDIS_*`, `KNOWRIX_JOB_*`,
+  `KNOWRIX_WORKER_CONCURRENCY`; migration `da1f4036589e`; hourly clean-up of expired refresh
+  tokens (KI-018) and unused stored files (KI-021), `KNOWRIX_CLEANUP_*`; 20 tests.
 
 ### Changed
 
@@ -229,16 +245,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`app/services/answering.py`), shared with evaluation runs; the chat service keeps
   conversations, streaming and saving. The SDK's errors are mapped in one place
   (`claude_errors`). Question sets may mark single questions as unanswerable.
-
-- 2026-12-22: Phase 14: the evaluation backend (TD-085): `POST /evaluation/datasets` (frozen,
-  hashed versions), `POST /evaluation/run` (retrieval or answer runs, background, one at a
-  time, spending limit), `GET /evaluation/runs`, `/runs/{id}`, `/runs/{id}/results`,
-  `GET /evaluation/compare` (paired bootstrap); metrics for context, citations, abstention and,
-  with the Claude judge (`judge-v1`), faithfulness, answer relevance and citation support;
-  table `evaluation_results` and new run columns (migration `0049f1c5171d`); error code
-  `invalid_request`; settings `KNOWRIX_EVALUATION_*` and `KNOWRIX_GIT_COMMIT`; management
-  command `python -m app.admin` (KI-016); EXP-K-1 and `experiments/evaluation_benchmark.py`;
-  32 tests.
+- 2026-12-22: Each version is processed by two jobs, `ingestion` then `embedding`; processing
+  again creates a new job instead of reusing the old one. Document status lists the jobs.
+  Startup recovery of jobs runs only with the inline backend.
 
 ### Fixed
 
@@ -253,6 +262,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   answered 503 after 30 s and processing runs failed (KNOWN_ISSUES, Bugs).
 
 ### Security
+
+- 2026-12-22: Redis listens on 127.0.0.1 only and needs a password; job messages carry only
+  ids; job administration is for administrators only.
 
 - 2026-12-22: Evaluation is for administrators only, and only the management command on the
   server can make an administrator (audited). Paid evaluation runs need a spending limit.

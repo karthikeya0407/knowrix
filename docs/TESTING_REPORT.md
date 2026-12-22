@@ -15,7 +15,7 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 136 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 146 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `D:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
@@ -725,6 +725,40 @@ Built, run and checked by Claude; no request reached a paid model.
 | integration/test_evaluation.py (11) | dataset versions and duplicates, administrators only, a retrieval run and its results, an answer run with the judge, comparisons and their refusal for different questions, evidence that does not match, a question subset, one run at a time, interrupted runs, the spending limit, a model without credentials, a judge failure, the management command | ✅ |
 
 32 new tests, 405 in total.
+
+## Backend Phase 15 results
+
+New dependencies: Celery 5.7.0 and redis 8.2.1 (with kombu, billiard, amqp, vine and click
+helpers), all pure Python, so Smart App Control is not involved. Redis 7 runs in Docker. Built,
+run and checked by Claude.
+
+| Run | Result |
+|---|---|
+| 2026-12-22, existing tests against the two-job processing | **2 failed**: they expected one job per version and changed the settings of a runner that is now built at startup. The tests were updated; behaviour unchanged |
+| 2026-12-22, new integration tests, first run | 2 failed: Celery deprecates a task's `queue` attribute (warnings fail the suite; routes moved to `task_routes`), and the test worker read only the default queue (it now reads all three) |
+| 2026-12-22, full suite, first run | 1 error (two files named `test_jobs.py`; the unit file is `test_job_queue.py`) and 1 failure (a test assumed it had the only dead letter in the shared test database) |
+| 2026-12-22, full suite | **424 passed, 0 failed, 0 skipped** (145 against PostgreSQL); Ruff and format clean |
+| 2026-12-22, clean-up added, full suite | **425 passed, 0 failed, 0 skipped** (146 against PostgreSQL); live run deleted 7 expired tokens and kept the one file in use |
+| 2026-12-22, migration `da1f4036589e` | upgrade, downgrade, upgrade on a temporary database; `alembic check` clean |
+| 2026-12-22, live check: real worker, Redis and API | see below |
+
+**Live check (2026-12-22):** readiness `ready` with `database` and `queue`; `GET /jobs/workers`
+listed the worker on three queues. An upload was `ready` 4.5 s later (most of it loading the
+embedding model). A worker killed while embedding a 617 KB document: the job stayed `running`
+until the 30 s lease passed, the new worker's sweep sent it again and took it over (try 2),
+`ready` 82 s after the kill. Redis stopped: readiness `not_ready` (`queue: TimeoutError`), an
+upload still answered 201 (8.8 s, shortened to 2.8 s afterwards) with its job `queued`;
+Redis started: the sweep sent the job, `ready` 12 s later. An evaluation run went through the
+`evaluation` queue. The Redis password appears in no log; no document text in any log.
+
+### New tests
+
+| File | Checks | Result |
+|---|---|---|
+| test_job_queue.py (10) | retry waits, leases and early starts, settings checks, the Redis address, Celery settings, the Celery dispatcher (queues, countdown, a failed send), the inline dispatcher, heartbeats (and a failing one) | ✅ |
+| integration/test_jobs.py (10) | two jobs per version and a repeated delivery, retries with growing waits, dead letter and administrator retry, an unreadable file failing at once, takeover of an abandoned job, a running job left alone, a job abandoned on its last try, the sweep (lost and abandoned jobs, dead and live evaluation runs), administrator access, the clean-up (old tokens and unused app files only), **a real Celery worker** (in-memory broker) processing an upload | ✅ |
+
+20 new tests, 425 in total.
 
 ## Gaps
 

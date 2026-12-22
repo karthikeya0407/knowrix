@@ -165,10 +165,12 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-018: Old refresh tokens are never deleted
 
-- **Status:** Open
+- **Status:** Resolved (2026-12-22, Phase 15)
 - **Detail:** Every login and refresh adds a row to `refresh_tokens`; used, revoked and expired
-  rows stay forever.
-- **Fix:** A periodic clean-up job (background jobs arrive in Phase 15).
+  rows stayed forever.
+- **Fix:** workers delete tokens that expired more than a day ago, hourly
+  (`app/jobs/cleanup.py`). Revoked tokens that have not expired are kept, because presenting
+  one again is how a stolen token is noticed (TD-036). First live run: 7 of 11 rows deleted.
 
 ### KI-019: Integration tests need the JWT secret from `backend/.env`
 
@@ -190,12 +192,14 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-021: Unused files are never cleaned up
 
-- **Status:** Open
+- **Status:** Resolved (2026-12-22, Phase 15)
 - **Detail:** By design (TD-047), failures leave an unused file rather than a missing one:
   a file whose removal fails after a delete, or a file saved just before the process crashed
   and before its row was committed, stays in the upload folder with no row pointing to it.
-- **Fix:** A periodic job that compares the folder with `document_versions.storage_path`
-  (background jobs arrive in Phase 15).
+- **Fix:** workers compare the folder with `document_versions.storage_path` hourly and delete
+  files no version uses. Only files with the app's own names (`<uuid>/<32 hex>.<ext>`) and
+  older than a day are considered, so a file whose upload is still being committed, or anything
+  put in the folder by hand, is never touched. Tested; the live run kept the one file in use.
 
 ### KI-022: No storage quota per user
 
@@ -230,21 +234,22 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-025: Processing stops when the server restarts
 
-- **Status:** Mitigated
-- **Detail:** documents are processed inside the server process (TD-055). Stopping the
-  server, a crash, or `--reload` after a file is saved ends any processing in progress.
-- **Mitigation:** at startup such jobs are marked `failed` with a message saying the server
-  restarted (TD-056); `POST /api/v1/documents/{id}/process` starts them again. Tested.
-- **Fix:** separate worker processes with retries (Celery + Redis, Phase 15).
+- **Status:** Resolved (2026-12-22, Phase 15) for the Celery backend
+- **Detail:** documents were processed inside the server process (TD-055). Stopping the
+  server, a crash, or `--reload` after a file is saved ended any processing in progress.
+- **Fix:** processing runs in Celery workers (TD-086); restarting the API stops nothing. A
+  worker that dies mid-job is noticed by its stopped heartbeat and the job is taken over
+  (checked live: a worker killed while embedding; the next one finished the job, try 2). The
+  inline backend still behaves as before (TD-056).
 
 ### KI-026: Startup recovery assumes one server process
 
-- **Status:** Open (development runs one process)
-- **Detail:** with several server processes (for example `uvicorn --workers 4`), one process
-  starting would mark jobs that another process is still running as failed. Their work would
-  still finish, but the document could briefly show `failed`.
-- **Rule until Phase 15:** run one server process.
-- **Fix:** Phase 15 workers own their jobs (with heartbeats or task acknowledgement).
+- **Status:** Resolved (2026-12-22, Phase 15) for the Celery backend
+- **Detail:** with several server processes, one process starting would have marked jobs that
+  another was still running as failed.
+- **Fix:** with Celery the API does no startup recovery; workers own their jobs, with
+  heartbeats, and the sweep only takes over jobs whose heartbeat stopped. The inline backend
+  still needs a single server process.
 
 ### KI-027: Parsing large files slows other requests
 
@@ -254,7 +259,9 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   PERFORMANCE_REPORT) slows other requests while it runs. The whole file is also loaded into
   memory (at most 25 MB by default), and several uploads at once are parsed at the same time
   in the same process.
-- **Fix:** separate worker processes (Phase 15); measure under load in Phase 16.
+- **Status update (Phase 15):** with the Celery backend parsing runs in the worker, not in
+  the API process; the worker's own jobs still share its CPU (`KNOWRIX_WORKER_CONCURRENCY`).
+- **Fix:** measure under load in Phase 16.
 
 ### KI-028: Documents uploaded before Phase 5 have no processing job
 
@@ -299,8 +306,11 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Detail:** the page limit, the 25 MB upload limit and the DOCX size check bound the work,
   but nothing stops a single parse that runs unusually long (for example a PDF crafted to be
   slow to analyse). It would keep one worker thread busy until it finishes.
-- **Fix:** a time limit per job in separate worker processes (Phase 15), where a stuck parse
-  can be stopped safely; a thread cannot be.
+- **Fix:** a time limit per job in separate worker processes, where a stuck parse can be
+  stopped safely; a thread cannot be. **Not done in Phase 15:** Celery's time limits need
+  signals that Windows lacks, and the worker runs jobs in threads (KI-071). A stuck job keeps
+  its heartbeat going, so it is not taken over either; an administrator sees it in
+  `GET /jobs/workers` (`active_tasks`) and can restart the worker.
 
 ## Chunking (Backend Phase 6)
 
@@ -403,12 +413,14 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-042: The embedding model runs inside the API process
 
-- **Status:** Accepted, until Phase 15
-- **Detail:** the model is loaded in the API process (about 150 MB of memory for bge-small)
+- **Status:** Resolved (2026-12-22, Phase 15) for processing; the API still loads the model
+  for search and answers (questions must be embedded)
+- **Detail:** the model was loaded in the API process (about 150 MB of memory for bge-small)
   and embeds in the worker thread of the background job. Embedding a large document uses
   the CPU for seconds to minutes (14–19 chunks of about 230 tokens per second, EXP-E-1), slowing other
   requests. Two server processes would each load the model.
-- **Fix:** Phase 15 moves processing (and with it embedding) to Celery workers.
+- **Fix:** Phase 15 moved processing, and with it embedding documents, to Celery workers.
+  Each worker process loads its own copy of the model (about 150 MB).
 
 ### KI-043: The model is downloaded on first use
 
@@ -541,8 +553,9 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   20× slower (EXP-C-1). The model runs in the API process (like the embedding model, KI-042),
   so concurrent searches share the CPU.
 - **Fix:** measure on the production hardware (Phase 20) and under load (Phase 16); a faster
-  CPU or fewer candidates lowers it, a bigger budget allows MiniLM-L-12; Phase 15 can move
-  model work to workers.
+  CPU or fewer candidates lowers it, a bigger budget allows MiniLM-L-12. Phase 15 moved
+  document processing to workers; reranking stays in the API because it is part of answering
+  a request.
 
 ### KI-055: Experiment models take about 2.5 GB in `backend/.models/`
 
@@ -675,12 +688,13 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-068: Evaluation runs run inside the API process, one at a time
 
-- **Status:** Accepted until Phase 15
-- **Detail:** a run is a background task of the server, like document processing (KI-025):
+- **Status:** Resolved (2026-12-22, Phase 15) for the Celery backend: runs go to the
+  `evaluation` queue and a worker, and a run whose worker stops is closed by the sweep
+- **Detail:** a run was a background task of the server, like document processing (KI-025):
   it shares the CPU with requests (a reranked retrieval run took 53 s for 100 questions), and a
   restart ends it (it is then marked failed at startup; measured questions are kept). Only one
   run may be queued or running, so runs cannot slow each other down.
-- **Fix:** Phase 15 moves background work to workers.
+- **Fix:** done in Phase 15 (TD-086).
 
 ### KI-069: A run's code version misses uncommitted changes, and limits can be passed
 
@@ -703,6 +717,45 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   new questions.
 - **Fix:** more questions, written by someone other than the author of the documents, before
   the next tuning decisions; the comparison endpoint now shows the interval for every claim.
+
+### KI-071: Celery on Windows: thread pool, no time limits
+
+- **Status:** Accepted
+- **Detail:** Celery's default `prefork` pool does not run on Windows, so the worker uses the
+  `threads` pool (`solo` also works). Jobs of one worker share one process: a crash takes all
+  its running jobs down (they are taken over after the lease), and Python's interpreter lock
+  limits how much parsing runs truly in parallel. Hard and soft time limits are not available
+  (KI-032).
+- **Fix:** on Linux (Phase 20 hosting) the `prefork` pool and time limits become available;
+  more worker processes can be started on any system.
+
+### KI-072: The first retry wait and the lease are fixed numbers
+
+- **Status:** Accepted
+- **Detail:** a job silent for 120 s is taken over, so a worker that stops costs up to two
+  minutes plus the sweep interval before its job runs again (82 s in the live check with a
+  30 s lease). A job whose single step blocks the event loop longer than the lease would look
+  abandoned; every slow step runs in a thread, so the heartbeat keeps going, but a very slow
+  database could delay it. Retries wait 30 s and 2 min, which suits a model that failed to
+  load, not an outage of hours (the job is dead-lettered, then started again by hand).
+- **Fix:** tune `KNOWRIX_JOB_*` from Phase 17 monitoring.
+
+### KI-073: Sending a job waits for Redis when Redis is down
+
+- **Status:** Accepted
+- **Detail:** an upload while Redis is unreachable still succeeds (the job stays queued and is
+  sent by the sweep later), but the request waits for the send to give up: 2.8 s measured
+  after shortening the timeouts (8.8 s before).
+- **Fix:** none needed for now; readiness reports the queue as down, so a load balancer can
+  route around such an instance.
+
+### KI-074: The inline backend does not retry
+
+- **Status:** Accepted
+- **Detail:** with `KNOWRIX_TASK_BACKEND=inline` (tests, trials) a temporary failure fails the
+  job at once (and dead-letters it), as before Phase 15, because nothing can wait for a later
+  try inside the API.
+- **Fix:** use the Celery backend wherever reliability matters (it is the default).
 
 ## Bugs
 

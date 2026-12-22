@@ -596,6 +596,8 @@ only with a new entry that explains the reason and the migration impact.
 
 ## TD-055: Processing runs in the background, inside the server, for now
 
+- **Status:** replaced by TD-086 (Phase 15) for the Celery backend; still how the inline
+  backend works.
 - **Date:** 2026-12-08 (Backend Phase 5)
 - **Decision:** every upload and new version creates a `processing_jobs` row (`ingestion`,
   `queued`, `attempts = 0`) in the same commit. The endpoint answers 201 and then FastAPI's
@@ -618,6 +620,8 @@ only with a new entry that explains the reason and the migration impact.
 
 ## TD-056: Jobs interrupted by a restart are marked failed at startup
 
+- **Status:** inline backend only since Phase 15; with Celery, the workers' sweep finds
+  abandoned jobs (TD-086).
 - **Date:** 2026-12-08 (Backend Phase 5)
 - **Decision:** at startup, before requests are served, every `queued` or `running` ingestion
   job is marked `failed` ("Processing stopped because the server restarted. Start it again."),
@@ -1238,6 +1242,54 @@ only with a new entry that explains the reason and the migration impact.
   (less reproducible than claims checked one by one); comparing means without intervals
   (cannot tell a change from noise on 100 questions).
 
+## TD-086: Background jobs in Celery workers, with the database as the source of truth
+
+- **Date:** 2026-12-22 (Phase 15). Replaces TD-055 and TD-056 for the Celery backend (the
+  default); they still describe the inline backend.
+- **Decision (queue):** Redis 7 (official image) in `docker-compose.yml`, published on
+  127.0.0.1 only, with a password (`REDIS_PASSWORD`, only in `.env`) and the append-only file,
+  so queued messages survive a restart. Celery 5.7 with Redis as broker and no result store:
+  every status lives in PostgreSQL. One queue per kind: `ingestion`, `embedding`,
+  `evaluation`, so a long evaluation run never holds up documents.
+- **Decision (worker):** `uv run python -m celery -A app.worker worker --pool threads
+  --concurrency 2`. Celery's default `prefork` pool does not run on Windows. Each worker
+  process runs one asyncio event loop in a thread of its own, holding the database pool and
+  the models (loaded once); Celery's threads hand each job to that loop and wait.
+- **Decision (two jobs per version):** `ingestion` reads and chunks the text and saves blocks
+  and chunks, then queues `embedding`, which makes the vectors and makes the document `ready`.
+  Each is tried again on its own: an embedding failure does not parse the file again. A job
+  that finally fails removes the version's chunks and blocks, so nothing half-done is kept.
+- **Decision (reliability):** a job row (`queued`) exists before its message is sent; the
+  message carries only the id. A worker claims the job under row locks (document, then job)
+  and skips one that is finished, not yet due, or running with a recent heartbeat, so a
+  duplicate message is harmless. Messages are acknowledged after the job
+  (`task_acks_late`, `task_reject_on_worker_lost`, prefetch 1). A running job writes a
+  heartbeat every 15 s; one silent for 120 s is abandoned and taken over by the next worker
+  that gets it. Every worker sweeps at startup and every 60 s: abandoned jobs and jobs queued
+  but not started for 10 minutes are sent again; evaluation runs with a stopped heartbeat are
+  closed as failed, keeping the questions measured.
+- **Decision (retries and dead letters):** a temporary failure (`embedding_failed`,
+  `unexpected`, `interrupted`) is tried again after 30 s × 4^(tries − 1), three tries in all
+  (`KNOWRIX_JOB_*`); a file that cannot be read fails at once. A job given up on after a
+  temporary failure gets `dead_lettered_at`; administrators list such jobs and start them again
+  (`GET /jobs?dead_letters=true`, `POST /jobs/{id}/retry`). Starting again, by the owner or an
+  administrator, makes a new job with its own tries; the failed ones stay as history.
+- **Decision (clean-up):** the same worker loop deletes, hourly, refresh tokens expired over a
+  day ago (KI-018) and stored files no version uses, with the app's own names and older than a
+  day (KI-021).
+- **Decision (inline backend):** `KNOWRIX_TASK_BACKEND=inline` keeps running jobs inside the
+  API after the response (tests, quick trials), without retries; only then does startup mark
+  unfinished jobs failed.
+- **Why:** the master instruction asks for Redis, Celery, retries, dead letters, idempotent
+  processing and worker monitoring. Parsing and embedding no longer share the API's CPU and
+  memory (KI-027, KI-042), a restart of the API stops nothing (KI-025, KI-026), and keeping the
+  state in PostgreSQL means a lost Redis message delays a job but never loses or doubles it.
+- **Alternatives:** a dead-letter queue in Redis (state split over two stores; a column can be
+  queried and survives losing Redis); Celery's own `self.retry` (the wait would be invisible to
+  the API; `next_attempt_at` shows it); Celery beat for the sweep (one more process to run);
+  RQ, Dramatiq or arq (the master instruction names Celery); Celery's time limits (they need
+  signals that Windows does not have, KI-032).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |
@@ -1256,4 +1308,4 @@ and the password-hashing library (TD-034) (Phase 3); file storage for uploads (T
 semantic chunking against an embedder interface (TD-065) (Phase 6); embedding runtime, CPU
 (TD-070), vector storage and indexes (TD-071) and the default embedding model (TD-072)
 (Phase 7); the evaluation framework, Ragas's definitions without the library (TD-085)
-(Phase 14).
+(Phase 14); background jobs in Celery workers with Redis (TD-086) (Phase 15).

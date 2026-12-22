@@ -262,16 +262,30 @@ get every user's documents.
   "id": "…",
   "status": "failed",
   "updated_at": "…",
-  "processing_error": "The PDF is password-protected. Upload a copy without a password."
+  "processing_error": "The PDF is password-protected. Upload a copy without a password.",
+  "jobs": [
+    {
+      "id": "…", "job_type": "ingestion", "status": "failed", "attempts": 1,
+      "error_code": "encrypted_file", "error_message": "The PDF is password-protected. …",
+      "created_at": "…", "started_at": "…", "finished_at": "…", "next_attempt_at": null
+    }
+  ]
 }
 ```
 
 | `status` | Meaning |
 |---|---|
 | `uploaded` | Waiting to be processed (or uploaded before Phase 5 and never processed) |
-| `processing` | The newest version is being read |
+| `processing` | The newest version is being read or embedded |
 | `ready` | The text is available at `/content` |
 | `failed` | `processing_error` says why, in words the owner can act on |
+
+Since Phase 15 each version is processed by two background jobs, listed in `jobs` (oldest
+first): `ingestion` reads and chunks the text, then `embedding` makes the vectors. A job that
+failed for a temporary reason is `queued` again with `next_attempt_at` (the document stays
+`processing`); it is tried three times in all, waiting 30 s, then 2 minutes. A file that
+cannot be read fails at once. Starting processing again makes a new job; earlier ones stay
+listed.
 
 `processing_error` is `null` unless the status is `failed`. Possible reasons:
 
@@ -284,7 +298,7 @@ get every user's documents.
 | `needs_ocr` | "No text was found: the PDF seems to be scanned (pictures of pages). Reading scanned PDFs (OCR) is not available yet." |
 | `missing_file` | "The stored file is missing. Upload the document again." |
 | `embedding_failed` | "The document's text was read, but it could not be prepared for search. Try again later." (the model could not be loaded, e.g. no network for its first download, or gave unusable vectors) |
-| (interrupted) | "Processing stopped because the server restarted. Start it again." |
+| `interrupted` | "Processing stopped because the server restarted. Start it again." (inline backend; with workers: a job whose worker stopped on its last try) |
 | `unexpected` | "The document could not be processed because of an unexpected error. Try again later." |
 
 **404** as above.
@@ -1211,6 +1225,53 @@ question:
 stand-in model, questions measured in only one run. 422 if a run has not succeeded or the
 questions differ.
 
+## Job endpoints
+
+Background jobs (Phase 15, TECHNICAL_DECISIONS TD-086). **Administrators only** (403
+otherwise). Owners follow their own documents' jobs in `GET /documents/{id}/status`.
+
+With the Celery backend (`KNOWRIX_TASK_BACKEND=celery`, the default), jobs run in a separate
+worker process. Start it from `backend/`, with Docker running:
+
+```powershell
+uv run python -m celery -A app.worker worker --pool threads --concurrency 2 --queues ingestion,embedding,evaluation --loglevel INFO
+```
+
+### `GET /api/v1/jobs`: every document job
+
+`status` (`queued`, `running`, `succeeded`, `failed`), `dead_letters` (true: only jobs given up
+on after a temporary failure and not yet dealt with), `limit` 1–100 (default 20), `offset`.
+Newest first. Each item: `id`, `document_id`, `version_number`, `job_type`, `status`,
+`attempts`, `error_code`, `error_message`, `created_at`, `dispatched_at` (last sent to the
+queue), `started_at`, `heartbeat_at` (the worker's last sign of life), `finished_at`,
+`next_attempt_at`, `dead_lettered_at`.
+
+### `POST /api/v1/jobs/{job_id}/retry`: process a failed job's version again
+
+**202 Accepted** with the new `ingestion` job (its own tries). The failed job is no longer a
+dead letter. 404 unknown job; 409 the version is already being processed; 422 the job has not
+failed, or a newer version of the document exists.
+
+### `GET /api/v1/jobs/workers`: workers, queues and counts
+
+```json
+{
+  "backend": "celery",
+  "workers": [
+    {"name": "worker1@host", "active": 1, "active_tasks": [{"task": "knowrix.embedding", "record_id": "…"}],
+     "concurrency": 2, "processed": 14, "queues": ["embedding", "evaluation", "ingestion"], "pid": 3408}
+  ],
+  "queues": {"ingestion": 0, "embedding": 0, "evaluation": 0, "unacknowledged": 1},
+  "jobs": {"ingestion": {"succeeded": 12, "failed": 1}, "embedding": {"succeeded": 11}, "evaluation": {"succeeded": 6}},
+  "dead_letters": 0,
+  "error": null
+}
+```
+
+Workers answer within one second or are left out; `error` names what could not be reached
+(Redis down: `OperationalError`). `queues` counts messages waiting, and taken but not finished.
+The inline backend has no workers or queues.
+
 ## Endpoints
 
 ### `GET /api/v1/health`: liveness
@@ -1258,6 +1319,10 @@ timeout.
 
 `error` holds only the exception's type name. The message is logged on the server, never
 returned, because it can contain hostnames or connection details.
+
+Since Phase 15, with the Celery backend, a `queue` check pings Redis (with the database
+check: `{"database": …, "queue": …}`). Uploads still succeed while Redis is down: the job
+stays queued and a worker sends it again once Redis is back.
 
 Since Phase 2 the `database` check runs `SELECT 1` on PostgreSQL. Observed on this machine:
 about 127 ms for the first request (opening the first pooled connection), then 6–8 ms; with
@@ -1347,7 +1412,8 @@ Every endpoint in the master instruction's list is built and documented above: t
 (Phase 3), the documents group (Phases 4 to 7), `POST /search` (dense in Phase 8, sparse in
 Phase 9), `POST /search/hybrid` (Phase 10), `POST /search/retrieve` (Phase 11), the chat group
 (Phase 12) and the evaluation group (Phase 14, which added datasets, results and comparisons to
-the three listed endpoints). Later phases may add endpoints for jobs and monitoring.
+the three listed endpoints). Phase 15 added the job group for administrators. Later phases may
+add monitoring endpoints.
 
 ## Versioning policy
 

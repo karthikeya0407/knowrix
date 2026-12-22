@@ -4,7 +4,7 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 14 (Evaluation Backend) is built: a tested
+> **Status:** Backend Phase 15 (Background Processing and Job Management) is built: a tested
 > FastAPI backend on PostgreSQL + pgvector with registration, login, roles, document upload
 > and versioning with ownership checks, background reading of PDF, Word, HTML, Markdown and
 > text files into clean text blocks that remember their page and section, chunking with four
@@ -20,7 +20,9 @@ questions, and get answers that are grounded in those documents, with citations,
 > instead of answering: on held-out questions it stops 83% of unanswerable ones and wrongly
 > stops 6% of answerable ones. An evaluation backend stores versioned question sets, runs them
 > through the same code users get, keeps every question's result and tells real improvements
-> from noise (`/api/v1/evaluation`). See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> from noise (`/api/v1/evaluation`). Documents and evaluation runs are processed by Celery
+> workers through a Redis queue, with retries, dead letters and takeover of jobs whose worker
+> stopped. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
 
@@ -44,7 +46,7 @@ Every major component is justified by a measured experiment. See
 | Backend | Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic |
 | Data | PostgreSQL, pgvector, PostgreSQL full-text search, Redis |
 | AI | Sentence Transformers (embeddings, cross-encoder), hosted LLM API |
-| Jobs | Celery |
+| Jobs | Celery, Redis (built in Phase 15) |
 | Frontend | React, TypeScript, Tailwind CSS |
 | Observability | OpenTelemetry, Prometheus, Grafana |
 | Tooling | uv, Ruff, Pytest, Docker Compose, GitHub Actions |
@@ -74,10 +76,10 @@ Every major component is justified by a measured experiment. See
 Requirements: [uv](https://docs.astral.sh/uv/), Python 3.12 and Docker. Commands below are
 PowerShell.
 
-1. Start the database (from the repository root):
+1. Start the database and the job queue (from the repository root):
 
    ```powershell
-   Copy-Item .env.example .env       # then set your own POSTGRES_PASSWORD
+   Copy-Item .env.example .env       # then set your own POSTGRES_PASSWORD and REDIS_PASSWORD
    docker compose up -d
    ```
 
@@ -92,6 +94,13 @@ PowerShell.
    uv sync                           # install dependencies from uv.lock
    uv run python -m alembic upgrade head
    uv run python -m uvicorn app.main:app --reload
+   ```
+
+   In a second terminal, start the worker that processes documents (set
+   `KNOWRIX_REDIS_PASSWORD` in `backend/.env` to the same value as `REDIS_PASSWORD`):
+
+   ```powershell
+   uv run python -m celery -A app.worker worker --pool threads --concurrency 2 --queues ingestion,embedding,evaluation --loglevel INFO
    ```
 
    Open http://127.0.0.1:8000/docs for the interactive API docs. If port 8000 is taken, add
@@ -115,10 +124,11 @@ PowerShell.
    Claude and need Anthropic credentials. Create an API key in the Claude Console
    (platform.claude.com, with credits under Billing) and save it with
    `pwsh -NoProfile -File scripts\set_anthropic_key.ps1` (hidden prompt; the key goes to the
-   ignored `.env`). Without a key, set `KNOWRIX_LLM_PROVIDER=fake` for a stand-in model. Run one server process only for now
-   ([KNOWN_ISSUES](docs/KNOWN_ISSUES.md) KI-026).
+   ignored `.env`). Without a key, set `KNOWRIX_LLM_PROVIDER=fake` for a stand-in model. Without the worker,
+   uploads wait in the queue; `KNOWRIX_TASK_BACKEND=inline` runs them inside the server instead
+   (no retries).
 
-3. Run the tests and checks (the 117 integration tests need the database; without it they are
+3. Run the tests and checks (the 146 integration tests need the database; without it they are
    skipped):
 
    ```powershell

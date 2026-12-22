@@ -183,6 +183,18 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Judge prompt | Answers and passages go to the judge as JSON data with an instruction to treat them as material, never instructions | `judge.py` | code review |
 | Privacy | Questions, answers and document text are stored in results, never logged; logs hold ids, counts and times | `services/evaluation.py` | EXP-K-1: no question words in the server log |
 
+### Added in Backend Phase 15 (background jobs)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Queue access | Redis only on 127.0.0.1, with a random password (only in the two `.env` files, never logged; Celery masks it as `**`) | `docker-compose.yml`, `Settings.redis_url` | live check: a connection without the password gets `NOAUTH`; the password is in no log |
+| Messages | A message carries only a job id; the worker reads everything else from the database, so a forged message can at most run an existing job again, which the claim makes harmless | `dispatch.py`, `ingestion.py` | `test_reading_and_embedding_are_two_jobs…` (repeated delivery) |
+| Authorization | Job lists, retries and worker status are for administrators only | `endpoints/jobs.py` | `test_job_endpoints_are_for_administrators` |
+| Privacy | Workers log job ids, kinds, tries and error types, never document text | `ingestion.py`, `worker.py` | live check: no document or question words in worker logs |
+| Availability | Uploads still succeed while Redis is down; readiness reports `queue` as down | `CeleryDispatcher`, `main.py` | live check |
+| Isolation | Parsing and embedding uploaded files run in the worker process, not in the API (KI-025 to KI-027, KI-042) | `app/worker.py` | `test_a_celery_worker_processes_an_uploaded_document` |
+| Data retention | Expired refresh tokens and unused stored files are deleted hourly; valid revoked tokens are kept for theft detection | `app/jobs/cleanup.py` | `test_clean_up_removes_old_tokens_and_unused_files_only` |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
@@ -191,13 +203,10 @@ These are planned and **must not** be assumed to exist:
 |---|---|
 | Audit events beyond authentication and documents | 18 |
 | Per-user storage quotas (KNOWN_ISSUES KI-022) | 16 |
-| Clean-up of unused uploaded files (KI-021) | 15 |
 | Malware scanning of uploads; safe download headers before any download endpoint (KI-023) | 18 / with a download endpoint |
-| A time limit per processing job (a pathological PDF could keep a worker thread busy) (KI-032) | 15 |
-| Isolating parsers and the embedding model from the API process (separate workers) (KI-025 to KI-027, KI-042) | 15 |
+| A time limit per processing job (a pathological PDF could keep a worker thread busy) (KI-032, KI-071) | 20 (Linux workers) |
 | Rate limiting on login and registration (KNOWN_ISSUES KI-015), on CPU-heavy endpoints such as the chunk preview (KI-036) and search, and per-user limits on answers (they cost money) | 16 |
 | Password hashing off the event loop (KI-014) | 16 |
-| Clean-up of old refresh tokens (KI-018) | 15 |
 | Refresh token in an `HttpOnly` cookie instead of the JSON body | With the frontend |
 | A least-privilege database user for the app (today it uses the owner account) | 20 |
 | Database backups and encrypted connections (TLS) for a hosted database | 20 |

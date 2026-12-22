@@ -67,7 +67,8 @@ backend/
 │   │   ├── auth.py                 # AuthService: register, login, refresh, logout
 │   │   ├── documents.py            # DocumentService: upload, add_version, get, status, process_again, get_content,
 │   │   │                           # get_chunks, preview_chunks, get_embeddings, list, delete
-│   │   ├── ingestion.py            # IngestionRunner (one background run: read, chunk, embed, save), recover_interrupted_jobs
+│   │   ├── ingestion.py            # IngestionRunner (read, chunk) and EmbeddingRunner (vectors): claim, heartbeat, retry, dead letter
+│   │   ├── jobs.py                 # JobService: list jobs, retry a failed one (administrators)
 │   │   ├── search.py               # SearchService: visibility rule, filters, 503 on model failure, logs without the question
 │   │   ├── answering.py            # AnswerEngine: retrieval, context, evidence, model, checked answer (shared by chat and evaluation)
 │   │   ├── chat.py                 # ChatService: conversation and history, AnswerEngine, answer, stream (SSE), save
@@ -145,6 +146,16 @@ backend/
 │       ├── judge.py                # Judge: AnthropicJudge (structured output, judge-v1), FakeJudge; faithfulness, citation support
 │       └── compare.py              # paired bootstrap, verdicts, changed settings
 │   ├── admin.py                    # management command: `uv run python -m app.admin grant|revoke <email>`
+│   ├── worker.py                   # the Celery worker: `uv run python -m celery -A app.worker worker --pool threads`
+│   └── jobs/                       # background jobs (Phase 15, TD-086)
+│       ├── dispatch.py             # JobKind, queues, InlineDispatcher, CeleryDispatcher (send, record dispatched_at)
+│       ├── celery_app.py           # create_celery: Redis broker, late acknowledgement, prefetch 1, routes
+│       ├── lifecycle.py            # retry waits, leases, heartbeat context
+│       ├── runners.py              # JobRunners: ingestion, embedding and evaluation runners with shared models
+│       ├── worker_runtime.py       # WorkerRuntime (event loop thread, database, models), register_tasks
+│       ├── sweep.py                # abandoned and lost jobs sent again, dead evaluation runs closed
+│       ├── cleanup.py              # hourly: expired refresh tokens, stored files no version uses
+│       └── monitor.py              # workers (Celery inspect), queue lengths (Redis), job counts
 ├── alembic/
 │   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows; ignores ix_embeddings_hnsw_*
 │   ├── script.py.mako              # template for new migrations
@@ -152,7 +163,8 @@ backend/
 │                                   # 5ae1e4bc35c6 (document blocks), 72fe9ed984fc (embedding indexes),
 │                                   # 1e74b5a864ca (chunk search vectors: functions, column, GIN index),
 │                                   # 2b4cc2151ef0 (answer cost, cache tokens, metadata; citation positions),
-│                                   # 9c12ae2e48ac (citation passages), 0049f1c5171d (evaluation results)
+│                                   # 9c12ae2e48ac (citation passages), 0049f1c5171d (evaluation results),
+│                                   # da1f4036589e (job retries and heartbeats)
 ├── alembic.ini                     # Alembic settings (no database URL), Ruff post-write hooks
 ├── tests/
 │   ├── conftest.py                 # settings, database (fake), app, client fixtures
@@ -175,6 +187,7 @@ backend/
 │   ├── test_generation.py          # 13 tests (context, prompt, answer checking, cost, both providers)
 │   ├── test_evidence.py            # 23 tests (evidence, abstention, conflicts, passages)
 │   ├── test_evaluation_framework.py  # 21 tests (datasets, metrics, summary, comparison, judge, run settings)
+│   ├── test_job_queue.py           # 10 tests (retry waits, leases, Redis address, Celery settings, dispatchers, heartbeats)
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 10 tests
@@ -189,7 +202,8 @@ backend/
 │       ├── test_retrieve.py        # 5 tests
 │       ├── test_chat.py            # 7 tests
 │       ├── test_abstention.py      # 8 tests
-│       └── test_evaluation.py      # 11 tests (datasets, runs, results, comparison, limits, access, roles)
+│       ├── test_evaluation.py      # 11 tests (datasets, runs, results, comparison, limits, access, roles)
+│       └── test_jobs.py            # 10 tests (two jobs, retries, dead letters, takeover, sweep, clean-up, admin, a real Celery worker)
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
@@ -218,8 +232,8 @@ backend/
 Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: `workers/` (15), caching (16),
-observability (17).
+Planned additions follow the modules in the master instruction: caching (16), observability
+(17).
 
 ## Request lifecycle
 
@@ -569,6 +583,32 @@ GET /evaluation/compare ─► paired bootstrap per metric, changed settings, wa
 | `compare.py` | A difference is called a change only when its 95% interval excludes 0 |
 | `app.admin` | The only way to make an administrator: needs the server and its database settings |
 
+## Background jobs (Phase 15)
+
+```
+POST /documents/upload ─► version + ingestion job (queued), committed
+   └─► dispatcher.submit ─► Celery: send `knowrix.ingestion(job_id)` to Redis (queue ingestion)
+                            inline: run after the response (tests)
+worker (python -m celery -A app.worker worker --pool threads)
+   ├─► IngestionRunner.run: claim (locks: document, then job; skip if finished, not due,
+   │     or running with a fresh heartbeat) ─► heartbeat every 15 s
+   │     read + chunk (thread) ─► save blocks, chunks; new embedding job ─► send it
+   ├─► EmbeddingRunner.run: claim ─► embed (thread) ─► save vectors ─► document ready
+   │     temporary failure ─► queued, next_attempt_at, sent again with a countdown
+   │     last try / file unreadable ─► failed (+ dead_lettered_at), chunks removed
+   └─► sweep at startup and every 60 s: abandoned or lost jobs sent again,
+         evaluation runs with a stopped heartbeat closed
+```
+
+| Piece | Role |
+|---|---|
+| PostgreSQL | The source of truth for every job; a message only says which job to run |
+| Redis | The queue (three queues), with a password and an append-only file |
+| Claim | Makes a duplicate message harmless and lets a new worker take over an abandoned job |
+| Heartbeat and lease | Tell a slow job from a dead one (15 s / 120 s) |
+| Dead letters | Jobs that failed for a temporary reason on their last try, listed for administrators |
+| `GET /jobs/workers` | Workers, what they run, queue lengths, job counts |
+
 ## Configuration
 
 `Settings` in `app/core/config.py` reads, in priority order: values passed in code (tests),
@@ -641,6 +681,13 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_EVALUATION_MAX_COST_USD` | `5` | the most one run may be allowed to spend |
 | `KNOWRIX_EVALUATION_CONCURRENCY` | `4` | 1 – 16 questions at once with a real model |
 | `KNOWRIX_GIT_COMMIT` | empty | stored with each run; empty: read from the Git folder |
+| `KNOWRIX_TASK_BACKEND` | `celery` | `celery`: Redis and workers; `inline`: inside the API (tests) |
+| `KNOWRIX_REDIS_HOST`, `..._PORT`, `..._DB`, `..._PASSWORD` | `127.0.0.1`, `6379`, `0`, empty | the queue; the password only in `.env` |
+| `KNOWRIX_JOB_MAX_ATTEMPTS`, `..._RETRY_BASE_SECONDS` | `3`, `30` | tries for a temporary failure; waits 30 s, 2 min, … |
+| `KNOWRIX_JOB_HEARTBEAT_SECONDS`, `..._LEASE_SECONDS` | `15`, `120` | heartbeat interval; silence before a job is taken over (≥ 2 heartbeats) |
+| `KNOWRIX_JOB_RESEND_AFTER_SECONDS`, `..._SWEEP_SECONDS` | `600`, `60` | a queued job not started is sent again; how often workers check |
+| `KNOWRIX_WORKER_CONCURRENCY` | `2` | jobs per worker process |
+| `KNOWRIX_CLEANUP_ENABLED`, `..._SECONDS`, `..._FILE_AGE_SECONDS` | `true`, `3600`, `86400` | hourly clean-up of expired tokens and unused files older than a day |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -662,7 +709,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 14
+## Design principles applied in Phases 1 to 15
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.
@@ -690,3 +737,5 @@ to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers th
 - **Evaluate what users get:** evaluation runs call the same answering code as `POST /chat`,
   store everything that decides their results, and call a difference a change only when it is
   larger than the noise of the question set (Phase 14).
+- **One source of truth:** a job's state lives in PostgreSQL; the queue only carries "run job
+  X", so a lost or repeated message can delay work but never lose or double it (Phase 15).
