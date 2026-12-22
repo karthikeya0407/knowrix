@@ -482,3 +482,84 @@ def test_a_celery_worker_processes_an_uploaded_document(
         ("ingestion", "succeeded"),
         ("embedding", "succeeded"),
     ]
+
+
+@pytest.mark.anyio
+async def test_clean_up_removes_old_tokens_and_unused_files_only(
+    session, test_settings: Settings, tmp_path: Path
+) -> None:
+    import hashlib
+    import os
+    from datetime import UTC, datetime
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.jobs.cleanup import clean_up
+    from app.models import Document, DocumentVersion, RefreshToken
+
+    role = await session.scalar(select(Role).where(Role.name == "user"))
+    user = User(
+        email=f"clean-{uuid.uuid4().hex[:8]}@example.com", password_hash="x", role_id=role.id
+    )
+    session.add(user)
+    await session.flush()
+    now = datetime.now(UTC)
+    tokens = {}
+    for name, expires in (
+        ("old", now - timedelta(days=2)),
+        ("recent", now - timedelta(hours=1)),
+        ("valid", now + timedelta(days=1)),
+    ):
+        token = RefreshToken(
+            user_id=user.id,
+            token_hash=hashlib.sha256(uuid.uuid4().bytes).hexdigest(),
+            family_id=uuid.uuid4(),
+            expires_at=expires,
+            revoked_at=now if name == "valid" else None,  # revoked but valid: kept
+        )
+        session.add(token)
+        tokens[name] = token
+    document = Document(
+        owner_id=user.id, title="t", original_filename="t.txt", content_type="text/plain"
+    )
+    session.add(document)
+    await session.flush()
+    folder = uuid.uuid4()
+    used, unused, fresh = (f"{folder}/{uuid.uuid4().hex}.txt" for _ in range(3))
+    session.add(
+        DocumentVersion(
+            document_id=document.id,
+            version_number=1,
+            content_hash="0" * 64,
+            file_size_bytes=1,
+            storage_path=used,
+        )
+    )
+    await session.commit()
+
+    storage = LocalFileStorage(tmp_path / "uploads")
+    foreign = f"{folder}/notes-by-hand.txt"
+    two_days_ago = time.time() - 2 * 86400
+    for key in (used, unused, fresh, foreign):
+        path = tmp_path / "uploads" / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x")
+        if key != fresh:
+            os.utime(path, (two_days_ago, two_days_ago))
+
+    factory = async_sessionmaker(
+        bind=session.bind, expire_on_commit=False, join_transaction_mode="create_savepoint"
+    )
+    result = await clean_up(factory, storage, test_settings)
+
+    remaining = {
+        p.relative_to(tmp_path / "uploads").as_posix()
+        for p in (tmp_path / "uploads").rglob("*")
+        if p.is_file()
+    }
+    assert remaining == {used, fresh, foreign}
+    assert result.files == 1
+    left = set(
+        await session.scalars(select(RefreshToken.id).where(RefreshToken.user_id == user.id))
+    )
+    assert left == {tokens["recent"].id, tokens["valid"].id}

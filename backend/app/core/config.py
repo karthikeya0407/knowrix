@@ -218,6 +218,11 @@ class Settings(BaseSettings):
     job_sweep_seconds: float = Field(default=60.0, gt=0, le=3600)
     # Jobs one worker process runs at the same time.
     worker_concurrency: int = Field(default=2, ge=1, le=16)
+    # Workers tidy up this often: refresh tokens expired over a day ago (KI-018), and stored
+    # files no document version points to and older than `cleanup_file_age_seconds` (KI-021).
+    cleanup_enabled: bool = True
+    cleanup_seconds: float = Field(default=3600.0, gt=0, le=86400)
+    cleanup_file_age_seconds: float = Field(default=86400.0, ge=3600, le=30 * 86400)
 
     @field_validator("jwt_secret_key")
     @classmethod

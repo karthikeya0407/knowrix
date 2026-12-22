@@ -5,6 +5,7 @@ and wait. `app/worker.py` builds one from the server's settings; tests build the
 import asyncio
 import logging
 import threading
+import time
 import uuid
 from collections.abc import Coroutine
 from typing import Any
@@ -17,6 +18,7 @@ from app.db.postgres import PostgresDatabase
 from app.embeddings.factory import create_embedding_model
 from app.evaluation.judge import create_judge
 from app.generation.providers import create_llm_provider
+from app.jobs.cleanup import clean_up
 from app.jobs.dispatch import CeleryDispatcher, JobKind, task_name
 from app.jobs.runners import JobRunners
 from app.jobs.sweep import sweep
@@ -34,6 +36,7 @@ class WorkerRuntime:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.runners: JobRunners | None = None
         self.database: PostgresDatabase | None = None
+        self.storage: LocalFileStorage | None = None
         self._lock = threading.Lock()
         self._sweeper: asyncio.Future | None = None
 
@@ -45,10 +48,11 @@ class WorkerRuntime:
             self.loop = asyncio.SelectorEventLoop()
             threading.Thread(target=self.loop.run_forever, name="knowrix-jobs", daemon=True).start()
             self.database = PostgresDatabase(self.settings)
+            self.storage = LocalFileStorage(self.settings.upload_dir)
             dispatcher = CeleryDispatcher(self.celery, self.database.session_factory)
             self.runners = JobRunners(
                 self.database.session_factory,
-                LocalFileStorage(self.settings.upload_dir),
+                self.storage,
                 self.settings,
                 embedder=create_embedding_model(self.settings),
                 reranker=create_reranker(self.settings),
@@ -74,7 +78,16 @@ class WorkerRuntime:
 
     async def _sweep_forever(self) -> None:
         assert self.runners is not None and self.database is not None  # noqa: S101
+        last_cleanup = 0.0
         while True:
+            if self.settings.cleanup_enabled and (
+                time.monotonic() - last_cleanup >= self.settings.cleanup_seconds or not last_cleanup
+            ):
+                last_cleanup = time.monotonic()
+                try:
+                    await clean_up(self.database.session_factory, self.storage, self.settings)
+                except Exception as exc:
+                    logger.warning("clean-up failed", extra={"error_type": type(exc).__name__})
             try:
                 await sweep(
                     self.database.session_factory,
