@@ -204,6 +204,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   deadline per answer; security headers; 21 tests generated from the routes or aimed at
   failures.
 
+- 2026-12-23: Phase 19: GitHub Actions (TD-091): `ci.yml` (lint, unit and integration tests
+  with coverage of at least 88%, dependency audit) and `evaluation.yml` (evaluation regression
+  gate with a committed baseline); the API contract snapshot; an end-to-end journey test;
+  pytest-cov; `KNOWRIX_REQUIRE_DATABASE` for CI.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

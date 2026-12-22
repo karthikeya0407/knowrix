@@ -26,7 +26,7 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 16 | Caching and Performance Engineering | Measured p50/p95 latency, throughput, cost per query | Complete (2026-12-22, built by Claude) |
 | 17 | Observability and Monitoring | OpenTelemetry traces, Prometheus, Grafana | Complete (2026-12-22, built by Claude) |
 | 18 | Security and Reliability Testing | Security and reliability test report | Complete (2026-12-23, built by Claude) |
-| 19 | API Testing and Automated Quality Gates | GitHub Actions with required tests | Not started |
+| 19 | API Testing and Automated Quality Gates | GitHub Actions with required tests | Complete (2026-12-23, built by Claude); required checks wait for the user (KI-087) |
 | 20 | Production Deployment and Final Audit | Deployable, documented, reviewed backend | Not started |
 
 ## Phase 1 scope (delivered)
@@ -233,15 +233,23 @@ deadline, security headers, IDs on 500s (TD-090); 21 new tests (473 in total); l
 outages; `pip-audit`; [the security and reliability report](SECURITY_RELIABILITY_REPORT.md).
 Report: [phase-reports/BACKEND_PHASE_18_REPORT.md](phase-reports/BACKEND_PHASE_18_REPORT.md).
 
-## Phase 19 preview
+## Phase 19 scope (delivered)
 
-- **Goal (master instruction):** API testing and automated quality gates: GitHub Actions
-  running the tests (with PostgreSQL and Redis services), linting, type and security checks,
-  dependency audit, and evaluation regression checks when retrieval or generation changes.
-- **Builds on:** the 473 tests, the audit tests generated from the routes, the evaluation
-  backend and its comparisons, `pip-audit`, the secret scan.
-- **Needs from the user:** nothing paid (GitHub Actions is free for public repositories);
-  possibly enabling Actions or branch protection on GitHub, which only the user can do.
+GitHub Actions on every push and pull request: lint, unit and integration tests (pgvector
+service, two parallel groups), coverage of at least 88%, dependency audit; an evaluation
+regression gate when retrieval or generation changes, against a committed baseline; the API
+contract snapshot; an end-to-end journey test (TD-091). Requiring the checks before merging
+waits for the user to enable branch protection (KI-087).
+Report: [phase-reports/BACKEND_PHASE_19_REPORT.md](phase-reports/BACKEND_PHASE_19_REPORT.md).
+
+## Phase 20 preview
+
+- **Goal (master instruction):** production deployment and a final audit: production Docker
+  images, Compose services, environment separation, secure configuration, migrations, health
+  checks, logging, monitoring, and a final review of the whole backend.
+- **Builds on:** everything so far: the CI gates, the observability stack, the security report.
+- **Needs from the user:** a hosting choice if the backend is to run anywhere but this computer
+  (a paid decision); the production configuration can be built and tested locally without one.
 
 ## Required experiments
 

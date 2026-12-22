@@ -50,6 +50,11 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --locked
+      - name: A token-signing secret for this run only (app.main builds the app on import)
+        run: |
+          secret=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
+          echo "::add-mask::$secret"
+          echo "KNOWRIX_JWT_SECRET_KEY=$secret" >> "$GITHUB_ENV"
       - name: Unit, API contract and security unit tests
         run: uv run python -m pytest -q -m "not integration" --cov=app --cov-report=
         env:

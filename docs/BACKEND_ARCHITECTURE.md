@@ -200,6 +200,7 @@ backend/
 │   ├── test_cache.py               # 9 tests (stores, breaker, question vectors, results, answers, rate limits, hashing)
 │   ├── test_telemetry.py           # 4 tests (step spans, GenAI span, trace IDs in logs, gauges)
 │   ├── test_hardening.py           # 4 tests (streaming deadline, JSON-only jobs, database timeouts)
+│   ├── test_api_contract.py        # 2 tests (OpenAPI snapshot, logins and responses documented); contract/openapi.json
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 10 tests
@@ -220,7 +221,8 @@ backend/
 │       ├── test_limits.py          # 2 tests (storage quota, daily spending limit)
 │       ├── test_observability.py   # 5 tests (one trace per request, jobs in the upload trace, no private text, metrics, token)
 │       ├── test_security_audit.py  # 9 tests (tokens, roles, other users' documents, injection, malformed input, uploads, limits, headers)
-│       └── test_reliability.py     # 8 tests (database and Redis down, model timeouts and hangs, concurrent processing, crash while saving)
+│       ├── test_reliability.py     # 8 tests (database and Redis down, model timeouts and hangs, concurrent processing, crash while saving)
+│       └── test_end_to_end.py      # 1 test (one user's whole journey through the API)
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
@@ -232,6 +234,7 @@ backend/
 │   ├── abstention_thresholds.py    # Experiment J: evidence cut-offs and the conflict check
 │   ├── evaluation_benchmark.py     # EXP-K-1: the whole benchmark through the evaluation API
 │   ├── load_test.py                # EXP-L-1: latency, throughput, errors, CPU, memory, tokens, cost per query
+│   ├── evaluation_gate.py          # CI evaluation gate: the golden dataset against evaluation/baselines/gate.json
 │   └── query_plans.py              # EXPLAIN ANALYZE of the queries behind every search
 ├── evaluation/
 │   └── datasets/                   # questions with evidence quotes in docs/ at f0aabfe
@@ -248,12 +251,12 @@ backend/
 ├── pyproject.toml                  # dependencies, pytest and Ruff settings
 └── uv.lock                         # exact dependency versions
 
-Repository root: docker-compose.yml (PostgreSQL, Redis; profile `observability`: Jaeger, Prometheus,
+Repository root: .github/workflows (ci.yml, evaluation.yml), docker-compose.yml (PostgreSQL, Redis; profile `observability`: Jaeger, Prometheus,
 Grafana), observability/ (Prometheus config and alert rules, Grafana provisioning and dashboard,
 make_dashboard.py), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the master instruction: CI (19), deployment (20).
+Planned additions follow the master instruction: deployment (20).
 
 ## Request lifecycle
 

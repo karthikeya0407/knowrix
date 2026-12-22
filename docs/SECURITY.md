@@ -225,6 +225,14 @@ Full results: [SECURITY_RELIABILITY_REPORT.md](SECURITY_RELIABILITY_REPORT.md).
 | Job messages | JSON only (no pickles) | `jobs/celery_app.py` | `test_job_messages_are_json_only` |
 | Regression safety | Audit tests generated from the OpenAPI routes: every new endpoint is checked for tokens, roles, other users' documents and malformed input | `tests/integration/test_security_audit.py` | runs on every commit |
 
+### Added in Backend Phase 19 (quality gates)
+
+| Area | Control | Where |
+|---|---|---|
+| Regressions | Every push and pull request runs lint (with the security rules), all tests, coverage and a dependency audit; weekly as well | `.github/workflows/ci.yml` |
+| Secrets in CI | A random token-signing secret per job, masked in logs; no repository secrets are needed; workflows run with read-only repository access | `ci.yml`, `evaluation.yml` |
+| API stability | Breaking changes to the API fail the build (contract snapshot) | `tests/test_api_contract.py` |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
@@ -238,7 +246,7 @@ These are planned and **must not** be assumed to exist:
 | A least-privilege database user for the app (today it uses the owner account) | 20 |
 | Database backups and encrypted connections (TLS) for a hosted database | 20 |
 | HSTS and HTTPS termination (the other security headers exist since Phase 18) | 20 |
-| Dependency vulnerability scanning in CI; checking downloaded model files against pinned revisions | 19 |
+| Checking downloaded model files against pinned revisions (dependency scanning runs in CI since Phase 19) | 20 |
 
 Authentication exists since Phase 3 and protects every endpoint except health and sign-in;
 rate limits, a storage quota and a daily spending limit exist since Phase 16. The API must

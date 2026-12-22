@@ -2,6 +2,23 @@
 
 _Updated at the end of every backend phase._
 
+## Test suites (Phase 19)
+
+| Kind (master instruction) | Where | Tests |
+|---|---|---|
+| Unit | `tests/test_*.py` (no database) | 298 |
+| Integration | `tests/integration/` (real PostgreSQL) | 178 |
+| API | every endpoint through HTTP with the test client (HTTPX-based), and the API contract snapshot `tests/test_api_contract.py` | throughout; 2 contract tests |
+| Database | `integration/test_database.py` (constraints, delete rules, migrations match the models), the migration round trips of each phase | 10, plus migrations |
+| Retrieval | `test_retrieval.py`, `test_fusion.py`, `test_rerank.py`, `test_text_search.py`, `integration/test_search.py`, `test_sparse_search.py`, `test_hybrid_search.py`, `test_retrieve.py` | 64 |
+| Authentication | `test_security.py`, `integration/test_auth.py`, the token matrix in `test_security_audit.py` | 27 |
+| Security | `integration/test_security_audit.py`, `test_files.py`, `test_hardening.py`, rate limits in `test_cache.py` and `test_limits.py` | 29 |
+| Regression | the contract snapshot; the evaluation gate (`experiments/evaluation_gate.py`); the whole suite on every pull request | gate: 13 metrics, 100 questions |
+| End to end | `integration/test_end_to_end.py` (one user's whole journey), the real Celery worker test, `test_observability.py` | 7 |
+
+CI runs all of them on every push and pull request (`.github/workflows/ci.yml`), the evaluation
+gate when retrieval or generation changes (`.github/workflows/evaluation.yml`).
+
 ## How to run
 
 From `D:\dev\knowrix\backend`:
@@ -15,7 +32,7 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 177 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 178 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `D:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
@@ -844,6 +861,28 @@ No new dependency. The security and reliability audit and its report:
 | test_hardening.py (4) | streaming deadline passes and cuts off; JSON-only job messages; database timeouts passed to the engine | ✅ |
 
 21 new tests, 473 in total.
+
+## Backend Phase 19 results
+
+New development dependency: pytest-cov 7.1.0 (coverage 7.18.0; its compiled tracer loads under
+Smart App Control).
+
+| Run | Result |
+|---|---|
+| 2026-12-23, coverage of the full suite | **91%** of 7,345 statements (unit tests alone: 74%); CI requires 88% |
+| 2026-12-23, evaluation gate, baseline and check (local) | the same figures as EXP-K-1; a check against the baseline passes in 106 s |
+| 2026-12-23, evaluation gate with reranking switched off | **fails** as it should: recall@3 0.681 → 0.598 (−0.083, interval −0.169 to −0.000) |
+| 2026-12-23, full suite (local) | **476 passed, 0 failed, 0 skipped**; Ruff and format clean |
+| 2026-12-23, CI on pull request #1 | see the Phase 19 report |
+
+### New tests
+
+| File | Checks | Result |
+|---|---|---|
+| test_api_contract.py (2) | the OpenAPI schema equals the committed snapshot (breaking changes named); every route documents responses, lives under `/api/v1` and needs a login unless public | ✅ |
+| integration/test_end_to_end.py (1) | register, log in, upload Markdown and PDF, both jobs, list, content, chunks, four searches, an answer with a citation, a streamed follow-up, the conversation, a new version found, a deletion, token rotation, reuse refused, logout | ✅ |
+
+3 new tests, 476 in total.
 
 ## Gaps
 
