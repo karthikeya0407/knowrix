@@ -4,7 +4,7 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 16 (Caching and Performance Engineering) is built: a tested
+> **Status:** Backend Phase 17 (Observability and Monitoring) is built: a tested
 > FastAPI backend on PostgreSQL + pgvector with registration, login, roles, document upload
 > and versioning with ownership checks, background reading of PDF, Word, HTML, Markdown and
 > text files into clean text blocks that remember their page and section, chunking with four
@@ -24,7 +24,9 @@ questions, and get answers that are grounded in those documents, with citations,
 > workers through a Redis queue, with retries, dead letters and takeover of jobs whose worker
 > stopped. Repeated searches and questions are served from a cache (reranked search: 470 ms →
 > 20 ms; repeated answers cost nothing), with rate limits, a storage quota and a daily
-> spending limit per user. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> spending limit per user. Every request is traced with OpenTelemetry (each step, model tokens,
+> background jobs), with metrics, alerts and a Grafana dashboard. See
+> [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
 
@@ -130,7 +132,7 @@ PowerShell.
    uploads wait in the queue; `KNOWRIX_TASK_BACKEND=inline` runs them inside the server instead
    (no retries).
 
-3. Run the tests and checks (the 155 integration tests need the database; without it they are
+3. Run the tests and checks (the 160 integration tests need the database; without it they are
    skipped):
 
    ```powershell

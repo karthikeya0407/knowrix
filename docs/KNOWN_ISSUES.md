@@ -805,6 +805,48 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   stand-in's token counts: an estimate.
 - **Fix:** keep the price list current; measure real costs with the API key.
 
+### KI-079: Grafana cannot read traces from Jaeger 2.23
+
+- **Status:** Accepted
+- **Detail:** Grafana's Jaeger data source calls Jaeger's older query API (`/api/services`),
+  which Jaeger 2.23 removed (only `/api/v3/...` answers). Traces are viewed in Jaeger's own
+  interface (http://127.0.0.1:16686, search by the `X-Trace-ID` of a response); the dashboard
+  links to it.
+- **Fix:** Grafana Tempo instead of Jaeger, or a Grafana version whose Jaeger data source uses
+  the v3 API.
+
+### KI-080: Traces and metrics are local and short-lived
+
+- **Status:** Accepted
+- **Detail:** Jaeger keeps traces in memory (lost when the container restarts); Prometheus keeps
+  15 days. Logs stay in each process's output (no log store such as Loki). Alerts are shown in
+  Prometheus but sent nowhere (no Alertmanager).
+- **Fix:** durable storage, log shipping and alert notifications with the hosting (Phase 20).
+
+### KI-081: Metrics and OTLP endpoints are unauthenticated locally
+
+- **Status:** Accepted
+- **Detail:** `GET /metrics` is open unless `KNOWRIX_METRICS_TOKEN` is set; Jaeger's and
+  Prometheus's receivers accept data from anyone who can reach 127.0.0.1. Metrics hold counts
+  and timings, never content. Fine on one machine, not on a network.
+- **Fix:** set the token and put receivers behind TLS and authentication when hosted (Phase 20).
+
+### KI-082: Instrumentation costs a few milliseconds per request
+
+- **Status:** Accepted
+- **Detail:** spans and metrics are recorded for every request and database query; exporting
+  them added about 2–7 ms per request on the fast searches and nothing measurable on reranked
+  search and answers (PERFORMANCE_REPORT, Phase 17). The test suite takes about 15% longer.
+- **Fix:** sample traces (for example 10%) if request rates grow; the SDK supports it.
+
+### KI-083: A library deprecation warning is ignored in tests
+
+- **Status:** Accepted
+- **Detail:** FastAPI's telemetry module imports `opentelemetry._logs`, deprecated in
+  OpenTelemetry 1.46. The suite turns warnings into errors, so this one warning is ignored by
+  its exact text (`pyproject.toml`).
+- **Fix:** remove the filter once FastAPI imports the new module.
+
 ## Bugs
 
 None open.

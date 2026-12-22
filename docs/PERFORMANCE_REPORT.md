@@ -318,6 +318,24 @@ EXP-L-1 (70 questions, two passes, 1 and 4 clients; details in EXPERIMENT_LOG):
 | 16 logins at once | 1.6 s; health check 7.8 ms p50 meanwhile |
 | Test suite (443 tests) | about 62 s in three groups side by side |
 
+## Backend Phase 17
+
+The same load test (70 questions, one client, cache emptied first), with traces and metrics
+exported to the local stack and without exporting (the instrumentation itself runs in both):
+
+| Request | p50 / p95, exporting | p50 / p95, not exporting |
+|---|---|---|
+| Dense search | 48.9 / 54.0 ms | 46.6 / 55.7 ms |
+| Hybrid search | 65.1 / 98.0 ms | 58.4 / 76.2 ms |
+| Reranked search | 509 / 614 ms | 472 / 546 ms |
+| Answer (stand-in model) | 520 / 570 ms | 513 / 594 ms |
+
+Exporting adds about 2–7 ms on the fast searches; the reranked-search difference is within the
+run-to-run spread seen in Phase 16 (about ±10%). Compared with Phase 16's numbers, creating
+spans and metrics adds roughly 4–7 ms per request on fast searches (KI-082). Errors: 0. The
+observability containers use about 0.4 GB of memory; they run only with the `observability`
+profile.
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`

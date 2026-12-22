@@ -15,7 +15,7 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 155 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 160 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `D:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
@@ -783,6 +783,41 @@ No new dependency (redis-py came with Phase 15). Built, run and checked by Claud
 | integration/test_limits.py (2) | the storage quota (every version, per user, freed by deleting), the daily spending limit (429 until midnight, per user) | ✅ |
 
 18 new tests, 443 in total.
+
+## Backend Phase 17 results
+
+New dependencies: the OpenTelemetry SDK 1.46.2 with the OTLP/HTTP and Prometheus exporters and
+the FastAPI, SQLAlchemy and Celery instrumentations 0.67b2 (with prometheus-client 0.27.0 and
+wrapt 2.5.2). Their compiled parts (wrapt, protobuf's upb) loaded under Smart App Control.
+Docker images: Jaeger 2.23.0, Prometheus 3.17.0, Grafana 13.4.1.
+
+| Run | Result |
+|---|---|
+| 2026-12-22, full suite with instrumentation | every file failed to import: FastAPI's telemetry module triggers a deprecation warning in OpenTelemetry 1.46 and warnings are errors. That one warning is now ignored by its text (KI-083) |
+| 2026-12-22, full suite | **443 passed** (instrumentation changed no behaviour) |
+| 2026-12-22, new tests, first run | 3 failed: the model span was not ended when a caller stopped reading at the result (a real bug: it would have ended only at garbage collection; fixed), the Prometheus exporter adds scope labels (assertion fixed), and a test passed a plain string as a secret setting |
+| 2026-12-22, second run | the HTTP metric still had the older name (`http.server.duration`); the stable conventions are now switched on |
+| 2026-12-22, full suite | **452 passed, 0 failed, 0 skipped** (160 against PostgreSQL); Ruff and format clean; no migration |
+| 2026-12-22, live check | see below |
+
+**Live check (2026-12-22, API and worker exporting, stack running):** an upload's trace held 103
+spans from both `knowrix-api` and `knowrix-worker` (the jobs continued the upload's trace); a
+chat trace held every step and a GenAI model span with tokens and finish reason; no question,
+document or answer text in any trace. Prometheus received all 17 metric families and loaded the
+8 alert rules (all healthy). Grafana: the Prometheus data source healthy, the dashboard
+provisioned (27 panels), every panel query returned data except cost (stand-in model), refusals
+(before they were triggered) and server errors (none happened); 401 without the password. Ten
+failed logins, then 429: Prometheus counted the refusals. Jaeger's older query API is gone, so
+Grafana's Jaeger data source was removed (KI-079).
+
+### New tests
+
+| File | Checks | Result |
+|---|---|---|
+| test_telemetry.py (4) | a step is a span and a failure marks it; a model call is a GenAI client span (and a failed one is marked); log lines carry trace and span IDs; gauges report their latest values | ✅ |
+| integration/test_observability.py (5) | a chat request is one trace with a span per step and GenAI attributes, the request ID on the server span, `X-Trace-ID`, no private text in any attribute; processing jobs in the upload's trace; errors with trace IDs and counted; the metrics endpoint shows steps, tokens, answers, jobs and health without private text; the optional metrics token | ✅ |
+
+9 new tests, 452 in total.
 
 ## Gaps
 

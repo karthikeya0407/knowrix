@@ -146,6 +146,9 @@ backend/
 │       ├── judge.py                # Judge: AnthropicJudge (structured output, judge-v1), FakeJudge; faithfulness, citation support
 │       └── compare.py              # paired bootstrap, verdicts, changed settings
 │   ├── core/ratelimit.py           # RateLimiter (Redis or memory, fixed windows), limited(group, per)
+│   ├── core/telemetry.py           # OpenTelemetry providers and exporters, Instruments, step() spans
+│   ├── core/monitoring.py          # request/database/Celery instrumentation, GET /metrics, health monitor
+│   ├── generation/instrumented.py  # InstrumentedProvider: GenAI spans and metrics; record_answer
 │   ├── admin.py                    # management command: `uv run python -m app.admin grant|revoke <email>`
 │   ├── worker.py                   # the Celery worker: `uv run python -m celery -A app.worker worker --pool threads`
 │   ├── cache/                      # caching (Phase 16, TD-087)
@@ -195,6 +198,7 @@ backend/
 │   ├── test_evaluation_framework.py  # 21 tests (datasets, metrics, summary, comparison, judge, run settings)
 │   ├── test_job_queue.py           # 10 tests (retry waits, leases, Redis address, Celery settings, dispatchers, heartbeats)
 │   ├── test_cache.py               # 9 tests (stores, breaker, question vectors, results, answers, rate limits, hashing)
+│   ├── test_telemetry.py           # 4 tests (step spans, GenAI span, trace IDs in logs, gauges)
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 10 tests
@@ -212,7 +216,8 @@ backend/
 │       ├── test_evaluation.py      # 11 tests (datasets, runs, results, comparison, limits, access, roles)
 │       ├── test_jobs.py            # 10 tests (two jobs, retries, dead letters, takeover, sweep, clean-up, admin, a real Celery worker)
 │       ├── test_cache.py           # 7 tests (cached searches and answers, invalidation, no sharing, rate limits, stats)
-│       └── test_limits.py          # 2 tests (storage quota, daily spending limit)
+│       ├── test_limits.py          # 2 tests (storage quota, daily spending limit)
+│       └── test_observability.py   # 5 tests (one trace per request, jobs in the upload trace, no private text, metrics, token)
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
@@ -240,10 +245,13 @@ backend/
 ├── pyproject.toml                  # dependencies, pytest and Ruff settings
 └── uv.lock                         # exact dependency versions
 
-Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
+Repository root: docker-compose.yml (PostgreSQL, Redis; profile `observability`: Jaeger, Prometheus,
+Grafana), observability/ (Prometheus config and alert rules, Grafana provisioning and dashboard,
+make_dashboard.py), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction: observability (17).
+Planned additions follow the master instruction: security and reliability tests (18), CI (19),
+deployment (20).
 
 ## Request lifecycle
 
@@ -593,6 +601,29 @@ GET /evaluation/compare ─► paired bootstrap per metric, changed settings, wa
 | `compare.py` | A difference is called a change only when its 95% interval excludes 0 |
 | `app.admin` | The only way to make an administrator: needs the server and its database settings |
 
+## Observability (Phase 17)
+
+```
+request ─► OpenTelemetry middleware: server span "POST /api/v1/chat" (one trace per request)
+   ├─► RequestContextMiddleware: knowrix.request_id on the span, X-Trace-ID on the response
+   ├─► database spans (SQL with placeholders)     ├─► embeddings <model>
+   ├─► retrieval.hybrid ─► retrieval.dense, retrieval.sparse, retrieval.fusion
+   ├─► retrieval.rerank ─► answer.context ─► chat <model> (GenAI attributes, no content)
+   └─► upload: apply_async/knowrix.ingestion ─► worker: run/knowrix.ingestion ─► job.ingestion
+                                                ─► job.embedding ─► embeddings <model>
+traces  ─► OTLP/HTTP ─► Jaeger (127.0.0.1:4318, UI :16686)
+metrics ─► GET /metrics (Prometheus text) and OTLP push ─► Prometheus (:9090) ─► Grafana (:3000)
+logs    ─► stdout, JSON with request_id, trace_id, span_id
+```
+
+| Piece | Role |
+|---|---|
+| `setup_telemetry` | Global providers, once per process: `knowrix-api` or `knowrix-worker` |
+| `step()` | A span and a `knowrix.step.duration` sample for any block of work |
+| `InstrumentedProvider` | Wraps the model provider: GenAI span, duration and token metrics |
+| Health monitor | Readiness checks, waiting jobs and dead letters as gauges every 30 s |
+| Alert rules | `observability/prometheus/alerts.yml`, shown in Prometheus (no notifications) |
+
 ## Caching and limits (Phase 16)
 
 ```
@@ -724,6 +755,10 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_RATE_LIMIT_ENABLED`, `KNOWRIX_RATE_LIMITS` | `true`, see TD-088 | JSON: group → `"<count>/<second|minute|hour|day>"` |
 | `KNOWRIX_STORAGE_QUOTA_BYTES` | 1 GB | total stored file size per user (0 = none) |
 | `KNOWRIX_CHAT_DAILY_SPEND_LIMIT_USD` | `5` | answer cost per user per UTC day (0 = none) |
+| `KNOWRIX_TRACING_EXPORTER`, `KNOWRIX_OTLP_TRACES_ENDPOINT` | `none`, `http://127.0.0.1:4318/v1/traces` | `otlp`, `console` or `none` |
+| `KNOWRIX_METRICS_ENDPOINT_ENABLED`, `KNOWRIX_METRICS_TOKEN` | `true`, empty | `GET /metrics`, optionally behind a bearer token |
+| `KNOWRIX_METRICS_OTLP_ENDPOINT`, `..._EXPORT_SECONDS` | empty, `15` | push metrics to Prometheus (`http://127.0.0.1:9090/api/v1/otlp/v1/metrics`) |
+| `KNOWRIX_HEALTH_MONITOR_SECONDS` | `30` | how often dependency, job and dead-letter gauges are refreshed |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -734,6 +769,8 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `console` | Local development | `2026-12-02 14:24:28,729 INFO [-] knowrix: Starting Knowrix` |
 | `json` | Production; one JSON object per line | `{"timestamp": "...", "level": "INFO", "logger": "knowrix.access", "message": "GET /api/v1/health 200", "request_id": "...", "status_code": 200, "duration_ms": 0.3}` |
 
+- Since Phase 17 every line also has `trace_id` and `span_id` (or `-` outside a trace), so a
+  log line leads to its trace in Jaeger, and the console format shows `[request_id trace_id]`.
 - Uvicorn's server logs go through the same handler. Uvicorn's own access log is disabled
   because `knowrix.access` replaces it.
 - Fields passed with `extra=` become JSON fields.
@@ -745,7 +782,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 16
+## Design principles applied in Phases 1 to 17
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.
@@ -777,3 +814,5 @@ to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers th
   X", so a lost or repeated message can delay work but never lose or double it (Phase 15).
 - **A cache never decides correctness:** keys hold everything that changes a result, staleness
   is decided by the database, and a cache failure is only a slower request (Phase 16).
+- **Observe without exposing:** traces and metrics say what happened and how long it took,
+  never what a user asked, uploaded or was told (Phase 17).

@@ -24,7 +24,7 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 14 | Evaluation Backend | Golden datasets, retrieval and generation metrics | Complete (2026-12-22, built by Claude); judged metrics pending (API key) |
 | 15 | Background Processing and Job Management | Celery + Redis jobs with retries and status | Complete (2026-12-22, built by Claude) |
 | 16 | Caching and Performance Engineering | Measured p50/p95 latency, throughput, cost per query | Complete (2026-12-22, built by Claude) |
-| 17 | Observability and Monitoring | OpenTelemetry traces, Prometheus, Grafana | Not started |
+| 17 | Observability and Monitoring | OpenTelemetry traces, Prometheus, Grafana | Complete (2026-12-22, built by Claude) |
 | 18 | Security and Reliability Testing | Security and reliability test report | Not started |
 | 19 | API Testing and Automated Quality Gates | GitHub Actions with required tests | Not started |
 | 20 | Production Deployment and Final Audit | Deployable, documented, reviewed backend | Not started |
@@ -213,13 +213,24 @@ faster when repeated, answers free when repeated; uncached work unchanged; no in
 this size) (TD-087, TD-088); 18 new tests (443 in total); documentation.
 Report: [phase-reports/BACKEND_PHASE_16_REPORT.md](phase-reports/BACKEND_PHASE_16_REPORT.md).
 
-## Phase 17 preview
+## Phase 17 scope (delivered)
 
-- **Goal (master instruction):** observability: OpenTelemetry traces, Prometheus metrics,
-  Grafana dashboards, request and step latencies, errors, token and cost tracking.
-- **Builds on:** the structured JSON logs with request IDs, the timings every response
-  reports, `GET /system/stats`, `GET /jobs/workers`, and the recorded costs.
-- **Needs from the user:** nothing paid; Prometheus and Grafana run in Docker.
+OpenTelemetry traces (one per request; spans for embedding, dense, sparse, fusion, reranking,
+context, the model call with GenAI conventions, and processing jobs in the upload's trace) and
+metrics (request latency, steps, tokens, cost, answers, cache, refusals, jobs, errors, health);
+`X-Trace-ID` and trace IDs in logs; a health monitor; Jaeger, Prometheus with 8 alert rules and
+Grafana with a provisioned dashboard in a Compose profile (TD-089); 9 new tests (452 in total);
+live check; documentation.
+Report: [phase-reports/BACKEND_PHASE_17_REPORT.md](phase-reports/BACKEND_PHASE_17_REPORT.md).
+
+## Phase 18 preview
+
+- **Goal (master instruction):** security and reliability testing: authentication and
+  authorization, cross-user isolation, injection, file upload abuse, prompt injection, rate
+  limits, failure of dependencies, and a written test report.
+- **Builds on:** the existing isolation and limit tests, the abstention and citation checks,
+  the job system's retries and takeover, and the traces and metrics to watch failures.
+- **Needs from the user:** nothing paid.
 
 ## Required experiments
 

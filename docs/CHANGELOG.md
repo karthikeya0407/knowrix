@@ -192,6 +192,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `KNOWRIX_STORAGE_QUOTA_BYTES`, `KNOWRIX_CHAT_DAILY_SPEND_LIMIT_USD`;
   `experiments/load_test.py` and `query_plans.py` (EXP-L-1); 18 tests.
 
+- 2026-12-22: Phase 17: observability (TD-089): OpenTelemetry traces (one per request,
+  spans for every step, GenAI attributes on model calls, jobs in the upload's trace) and
+  metrics (`GET /metrics` and OTLP push); `X-Trace-ID` on responses and trace IDs in logs; a
+  health monitor; Compose profile `observability` with Jaeger, Prometheus (8 alert rules) and
+  Grafana (a 27-panel dashboard); settings `KNOWRIX_TRACING_*`, `KNOWRIX_OTLP_*`,
+  `KNOWRIX_METRICS_*`, `KNOWRIX_HEALTH_MONITOR_SECONDS`; 9 tests.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
@@ -258,6 +265,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Startup recovery of jobs runs only with the inline backend.
 - 2026-12-22: Password hashing and checking run in a worker thread (KI-014). Pytest uses
   `--import-mode=importlib`. The administrator search test names the documents it expects.
+- 2026-12-22: The model provider is wrapped for tracing; retrievers' work moved into `_retrieve`
+  behind a traced `retrieve`; the evaluation runner's measuring moved into `_measure`.
 
 ### Fixed
 
@@ -272,6 +281,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   answered 503 after 30 s and processing runs failed (KNOWN_ISSUES, Bugs).
 
 ### Security
+
+- 2026-12-22: Traces and metrics carry no questions, documents or answers; Grafana needs its
+  generated password; every observability port is on 127.0.0.1.
 
 - 2026-12-22: Rate limits on sign-in (per address) and expensive endpoints (per user); cached
   data is keyed by user and never executed when read.

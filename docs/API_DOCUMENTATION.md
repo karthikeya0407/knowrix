@@ -16,6 +16,7 @@ _Version 0.1.0, end of Backend Phase 4. Phase 3 added the five authentication en
 
 | Header | Meaning |
 |---|---|
+| `X-Trace-ID` | (Phase 17) The OpenTelemetry trace ID of this request: search for it in Jaeger to see every step. |
 | `X-Request-ID` | ID of this request. Quote it when reporting a problem. A client may send its own (1–64 characters from `A-Z a-z 0-9 . _ -`); anything else is replaced by a generated 32-character hex ID. Not yet present on 500 responses (KNOWN_ISSUES KI-007). |
 | `WWW-Authenticate` | `Bearer` on every 401 response: the client must send an access token. |
 
@@ -1253,6 +1254,17 @@ reached, requests are let through.
 to `KNOWRIX_STORAGE_QUOTA_BYTES` (1 GB; 422 `quota_exceeded`); once your answers today (UTC)
 have cost `KNOWRIX_CHAT_DAILY_SPEND_LIMIT_USD` ($5), new questions get 429 `spending_limit`
 until midnight UTC (cached answers and withheld ones cost nothing).
+
+### `GET /metrics`: Prometheus metrics (Phase 17)
+
+At the root, not under `/api/v1`, and not in the OpenAPI schema. Prometheus text format: HTTP
+request duration per route and status, step durations, model call duration and tokens, cost,
+answers by outcome, cache lookups, rate-limit refusals, jobs, errors by code, dependency health,
+waiting jobs and dead letters. No private text. With `KNOWRIX_METRICS_TOKEN` set it needs
+`Authorization: Bearer <token>` (401 otherwise); without it the endpoint is open, which is safe
+only while the API listens on 127.0.0.1 (KNOWN_ISSUES KI-081). See TECHNICAL_DECISIONS TD-089
+for the metric names, and `docker compose --profile observability up -d` for Prometheus,
+Grafana and Jaeger.
 
 ### `GET /api/v1/system/stats`: cache, rate limits and database pool (administrators)
 

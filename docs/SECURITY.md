@@ -205,6 +205,15 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Isolation | Cached results and answers are keyed by user (administrators: their own scope); a change to a user's documents makes their cached results unreachable | `cache/retrieval.py`, `cache/answers.py` | `test_users_never_share_cached_results`, `test_a_document_change_makes_cached_results_stale` |
 | Deserialization | Cached values are JSON or float32 bytes; nothing read from Redis is executed (no pickles) | `cache/` | code review |
 
+### Added in Backend Phase 17 (observability)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Privacy in traces | No question, passage or answer in any span; the model span has GenAI metadata only; database spans have SQL with placeholders; Redis commands (which would carry cached text) are not traced | `instrumented.py`, `monitoring.py` | `test_a_chat_request_is_one_trace_with_a_span_per_step` (scans every attribute); live check in Jaeger |
+| Privacy in metrics | Labels are routes, steps, models, codes and counts | `telemetry.py` | `test_the_metrics_endpoint_shows_steps_tokens_answers_and_health` |
+| Access | Grafana: generated admin password (only in `.env`), no anonymous access, no sign-up, no analytics; every port on 127.0.0.1; optional bearer token for `/metrics` | `docker-compose.yml`, `monitoring.py` | live check (401 without the password); `test_the_metrics_endpoint_can_require_a_token` |
+| Error monitoring | Every error response counted by code; logs and responses carry the trace ID for follow-up | `exceptions.py`, `middleware.py` | `test_errors_have_trace_ids_and_are_counted` |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:

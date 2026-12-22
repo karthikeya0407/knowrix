@@ -1348,6 +1348,50 @@ only with a new entry that explains the reason and the migration impact.
   such as slowapi (another dependency for about 100 lines); limits at a reverse proxy (Phase 20
   can add them; the application still knows users, the proxy only addresses).
 
+## TD-089: OpenTelemetry for traces and metrics; Jaeger, Prometheus and Grafana locally
+
+- **Date:** 2026-12-22 (Phase 17). Settles the pending "trace storage backend" decision: Jaeger.
+- **Decision (traces):** the OpenTelemetry SDK with the FastAPI, SQLAlchemy and Celery
+  instrumentations: one trace per request; database spans carry the SQL with placeholders,
+  never values; hand-made spans for every pipeline step (`embeddings <model>`,
+  `retrieval.dense`, `retrieval.sparse`, `retrieval.hybrid`, `retrieval.fusion`,
+  `retrieval.rerank`, `answer.context`, `job.ingestion`, `job.embedding`, `job.evaluation`).
+  The model call is a client span `chat <model>` with the GenAI semantic conventions
+  (`gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`,
+  `gen_ai.request.max_tokens`, `gen_ai.response.model`, `gen_ai.response.finish_reasons`,
+  `gen_ai.response.id`, `gen_ai.usage.*`), never prompt, passages or answer (opt-in in the
+  conventions, not opted in). Celery carries the trace from the request that queues a job to
+  the worker that runs it. Responses carry `X-Trace-ID`; log lines carry `trace_id` and
+  `span_id`. Redis is not instrumented automatically (its spans would record cached document
+  text); cache use is a metric. Exported over OTLP/HTTP to Jaeger, to the console, or nowhere
+  (`KNOWRIX_TRACING_EXPORTER`, default `none`).
+- **Decision (metrics):** OpenTelemetry metrics, with the stable HTTP conventions
+  (`http.server.request.duration`), GenAI metrics (`gen_ai.client.operation.duration`,
+  `gen_ai.client.token.usage`) and Knowrix's own (`knowrix.step.duration`,
+  `knowrix.llm.cost_usd`, `knowrix.answers`, `knowrix.cache.requests`,
+  `knowrix.rate_limit.rejections`, `knowrix.jobs`, `knowrix.errors`, and gauges for dependency
+  health, waiting jobs, dead letters, queue lengths and workers). Served at `GET /metrics`
+  (Prometheus text, optional bearer token) and pushed over OTLP to Prometheus's receiver.
+- **Decision (push, not scrape):** the API listens on 127.0.0.1 only, which a container cannot
+  reach; the API and the worker push to the containers' published local ports instead.
+- **Decision (stack):** a Compose profile `observability` (Jaeger 2.23, Prometheus 3.17 with 8
+  alert rules, Grafana 13.4 with a provisioned 27-panel dashboard), all on 127.0.0.1, Grafana
+  with a generated admin password and no anonymous access. Started only when wanted, so the
+  laptop's memory is spared otherwise.
+- **Health and error monitoring:** a health monitor in the API (every 30 s) turns the readiness
+  checks, waiting jobs and dead letters into gauges; every error response is counted by code;
+  alert rules cover a silent API or worker, a failing dependency, a server-error ratio above 5%,
+  p95 above 5 s, dead letters, a queue backlog and spending above $5 an hour.
+- **Why:** the master instruction names OpenTelemetry (with the GenAI conventions), Prometheus
+  and Grafana. One API for traces and metrics keeps the application independent of the
+  backends. Measured cost: about 2–7 ms per request for exporting, within noise for reranked
+  search and answers (PERFORMANCE_REPORT).
+- **Alternatives:** Grafana Tempo instead of Jaeger (traces inside Grafana, but one more
+  configuration file and an object store for anything durable; Jaeger's own interface is enough
+  locally, KI-079); prometheus_client metrics directly (no OTLP push, and a second
+  instrumentation API next to the tracing one); scraping through `--host 0.0.0.0` (exposes the
+  API on the network); logging prompts and answers in spans (privacy rules forbid it).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |
@@ -1355,7 +1399,6 @@ only with a new entry that explains the reason and the migration impact.
 | CPU vs GPU for reranking | 11 |
 | Sparse retrieval implementation (PostgreSQL FTS vs true BM25) | 9 |
 | LLM provider and model | 12 |
-| Trace storage backend (e.g. Grafana Tempo, Jaeger) | 17 |
 | Hosting provider | 20 |
 
 Decided: repository visibility is **public** (Phase 0); async SQLAlchemy with psycopg 3
@@ -1367,4 +1410,5 @@ semantic chunking against an embedder interface (TD-065) (Phase 6); embedding ru
 (TD-070), vector storage and indexes (TD-071) and the default embedding model (TD-072)
 (Phase 7); the evaluation framework, Ragas's definitions without the library (TD-085)
 (Phase 14); background jobs in Celery workers with Redis (TD-086) (Phase 15); caching
-(TD-087) and rate limits (TD-088) (Phase 16).
+(TD-087) and rate limits (TD-088) (Phase 16); OpenTelemetry with Jaeger, Prometheus and
+Grafana (TD-089) (Phase 17).
