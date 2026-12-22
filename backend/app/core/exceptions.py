@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from opentelemetry import trace
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -183,11 +184,24 @@ async def _handle_database_unavailable(request: Request, exc: Exception) -> JSON
 async def _handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
     # The full stack trace goes to the logs; the client only gets a generic message.
     logger.exception("unhandled error", extra={"path": request.url.path})
-    return error_response(
+    response = error_response(
         status.HTTP_500_INTERNAL_SERVER_ERROR,
         "internal_error",
         "An unexpected error occurred.",
     )
+    # Starlette sends this response outside the request middlewares, so the IDs and security
+    # headers they would add are added here (KI-007).
+    from app.core.middleware import API_CONTENT_POLICY, SECURITY_HEADERS
+
+    response.headers.update(SECURITY_HEADERS)
+    response.headers["Content-Security-Policy"] = API_CONTENT_POLICY
+    request_id = request_id_var.get()
+    if request_id:
+        response.headers["X-Request-ID"] = request_id
+    context = trace.get_current_span().get_span_context()
+    if context.is_valid:
+        response.headers["X-Trace-ID"] = format(context.trace_id, "032x")
+    return response
 
 
 def register_exception_handlers(app: FastAPI) -> None:

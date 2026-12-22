@@ -22,6 +22,7 @@ from app.core.middleware import (
     TRACE_ID_HEADER,
     BodySizeLimitMiddleware,
     RequestContextMiddleware,
+    SecurityHeadersMiddleware,
 )
 from app.core.monitoring import health_monitor, instrument_app
 from app.core.ratelimit import RateLimiter
@@ -227,6 +228,8 @@ def create_app(
         expose_headers=[REQUEST_ID_HEADER, TRACE_ID_HEADER],
     )
     app.add_middleware(RequestContextMiddleware)
+    # Outermost of ours: every response, errors included, gets the security headers.
+    app.add_middleware(SecurityHeadersMiddleware)
 
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_v1_prefix)

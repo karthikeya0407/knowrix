@@ -38,6 +38,11 @@ class PostgresDatabase:
             pool_pre_ping=True,
             # Keep query values (emails, document text, ...) out of error messages and logs.
             hide_parameters=True,
+            # Fail fast when the database cannot be reached, and stop runaway statements.
+            connect_args={
+                "connect_timeout": settings.database_connect_timeout_seconds,
+                "options": f"-c statement_timeout={settings.database_statement_timeout_seconds}s",
+            },
             echo=settings.database_echo,
         )
         # Creates sessions: one session = one unit of work (usually one request).

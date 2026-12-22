@@ -10,6 +10,7 @@ generate  the model's answer (or the fixed "not found" answer when the evidence 
 check     the answer checked against its sources; withheld if no citation is valid.
 """
 
+import asyncio
 import time
 import uuid
 from collections.abc import Sequence
@@ -36,6 +37,7 @@ from app.generation.providers import (
     LLMProvider,
     LLMRequest,
     LLMResult,
+    LLMUnavailableError,
     TextPart,
     Usage,
     complete,
@@ -55,6 +57,8 @@ from app.services.search import (
 ANSWER_UNAVAILABLE = "Answers are not available right now. Try again later."
 # stop_reason of an answer given without asking the model (abstention before generation).
 NOT_ASKED = "not_asked"
+# Added to the SDK's own timeouts and retries for the overall deadline of one answer.
+DEADLINE_MARGIN_SECONDS = 5.0
 
 
 @dataclass
@@ -102,6 +106,11 @@ class AnswerEngine:
         self.retrieval_cache = retrieval_cache
         self.answer_cache = answer_cache if settings.cache_answers_enabled else None
         self.embedder = embedder
+        # A last line of defence (Phase 18): the SDK has its own timeout and retries, but no
+        # provider may keep a request waiting longer than all of them together.
+        self.deadline_seconds = (
+            settings.llm_timeout_seconds * (settings.llm_max_retries + 1) + DEADLINE_MARGIN_SECONDS
+        )
         hybrid = HybridRetriever(
             session_factory,
             embedder,
@@ -222,7 +231,11 @@ class AnswerEngine:
         cached = await self.cached_answer(prepared)
         if cached is not None:
             return cached
-        result = await complete(self.provider, prepared.request)
+        try:
+            async with asyncio.timeout(self.deadline_seconds):
+                result = await complete(self.provider, prepared.request)
+        except TimeoutError as exc:
+            raise LLMUnavailableError("the model did not answer in time") from exc
         await self.remember(prepared, result)
         return result
 

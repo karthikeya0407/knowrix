@@ -14,6 +14,7 @@ Questions, answers and document text are never logged; logs hold status, counts,
 cost and timings.
 """
 
+import asyncio
 import json
 import logging
 import time
@@ -44,6 +45,7 @@ from app.generation.providers import (
     LLMError,
     LLMProvider,
     LLMResult,
+    LLMUnavailableError,
     TextDelta,
     Usage,
 )
@@ -201,7 +203,8 @@ class ChatService:
                         )
             else:
                 result = None
-                async for event in self.provider.stream(answer.request):
+                stream = self.provider.stream(answer.request)
+                async for event in _until(stream, self.engine.deadline_seconds):
                     if isinstance(event, TextDelta):
                         yield _event("delta", {"text": event.text})
                     elif isinstance(event, CitationDelta):
@@ -438,6 +441,29 @@ class ChatService:
 
 
 # --- helpers ----------------------------------------------------------------------------
+
+
+async def _until(stream: AsyncIterator, seconds: float) -> AsyncIterator:
+    """The provider's events, as long as the whole answer takes less than `seconds` (Phase 18).
+    Only the model's time counts, not how fast the client reads."""
+    deadline = time.monotonic() + seconds
+    iterator = stream.__aiter__()
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise LLMUnavailableError("the model did not answer in time")
+            try:
+                event = await asyncio.wait_for(iterator.__anext__(), remaining)
+            except StopAsyncIteration:
+                return
+            except TimeoutError as exc:
+                raise LLMUnavailableError("the model did not answer in time") from exc
+            yield event
+    finally:
+        close = getattr(iterator, "aclose", None)
+        if close is not None:
+            await close()
 
 
 def _event(name: str, data: dict[str, Any]) -> str:

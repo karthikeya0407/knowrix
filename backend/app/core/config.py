@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     database_max_overflow: int = Field(default=10, ge=0)
     # Seconds to wait for a free connection before giving up.
     database_pool_timeout: float = Field(default=30.0, gt=0)
+    # Give up opening a connection after this many seconds, and stop any single SQL statement
+    # after this many (Phase 18): an unreachable database answered 503 only after about two
+    # minutes without a connect timeout.
+    database_connect_timeout_seconds: int = Field(default=5, ge=1, le=120)
+    database_statement_timeout_seconds: int = Field(default=60, ge=1, le=3600)
     # Log every SQL statement (useful for learning; keep off in production).
     database_echo: bool = False
 

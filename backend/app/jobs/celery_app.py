@@ -17,6 +17,9 @@ def create_celery(settings: Settings) -> Celery:
         # Take one message at a time, so jobs spread over workers instead of queuing in one.
         worker_prefetch_multiplier=1,
         task_ignore_result=True,
+        # JSON only: a message can never carry executable data (pickle stays off, Phase 18).
+        task_serializer="json",
+        accept_content=["json"],
         task_default_queue=QUEUES[0],
         # Each kind has its own queue.
         task_routes={task_name(kind): {"queue": kind.value} for kind in JobKind},
