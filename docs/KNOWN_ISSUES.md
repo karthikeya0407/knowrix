@@ -847,6 +847,24 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   its exact text (`pyproject.toml`).
 - **Fix:** remove the filter once FastAPI imports the new module.
 
+### KI-084: Pillow 13.0.0 has a published flaw without a fix yet
+
+- **Status:** Accepted (not reachable)
+- **Detail:** `pip-audit` (2026-12-23) reports CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): Pillow's
+  ImageMath can crash on an integer division with a crafted TIFF image. Pillow is installed only
+  as a dependency of pdfplumber and fastembed; Knowrix never calls ImageMath and refuses image
+  uploads, so the flaw cannot be triggered through the API.
+- **Fix:** upgrade Pillow when a fixed release appears; Phase 19 runs `pip-audit` in CI.
+
+### KI-085: A statement timeout can stop a very large query
+
+- **Status:** Accepted
+- **Detail:** every SQL statement of the app stops after 60 s (`KNOWRIX_DATABASE_STATEMENT_TIMEOUT_SECONDS`).
+  Nothing the app runs today comes near it (search queries take milliseconds), but a backfill or
+  an evaluation over a much larger corpus could. Migrations use their own connection and are
+  not affected.
+- **Fix:** raise the setting for such work, or give long jobs their own session setting.
+
 ## Bugs
 
 None open.
@@ -893,7 +911,8 @@ Fixed in Phase 2: deleting a role still in use produced a NOT NULL error instead
 
 ### KI-007: 500 responses have no `X-Request-ID` header
 
-- **Status:** Open (low impact)
+- **Status:** Resolved (2026-12-23, Phase 18): the 500 handler adds the request ID, the trace ID
+  and the security headers (`test_responses_carry_security_headers_and_500s_their_ids`)
 - **Detail:** Unhandled exceptions are turned into a 500 response by Starlette's outermost
   `ServerErrorMiddleware`, which runs outside `RequestContextMiddleware`, so the header is not
   added. The `request_id` in the JSON body is still correct, and the access log records the 500.

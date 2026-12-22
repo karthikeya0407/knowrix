@@ -25,7 +25,7 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 15 | Background Processing and Job Management | Celery + Redis jobs with retries and status | Complete (2026-12-22, built by Claude) |
 | 16 | Caching and Performance Engineering | Measured p50/p95 latency, throughput, cost per query | Complete (2026-12-22, built by Claude) |
 | 17 | Observability and Monitoring | OpenTelemetry traces, Prometheus, Grafana | Complete (2026-12-22, built by Claude) |
-| 18 | Security and Reliability Testing | Security and reliability test report | Not started |
+| 18 | Security and Reliability Testing | Security and reliability test report | Complete (2026-12-23, built by Claude) |
 | 19 | API Testing and Automated Quality Gates | GitHub Actions with required tests | Not started |
 | 20 | Production Deployment and Final Audit | Deployable, documented, reviewed backend | Not started |
 
@@ -223,14 +223,25 @@ Grafana with a provisioned dashboard in a Compose profile (TD-089); 9 new tests 
 live check; documentation.
 Report: [phase-reports/BACKEND_PHASE_17_REPORT.md](phase-reports/BACKEND_PHASE_17_REPORT.md).
 
-## Phase 18 preview
+## Phase 18 scope (delivered)
 
-- **Goal (master instruction):** security and reliability testing: authentication and
-  authorization, cross-user isolation, injection, file upload abuse, prompt injection, rate
-  limits, failure of dependencies, and a written test report.
-- **Builds on:** the existing isolation and limit tests, the abstention and citation checks,
-  the job system's retries and takeover, and the traces and metrics to watch failures.
-- **Needs from the user:** nothing paid.
+Every scenario of the master instruction tested (invalid authentication, unauthorized requests,
+cross-user access, malicious and oversized uploads, invalid requests, SQL injection, rate-limit
+bypass, database and Redis disconnection, model timeouts, worker crashes, duplicate jobs,
+partial ingestion failures), with fixes for what the audit found: database timeouts, an answer
+deadline, security headers, IDs on 500s (TD-090); 21 new tests (473 in total); live database
+outages; `pip-audit`; [the security and reliability report](SECURITY_RELIABILITY_REPORT.md).
+Report: [phase-reports/BACKEND_PHASE_18_REPORT.md](phase-reports/BACKEND_PHASE_18_REPORT.md).
+
+## Phase 19 preview
+
+- **Goal (master instruction):** API testing and automated quality gates: GitHub Actions
+  running the tests (with PostgreSQL and Redis services), linting, type and security checks,
+  dependency audit, and evaluation regression checks when retrieval or generation changes.
+- **Builds on:** the 473 tests, the audit tests generated from the routes, the evaluation
+  backend and its comparisons, `pip-audit`, the secret scan.
+- **Needs from the user:** nothing paid (GitHub Actions is free for public repositories);
+  possibly enabling Actions or branch protection on GitHub, which only the user can do.
 
 ## Required experiments
 

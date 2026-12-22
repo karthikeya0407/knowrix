@@ -199,6 +199,7 @@ backend/
 │   ├── test_job_queue.py           # 10 tests (retry waits, leases, Redis address, Celery settings, dispatchers, heartbeats)
 │   ├── test_cache.py               # 9 tests (stores, breaker, question vectors, results, answers, rate limits, hashing)
 │   ├── test_telemetry.py           # 4 tests (step spans, GenAI span, trace IDs in logs, gauges)
+│   ├── test_hardening.py           # 4 tests (streaming deadline, JSON-only jobs, database timeouts)
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 10 tests
@@ -217,7 +218,9 @@ backend/
 │       ├── test_jobs.py            # 10 tests (two jobs, retries, dead letters, takeover, sweep, clean-up, admin, a real Celery worker)
 │       ├── test_cache.py           # 7 tests (cached searches and answers, invalidation, no sharing, rate limits, stats)
 │       ├── test_limits.py          # 2 tests (storage quota, daily spending limit)
-│       └── test_observability.py   # 5 tests (one trace per request, jobs in the upload trace, no private text, metrics, token)
+│       ├── test_observability.py   # 5 tests (one trace per request, jobs in the upload trace, no private text, metrics, token)
+│       ├── test_security_audit.py  # 9 tests (tokens, roles, other users' documents, injection, malformed input, uploads, limits, headers)
+│       └── test_reliability.py     # 8 tests (database and Redis down, model timeouts and hangs, concurrent processing, crash while saving)
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
@@ -250,8 +253,7 @@ Grafana), observability/ (Prometheus config and alert rules, Grafana provisionin
 make_dashboard.py), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the master instruction: security and reliability tests (18), CI (19),
-deployment (20).
+Planned additions follow the master instruction: CI (19), deployment (20).
 
 ## Request lifecycle
 
@@ -759,6 +761,7 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_METRICS_ENDPOINT_ENABLED`, `KNOWRIX_METRICS_TOKEN` | `true`, empty | `GET /metrics`, optionally behind a bearer token |
 | `KNOWRIX_METRICS_OTLP_ENDPOINT`, `..._EXPORT_SECONDS` | empty, `15` | push metrics to Prometheus (`http://127.0.0.1:9090/api/v1/otlp/v1/metrics`) |
 | `KNOWRIX_HEALTH_MONITOR_SECONDS` | `30` | how often dependency, job and dead-letter gauges are refreshed |
+| `KNOWRIX_DATABASE_CONNECT_TIMEOUT_SECONDS`, `..._STATEMENT_TIMEOUT_SECONDS` | `5`, `60` | give up connecting; stop any single statement (Phase 18) |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -782,7 +785,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 17
+## Design principles applied in Phases 1 to 18
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.
@@ -816,3 +819,5 @@ to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers th
   is decided by the database, and a cache failure is only a slower request (Phase 16).
 - **Observe without exposing:** traces and metrics say what happened and how long it took,
   never what a user asked, uploaded or was told (Phase 17).
+- **Every wait has a limit:** connections, statements, Redis calls and model answers all time out,
+  so a failing dependency costs seconds, not minutes (Phase 18).

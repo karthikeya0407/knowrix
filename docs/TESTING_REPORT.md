@@ -15,7 +15,7 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 160 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 177 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `D:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
@@ -818,6 +818,32 @@ Grafana's Jaeger data source was removed (KI-079).
 | integration/test_observability.py (5) | a chat request is one trace with a span per step and GenAI attributes, the request ID on the server span, `X-Trace-ID`, no private text in any attribute; processing jobs in the upload's trace; errors with trace IDs and counted; the metrics endpoint shows steps, tokens, answers, jobs and health without private text; the optional metrics token | ✅ |
 
 9 new tests, 452 in total.
+
+## Backend Phase 18 results
+
+No new dependency. The security and reliability audit and its report:
+[SECURITY_RELIABILITY_REPORT.md](SECURITY_RELIABILITY_REPORT.md).
+
+| Run | Result |
+|---|---|
+| 2026-12-23, audit tests, first run | 6 failed: the route list was empty (this FastAPI version includes routers lazily; the routes now come from the OpenAPI schema), the injection test counted the second user's own documents, the test DOCX bomb was too small to reach the limit, and 500 responses lacked the new headers (fixed in the error handler) |
+| 2026-12-23, audit tests | **9 passed** |
+| 2026-12-23, reliability tests, first run | 1 failed after 151 s: with the database unreachable, a login waited **132 s** for a 503 (finding F1; connect and statement timeouts added) |
+| 2026-12-23, reliability tests | **8 passed** |
+| 2026-12-23, `pip-audit` on 345 locked packages | 1 finding: Pillow 13.0.0, CVE-2026-137940, not reachable (KI-084) |
+| 2026-12-23, full suite | **473 passed, 0 failed, 0 skipped** (177 against PostgreSQL); Ruff (security rules included) and format clean; no migration |
+| 2026-12-23, live: PostgreSQL restarted under requests | 47 of 47 succeeded, slowest 0.57 s |
+| 2026-12-23, live: PostgreSQL stopped for 8 s under requests | 503 `service_unavailable` after about 7 s (connect timeout plus readiness), then 200 again without restarting the API; no internals in responses |
+
+### New tests
+
+| File | Checks | Result |
+|---|---|---|
+| integration/test_security_audit.py (9) | 10 kinds of bad token on all 31 protected route and method pairs; a disabled account; 12 administrator route pairs; another user's document on 9 document route pairs; 8 SQL injection payloads; malformed bodies and raw input on every route; malicious uploads and a decompression bomb; rate-limit bypass attempts; security headers and 500 IDs | ✅ |
+| integration/test_reliability.py (8) | an unreachable database; an unreachable Redis; a model that times out (JSON and streaming); a model that hangs (JSON and streaming); four concurrent processing requests; a crash halfway through saving | ✅ |
+| test_hardening.py (4) | streaming deadline passes and cuts off; JSON-only job messages; database timeouts passed to the engine | ✅ |
+
+21 new tests, 473 in total.
 
 ## Gaps
 

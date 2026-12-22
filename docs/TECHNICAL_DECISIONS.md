@@ -1392,6 +1392,29 @@ only with a new entry that explains the reason and the migration impact.
   instrumentation API next to the tracing one); scraping through `--host 0.0.0.0` (exposes the
   API on the network); logging prompts and answers in spans (privacy rules forbid it).
 
+## TD-090: Timeouts everywhere, security headers, and audit tests generated from the routes
+
+- **Date:** 2026-12-23 (Phase 18)
+- **Decision (timeouts):** PostgreSQL connections time out after 5 s and statements after 60 s
+  (`KNOWRIX_DATABASE_*_TIMEOUT_SECONDS`); every answer has an overall deadline of the SDK's
+  timeouts and retries plus 5 s, and a streamed answer is cut off when the model's own time
+  exceeds it (the client's reading speed does not count). Every outside dependency now has a
+  bound: database, Redis (Phase 15 and 16 timeouts and breakers), the model.
+- **Decision (headers):** every response carries `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy`,
+  `Permissions-Policy` and, except on the interactive docs, `Content-Security-Policy:
+  default-src 'none'; frame-ancestors 'none'`. 500 responses get them, and their request and
+  trace IDs, in the error handler (Starlette sends them outside the middlewares). HSTS waits for
+  HTTPS (Phase 20).
+- **Decision (tests):** the audit tests take the routes from the app's OpenAPI schema, so every
+  new endpoint is tested for missing and forged tokens, administrator access, other users'
+  documents and malformed input without anyone remembering to add it.
+- **Why:** the audit found an unreachable database blocking requests for about two minutes and
+  no overall limit on waiting for the model (SECURITY_RELIABILITY_REPORT F1, F2).
+- **Alternatives:** a timeout middleware for every request (would also cut off legitimate long
+  uploads and streams); a security-header library (another dependency for a dozen lines); one
+  test per endpoint written by hand (falls behind as endpoints are added).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |

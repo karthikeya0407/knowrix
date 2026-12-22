@@ -214,6 +214,17 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Access | Grafana: generated admin password (only in `.env`), no anonymous access, no sign-up, no analytics; every port on 127.0.0.1; optional bearer token for `/metrics` | `docker-compose.yml`, `monitoring.py` | live check (401 without the password); `test_the_metrics_endpoint_can_require_a_token` |
 | Error monitoring | Every error response counted by code; logs and responses carry the trace ID for follow-up | `exceptions.py`, `middleware.py` | `test_errors_have_trace_ids_and_are_counted` |
 
+### Added in Backend Phase 18 (security and reliability audit)
+
+Full results: [SECURITY_RELIABILITY_REPORT.md](SECURITY_RELIABILITY_REPORT.md).
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Availability | Database connect timeout (5 s) and statement timeout (60 s); an overall deadline per answer, also streamed | `db/postgres.py`, `answering.py`, `chat.py` | `test_an_unreachable_database_gives_503_and_no_details`, `test_a_hanging_model_is_cut_off_at_the_deadline`; live database stop and restart |
+| Browser protections | Security headers on every response, a strict content policy except on `/docs`; also on 500s | `core/middleware.py`, `exceptions.py` | `test_responses_carry_security_headers_and_500s_their_ids` |
+| Job messages | JSON only (no pickles) | `jobs/celery_app.py` | `test_job_messages_are_json_only` |
+| Regression safety | Audit tests generated from the OpenAPI routes: every new endpoint is checked for tokens, roles, other users' documents and malformed input | `tests/integration/test_security_audit.py` | runs on every commit |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
@@ -226,9 +237,8 @@ These are planned and **must not** be assumed to exist:
 | Refresh token in an `HttpOnly` cookie instead of the JSON body | With the frontend |
 | A least-privilege database user for the app (today it uses the owner account) | 20 |
 | Database backups and encrypted connections (TLS) for a hosted database | 20 |
-| Security headers (HSTS, etc.) and HTTPS termination | 20 |
+| HSTS and HTTPS termination (the other security headers exist since Phase 18) | 20 |
 | Dependency vulnerability scanning in CI; checking downloaded model files against pinned revisions | 19 |
-| Security and reliability test campaign | 18 |
 
 Authentication exists since Phase 3 and protects every endpoint except health and sign-in;
 rate limits, a storage quota and a daily spending limit exist since Phase 16. The API must

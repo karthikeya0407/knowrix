@@ -4,7 +4,7 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 17 (Observability and Monitoring) is built: a tested
+> **Status:** Backend Phase 18 (Security and Reliability Testing) is built: a tested
 > FastAPI backend on PostgreSQL + pgvector with registration, login, roles, document upload
 > and versioning with ownership checks, background reading of PDF, Word, HTML, Markdown and
 > text files into clean text blocks that remember their page and section, chunking with four
@@ -25,7 +25,9 @@ questions, and get answers that are grounded in those documents, with citations,
 > stopped. Repeated searches and questions are served from a cache (reranked search: 470 ms →
 > 20 ms; repeated answers cost nothing), with rate limits, a storage quota and a daily
 > spending limit per user. Every request is traced with OpenTelemetry (each step, model tokens,
-> background jobs), with metrics, alerts and a Grafana dashboard. See
+> background jobs), with metrics, alerts and a Grafana dashboard. A security and reliability
+> audit (forged tokens, other users' data, injection, malicious uploads, dependency outages)
+> passed after four fixes ([report](docs/SECURITY_RELIABILITY_REPORT.md)). See
 > [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
@@ -74,6 +76,7 @@ Every major component is justified by a measured experiment. See
 | [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) | Bugs, risks and technical debt |
 | [EXPERIMENT_LOG](docs/EXPERIMENT_LOG.md) | Experiments A–L and their results |
 | [EVALUATION_REPORT](docs/EVALUATION_REPORT.md) | Benchmark and evaluation results |
+| [SECURITY_RELIABILITY_REPORT](docs/SECURITY_RELIABILITY_REPORT.md) | Security and reliability audit (Phase 18) |
 
 ## Getting started (backend)
 
@@ -132,7 +135,7 @@ PowerShell.
    uploads wait in the queue; `KNOWRIX_TASK_BACKEND=inline` runs them inside the server instead
    (no retries).
 
-3. Run the tests and checks (the 160 integration tests need the database; without it they are
+3. Run the tests and checks (the 177 integration tests need the database; without it they are
    skipped):
 
    ```powershell

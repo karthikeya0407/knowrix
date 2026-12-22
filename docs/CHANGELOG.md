@@ -199,6 +199,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Grafana (a 27-panel dashboard); settings `KNOWRIX_TRACING_*`, `KNOWRIX_OTLP_*`,
   `KNOWRIX_METRICS_*`, `KNOWRIX_HEALTH_MONITOR_SECONDS`; 9 tests.
 
+- 2026-12-23: Phase 18: security and reliability audit (TD-090) and its report
+  (`docs/SECURITY_RELIABILITY_REPORT.md`); database connect and statement timeouts; an overall
+  deadline per answer; security headers; 21 tests generated from the routes or aimed at
+  failures.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
@@ -267,8 +272,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `--import-mode=importlib`. The administrator search test names the documents it expects.
 - 2026-12-22: The model provider is wrapped for tracing; retrievers' work moved into `_retrieve`
   behind a traced `retrieve`; the evaluation runner's measuring moved into `_measure`.
+- 2026-12-23: Celery accepts JSON messages only (it already sent JSON by default).
 
 ### Fixed
+
+- 2026-12-23: An unreachable database made requests wait about two minutes; now 5 s (F1). 500
+  responses carry `X-Request-ID` (KI-007).
 
 - 2026-12-06: Deleting a role still in use now returns a clean 409 instead of a NOT NULL
   error (`passive_deletes="all"`).
@@ -281,6 +290,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   answered 503 after 30 s and processing runs failed (KNOWN_ISSUES, Bugs).
 
 ### Security
+
+- 2026-12-23: Security headers on every response; audit tests for tokens, roles, other users'
+  documents, injection, malformed input, uploads and rate limits; `pip-audit` run.
 
 - 2026-12-22: Traces and metrics carry no questions, documents or answers; Grafana needs its
   generated password; every observability port is on 127.0.0.1.

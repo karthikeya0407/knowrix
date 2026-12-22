@@ -16,8 +16,9 @@ _Version 0.1.0, end of Backend Phase 4. Phase 3 added the five authentication en
 
 | Header | Meaning |
 |---|---|
+| Security headers | (Phase 18) `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy`, and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` on every response except `/docs`. |
 | `X-Trace-ID` | (Phase 17) The OpenTelemetry trace ID of this request: search for it in Jaeger to see every step. |
-| `X-Request-ID` | ID of this request. Quote it when reporting a problem. A client may send its own (1–64 characters from `A-Z a-z 0-9 . _ -`); anything else is replaced by a generated 32-character hex ID. Not yet present on 500 responses (KNOWN_ISSUES KI-007). |
+| `X-Request-ID` | ID of this request. Quote it when reporting a problem. A client may send its own (1–64 characters from `A-Z a-z 0-9 . _ -`); anything else is replaced by a generated 32-character hex ID. Present on 500 responses too since Phase 18. |
 | `WWW-Authenticate` | `Bearer` on every 401 response: the client must send an access token. |
 
 ## Authentication
@@ -1051,7 +1052,7 @@ JSON errors also when streaming was asked for.
 | 401 | `authentication_failed` | No or invalid access token |
 | 404 | `not_found` | "Conversation not found." (not yours, or does not exist) |
 | 422 | `validation_error` | A rule above broken, or an unknown field |
-| 503 | `service_unavailable` | "Answers are not available right now. Try again later." (the language model, embedding model or reranker could not be used: no credentials, network, rate limit after retries, provider error) |
+| 503 | `service_unavailable` | "Answers are not available right now. Try again later." (the language model, embedding model or reranker could not be used: no credentials, network, rate limit after retries, provider error, or no answer within the overall deadline, Phase 18; a streamed answer ends with an `error` event instead) |
 
 ### `GET /api/v1/chat/conversations`
 
