@@ -7,6 +7,8 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.cache.answers import AnswerCache
+from app.cache.retrieval import RetrievalCache
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationError, PermissionDeniedError
 from app.core.security import decode_access_token
@@ -62,6 +64,22 @@ def get_dispatcher(request: Request) -> JobDispatcher:
 
 
 DispatcherDep = Annotated[JobDispatcher, Depends(get_dispatcher)]
+
+
+def get_retrieval_cache(request: Request) -> RetrievalCache | None:
+    """Cached search results (Phase 16); None when caching is off."""
+    return request.app.state.retrieval_cache
+
+
+RetrievalCacheDep = Annotated[RetrievalCache | None, Depends(get_retrieval_cache)]
+
+
+def get_answer_cache(request: Request) -> AnswerCache | None:
+    """Cached answers (Phase 16); None when caching is off."""
+    return request.app.state.answer_cache
+
+
+AnswerCacheDep = Annotated[AnswerCache | None, Depends(get_answer_cache)]
 
 
 def get_judge(request: Request) -> Judge:

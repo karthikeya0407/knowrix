@@ -141,6 +141,8 @@ class UsageResponse(BaseModel):
 
 
 class ChatResponse(BaseModel):
+    # (Phase 16) True when the answer was replayed from the cache: the same question with the
+    # same passages was answered recently; nothing was spent (`cost_usd` 0).
     conversation_id: uuid.UUID
     question_message_id: uuid.UUID
     message_id: uuid.UUID
@@ -162,6 +164,7 @@ class ChatResponse(BaseModel):
     cost_usd: float | None
     prompt_version: str
     timings_ms: dict[str, float]
+    answer_cached: bool = False
 
 
 class ConversationResponse(BaseModel):

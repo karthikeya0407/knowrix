@@ -8,13 +8,16 @@ from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
 
 from app.api.dependencies import (
+    AnswerCacheDep,
     CurrentUser,
     EmbedderDep,
     LLMProviderDep,
     RerankerDep,
+    RetrievalCacheDep,
     SessionFactoryDep,
     SettingsDep,
 )
+from app.core.ratelimit import limited
 from app.db.session import SessionDep
 from app.schemas.chat import (
     ChatRequest,
@@ -31,7 +34,9 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0)]
 
 
-def _service(session, settings, user, embedder, reranker, session_factory, provider):
+def _service(
+    session, settings, user, embedder, reranker, session_factory, provider, caches=(None, None)
+):
     return ChatService(
         session,
         settings,
@@ -40,6 +45,8 @@ def _service(session, settings, user, embedder, reranker, session_factory, provi
         reranker=reranker,
         session_factory=session_factory,
         provider=provider,
+        retrieval_cache=caches[0],
+        answer_cache=caches[1],
     )
 
 
@@ -47,6 +54,7 @@ def _service(session, settings, user, embedder, reranker, session_factory, provi
     "",
     response_model=ChatResponse,
     responses={200: {"content": {"text/event-stream": {}}}},
+    dependencies=[limited("chat")],
 )
 async def chat(
     body: ChatRequest,
@@ -57,10 +65,21 @@ async def chat(
     reranker: RerankerDep,
     session_factory: SessionFactoryDep,
     provider: LLMProviderDep,
+    retrieval_cache: RetrievalCacheDep,
+    answer_cache: AnswerCacheDep,
 ):
     """Answer `question` from the newest version of your ready documents, with citations
     to the passages that support each statement. `stream: true` sends Server-Sent Events."""
-    service = _service(session, settings, user, embedder, reranker, session_factory, provider)
+    service = _service(
+        session,
+        settings,
+        user,
+        embedder,
+        reranker,
+        session_factory,
+        provider,
+        (retrieval_cache, answer_cache),
+    )
     # Errors found before the answer starts (unknown conversation, search unavailable) are
     # normal JSON errors, also when streaming was asked for.
     prepared = await service.prepare(body)

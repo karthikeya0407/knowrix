@@ -3,6 +3,7 @@
 from fastapi import APIRouter, status
 
 from app.api.dependencies import CurrentUser, SettingsDep
+from app.core.ratelimit import limited
 from app.db.session import SessionDep
 from app.schemas.auth import (
     LoginRequest,
@@ -16,7 +17,12 @@ from app.services.auth import AuthService
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED, response_model=UserResponse)
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    response_model=UserResponse,
+    dependencies=[limited("auth", per="ip")],
+)
 async def register(
     data: RegisterRequest, session: SessionDep, settings: SettingsDep
 ) -> UserResponse:
@@ -25,13 +31,13 @@ async def register(
     return UserResponse.from_user(user)
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse, dependencies=[limited("auth", per="ip")])
 async def login(data: LoginRequest, session: SessionDep, settings: SettingsDep) -> TokenResponse:
     """Exchange email and password for an access token and a refresh token."""
     return await AuthService(session, settings).login(data)
 
 
-@router.post("/refresh", response_model=TokenResponse)
+@router.post("/refresh", response_model=TokenResponse, dependencies=[limited("auth", per="ip")])
 async def refresh(
     data: RefreshRequest, session: SessionDep, settings: SettingsDep
 ) -> TokenResponse:

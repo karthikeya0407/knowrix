@@ -4,9 +4,11 @@ hybrid (both, fused, Phase 10) and retrieve (hybrid, then reranked, Phase 11).""
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.cache.retrieval import RetrievalCache
 from app.core.config import Settings
 from app.core.exceptions import ServiceUnavailableError
 from app.embeddings.base import EmbeddingError, EmbeddingModel
@@ -40,9 +42,16 @@ class SearchService:
         embedder: EmbeddingModel,
         session_factory: async_sessionmaker[AsyncSession] | None = None,
         reranker: Reranker | None = None,
+        cache: RetrievalCache | None = None,
     ) -> None:
+        self.session = session
         self.settings = settings
         self.user = user
+        # Repeated searches over unchanged documents are served from the cache (TD-087).
+        self.cache = cache
+        self.embedder = embedder
+        self.reranker = reranker
+        self.last_cached = False
         # The same visibility rule as documents (TD-045): administrators search everything.
         self.owner_filter = None if user.role.name == ADMIN_ROLE else user.id
         self.dense = DenseRetriever(session, embedder, ef_search=settings.search_hnsw_ef_search)
@@ -70,13 +79,19 @@ class SearchService:
         (and the words taken from it) are never logged."""
         top_k = request.top_k or self.settings.search_default_top_k
         filters = search_filters(request.filters)
-        if request.retriever == "sparse":
-            result = await self.sparse.retrieve(request.query, self.owner_filter, top_k, filters)
-        else:
+
+        async def compute() -> RetrievalResult:
+            if request.retriever == "sparse":
+                return await self.sparse.retrieve(request.query, self.owner_filter, top_k, filters)
             async with model_errors_become_503():
-                result = await self.dense.retrieve(
+                return await self.dense.retrieve(
                     request.query, self.owner_filter, top_k, filters, request.min_score
                 )
+
+        params = {"retriever": request.retriever, "min_score": request.min_score}
+        result = await self._cached(
+            request.retriever, request.query, top_k, filters, params, compute
+        )
         self._log(request.retriever, top_k, request.filters is not None, result)
         return top_k, result
 
@@ -87,10 +102,17 @@ class SearchService:
             raise RuntimeError("hybrid search needs a session factory")
         top_k = request.top_k or self.settings.search_default_top_k
         fusion = fusion_settings(self.settings, request.fusion)
-        async with model_errors_become_503():
-            result = await self.hybrid.retrieve(
-                request.query, self.owner_filter, top_k, search_filters(request.filters), fusion
-            )
+        filters = search_filters(request.filters)
+        hybrid = self.hybrid
+
+        async def compute() -> RetrievalResult:
+            async with model_errors_become_503():
+                return await hybrid.retrieve(
+                    request.query, self.owner_filter, top_k, filters, fusion
+                )
+
+        params = {"fusion": asdict(fusion)}
+        result = await self._cached("hybrid", request.query, top_k, filters, params, compute)
         self._log("hybrid", top_k, request.filters is not None, result)
         return top_k, result
 
@@ -105,17 +127,46 @@ class SearchService:
             enabled=_given(asked and asked.enabled, self.settings.rerank_enabled),
             candidates=_given(asked and asked.candidates, self.settings.rerank_candidates),
         )
-        async with model_errors_become_503():
-            result = await self.reranked.retrieve(
-                request.query,
-                self.owner_filter,
-                top_k,
-                search_filters(request.filters),
-                fusion_settings(self.settings, request.fusion),
-                rerank,
-            )
+        filters = search_filters(request.filters)
+        fusion = fusion_settings(self.settings, request.fusion)
+        reranked = self.reranked
+
+        async def compute() -> RetrievalResult:
+            async with model_errors_become_503():
+                return await reranked.retrieve(
+                    request.query, self.owner_filter, top_k, filters, fusion, rerank
+                )
+
+        params = {"fusion": asdict(fusion), "rerank": asdict(rerank)}
+        result = await self._cached("retrieve", request.query, top_k, filters, params, compute)
         self._log("retrieve", top_k, request.filters is not None, result)
         return top_k, result
+
+    async def _cached(
+        self,
+        kind: str,
+        query: str,
+        top_k: int,
+        filters: SearchFilters,
+        params: dict,
+        compute,
+    ) -> RetrievalResult:
+        """The search's result, from the cache when the same search over the same documents
+        was done recently. Everything that changes the result is part of the key."""
+        if self.cache is None:
+            self.last_cached = False
+            return await compute()
+        key = {
+            **params,
+            "query": query,
+            "top_k": top_k,
+            "filters": search_key(filters),
+            **retrieval_settings_key(self.settings, self.embedder, self.reranker),
+        }
+        result, self.last_cached = await self.cache.get_or_compute(
+            self.session, kind, self.owner_filter, key, compute
+        )
+        return result
 
     def _log(self, retriever: str, top_k: int, filtered: bool, result: RetrievalResult) -> None:
         logger.info(
@@ -141,6 +192,26 @@ def fusion_settings(settings: Settings, asked: FusionRequest | None = None) -> F
             "sparse": _given(asked and asked.sparse_weight, settings.search_hybrid_sparse_weight),
         },
     )
+
+
+def search_key(filters: SearchFilters) -> dict:
+    return {
+        "document_ids": sorted(str(d) for d in filters.document_ids)
+        if filters.document_ids
+        else None,
+        "content_types": sorted(filters.content_types) if filters.content_types else None,
+    }
+
+
+def retrieval_settings_key(settings: Settings, embedder, reranker) -> dict:
+    """The server settings and models a search result depends on (for cache keys)."""
+    return {
+        "embedding_model": getattr(embedder, "name", None),
+        "query_prefix": settings.embedding_query_prefix,
+        "ef_search": settings.search_hnsw_ef_search,
+        "bm25": [settings.search_bm25_k1, settings.search_bm25_b],
+        "reranker": getattr(reranker, "name", None),
+    }
 
 
 def _given(value, default):

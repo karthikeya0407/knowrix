@@ -13,12 +13,14 @@ check     the answer checked against its sources; withheld if no citation is val
 import time
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.cache.answers import AnswerCache, answer_key
+from app.cache.retrieval import RetrievalCache
 from app.chunking.tokens import ApproximateTokenCounter
 from app.core.config import Settings
 from app.embeddings.base import EmbeddingModel
@@ -42,7 +44,12 @@ from app.retrieval.base import SearchFilters
 from app.retrieval.hybrid import HybridRetriever
 from app.retrieval.pipeline import RerankedRetriever, RerankSettings
 from app.retrieval.rerank import Reranker
-from app.services.search import fusion_settings, model_errors_become_503
+from app.services.search import (
+    fusion_settings,
+    model_errors_become_503,
+    retrieval_settings_key,
+    search_key,
+)
 
 ANSWER_UNAVAILABLE = "Answers are not available right now. Try again later."
 # stop_reason of an answer given without asking the model (abstention before generation).
@@ -62,6 +69,10 @@ class PreparedAnswer:
     abstention: Abstention | None = None
     unknown_terms: list[str] = field(default_factory=list)
     conflicts: list[Conflict] = field(default_factory=list)
+    owner_id: uuid.UUID | None = None
+    # Whether the retrieval and the answer came from the cache (Phase 16).
+    retrieval_cached: bool = False
+    answer_cached: bool = False
 
 
 @dataclass
@@ -81,9 +92,15 @@ class AnswerEngine:
         reranker: Reranker,
         session_factory: async_sessionmaker[AsyncSession],
         provider: LLMProvider,
+        retrieval_cache: RetrievalCache | None = None,
+        answer_cache: AnswerCache | None = None,
     ) -> None:
         self.settings = settings
         self.provider = provider
+        # Chat passes caches (TD-087); evaluation runs do not, so they measure the real work.
+        self.retrieval_cache = retrieval_cache
+        self.answer_cache = answer_cache if settings.cache_answers_enabled else None
+        self.embedder = embedder
         hybrid = HybridRetriever(
             session_factory,
             embedder,
@@ -108,9 +125,28 @@ class AnswerEngine:
             enabled=self.settings.rerank_enabled,
             candidates=max(self.settings.rerank_candidates, top_k),
         )
-        async with model_errors_become_503(ANSWER_UNAVAILABLE):
-            retrieved = await self.retriever.retrieve(
-                question, owner_id, top_k, filters, fusion_settings(self.settings), rerank
+        fusion = fusion_settings(self.settings)
+
+        async def compute():
+            async with model_errors_become_503(ANSWER_UNAVAILABLE):
+                return await self.retriever.retrieve(
+                    question, owner_id, top_k, filters, fusion, rerank
+                )
+
+        retrieval_cached = False
+        if self.retrieval_cache is None:
+            retrieved = await compute()
+        else:
+            key = {
+                "query": question,
+                "top_k": top_k,
+                "filters": search_key(filters),
+                "fusion": asdict(fusion),
+                "rerank": asdict(rerank),
+                **retrieval_settings_key(self.settings, self.embedder, self.retriever.reranker),
+            }
+            retrieved, retrieval_cached = await self.retrieval_cache.get_or_compute(
+                session, "retrieve", owner_id, key, compute
             )
         selection = select_context(
             retrieved.results, self.settings.chat_context_tokens, ApproximateTokenCounter()
@@ -162,12 +198,15 @@ class AnswerEngine:
                 "reranking": retrieved.reranking,
                 "fusion": retrieved.fusion,
                 "embedding_model": retrieved.model,
+                "cached": retrieval_cached,
             },
             retrieval_ms=retrieval_ms,
             evidence=evidence,
             abstention=abstention,
             unknown_terms=unknown_terms,
             conflicts=[] if abstention else find_conflicts(selection.chunks),
+            owner_id=owner_id,
+            retrieval_cached=retrieval_cached,
         )
 
     def _thresholds(self, scorer: str | None) -> EvidenceThresholds | None:
@@ -178,7 +217,28 @@ class AnswerEngine:
         """The whole answer at once. Raises `LLMError` if the model cannot be used."""
         if prepared.abstention is not None:
             return not_asked_result(prepared.abstention)
-        return await complete(self.provider, prepared.request)
+        cached = await self.cached_answer(prepared)
+        if cached is not None:
+            return cached
+        result = await complete(self.provider, prepared.request)
+        await self.remember(prepared, result)
+        return result
+
+    def _answer_key(self, prepared: PreparedAnswer) -> str:
+        model = getattr(self.provider, "model", self.settings.llm_model)
+        return answer_key(self.provider.name, model, prepared.owner_id, prepared.request)
+
+    async def cached_answer(self, prepared: PreparedAnswer) -> LLMResult | None:
+        """The answer to exactly this request, if one was kept (costs nothing)."""
+        if self.answer_cache is None or prepared.abstention is not None:
+            return None
+        result = await self.answer_cache.get(self._answer_key(prepared))
+        prepared.answer_cached = result is not None
+        return result
+
+    async def remember(self, prepared: PreparedAnswer, result: LLMResult) -> None:
+        if self.answer_cache is not None and prepared.abstention is None:
+            await self.answer_cache.set(self._answer_key(prepared), result)
 
     def check(self, prepared: PreparedAnswer, result: LLMResult) -> FinalAnswer:
         checked = check_answer(result, prepared.selection.chunks)
@@ -196,9 +256,10 @@ class AnswerEngine:
         )
         return FinalAnswer(shown, abstention, withheld=checked.text)
 
-    def cost(self, result: LLMResult) -> Decimal | None:
-        """US dollars, 0 when the model was not asked, None for a model without a price."""
-        if result.stop_reason == NOT_ASKED:
+    def cost(self, result: LLMResult, cached: bool = False) -> Decimal | None:
+        """US dollars: 0 when the model was not asked or the answer came from the cache, None
+        for a model without a price."""
+        if result.stop_reason == NOT_ASKED or cached:
             return Decimal("0")
         return answer_cost(result.model, result.usage, self.settings.llm_prices)
 

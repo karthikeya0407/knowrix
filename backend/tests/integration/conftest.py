@@ -49,6 +49,9 @@ def test_settings() -> Settings:
         llm_provider="fake",
         # Background jobs run inside the test app, not in a Celery worker.
         task_backend="inline",
+        # No shared cache and no rate limits, unless a test asks for them.
+        cache_backend="none",
+        rate_limit_enabled=False,
     )
 
 

@@ -4,6 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import NoReturn
 
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -11,11 +12,11 @@ from app.core.exceptions import AuthenticationError, ConflictError
 from app.core.security import (
     burn_password_check_time,
     create_access_token,
-    hash_password,
+    hash_password_async,
     hash_refresh_token,
     new_refresh_token,
     password_needs_rehash,
-    verify_password,
+    verify_password_async,
 )
 from app.models import RefreshToken, User
 from app.repositories.audit import AuditEventRepository
@@ -50,7 +51,7 @@ class AuthService:
         user = await self.users.add(
             User(
                 email=data.email,
-                password_hash=hash_password(data.password),
+                password_hash=await hash_password_async(data.password),
                 full_name=data.full_name,
                 role=role,
             )
@@ -62,16 +63,16 @@ class AuthService:
     async def login(self, data: LoginRequest) -> TokenResponse:
         user = await self.users.get_by_email(data.email)
         if user is None:
-            burn_password_check_time(data.password)
+            await run_in_threadpool(burn_password_check_time, data.password)
             await self._fail("auth.login_failed", None, "unknown_email")
-        if not verify_password(user.password_hash, data.password):
+        if not await verify_password_async(user.password_hash, data.password):
             await self._fail("auth.login_failed", user.id, "wrong_password")
         # Checked after the password, so a disabled account looks like any other failure.
         if not user.is_active:
             await self._fail("auth.login_failed", user.id, "inactive_account")
 
         if password_needs_rehash(user.password_hash):
-            user.password_hash = hash_password(data.password)
+            user.password_hash = await hash_password_async(data.password)
         user.last_login_at = datetime.now(UTC)
         tokens = await self._issue_tokens(user.id, family_id=uuid.uuid4())
         await self.audit.record("auth.login_succeeded", actor_id=user.id)

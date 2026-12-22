@@ -169,3 +169,6 @@ class SearchResponse(BaseModel):
     top_k: int
     results: list[SearchResultResponse]
     timings_ms: dict[str, float]
+    # True when the result came from the cache (the same search over unchanged documents
+    # was done recently; Phase 16). `timings_ms` then has only `cache` and `total`.
+    cached: bool = False

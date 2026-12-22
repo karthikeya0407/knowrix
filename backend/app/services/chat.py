@@ -26,6 +26,8 @@ from typing import Any
 from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.cache.answers import AnswerCache
+from app.cache.retrieval import RetrievalCache
 from app.core.config import Settings
 from app.core.exceptions import NotFoundError, ServiceUnavailableError
 from app.embeddings.base import EmbeddingModel
@@ -97,6 +99,8 @@ class ChatService:
         reranker: Reranker,
         session_factory: async_sessionmaker[AsyncSession],
         provider: LLMProvider,
+        retrieval_cache: RetrievalCache | None = None,
+        answer_cache: AnswerCache | None = None,
     ) -> None:
         self.session = session
         self.settings = settings
@@ -111,6 +115,8 @@ class ChatService:
             reranker=reranker,
             session_factory=session_factory,
             provider=provider,
+            retrieval_cache=retrieval_cache,
+            answer_cache=answer_cache,
         )
 
     # --- answering ----------------------------------------------------------------------
@@ -166,6 +172,15 @@ class ChatService:
             if answer.abstention is not None:
                 result = not_asked_result(answer.abstention)
                 yield _event("delta", {"text": "".join(p.text for p in result.parts)})
+            elif (result := await self.engine.cached_answer(answer)) is not None:
+                # The same request was answered recently: replay it without a model call.
+                for part in result.parts:
+                    yield _event("delta", {"text": part.text})
+                    for citation in part.citations:
+                        yield _event(
+                            "citation",
+                            {"source": citation.document_index + 1, "quote": citation.cited_text},
+                        )
             else:
                 result = None
                 async for event in self.provider.stream(answer.request):
@@ -181,6 +196,7 @@ class ChatService:
                         result = event.result
                 if result is None:
                     raise LLMError("the provider ended without a result")
+                await self.engine.remember(answer, result)
             generation_ms = round((time.perf_counter() - started) * 1000, 2)
             async with self.session_factory() as session:
                 response = await self._finish(session, prepared, result, generation_ms)
@@ -197,7 +213,7 @@ class ChatService:
         final = self.engine.check(answered, result)
         checked, abstention = final.checked, final.abstention
         uncertainty = self._uncertainty(answered, checked)
-        cost = self.engine.cost(result)
+        cost = self.engine.cost(result, cached=answered.answer_cached)
         timings = {
             "retrieval": answered.retrieval_ms,
             "generation": generation_ms,
@@ -224,6 +240,7 @@ class ChatService:
             "provider": self.provider.name,
             "request_id": result.request_id,
             "fallback_used": result.fallback_used,
+            "answer_cached": answered.answer_cached,
         }
         messages = MessageRepository(session)
         question = await messages.add(
@@ -306,6 +323,7 @@ class ChatService:
             usage=_usage(result.usage),
             cost_usd=float(cost) if cost is not None else None,
             prompt_version=PROMPT_VERSION,
+            answer_cached=answered.answer_cached,
             timings_ms=timings,
         )
 

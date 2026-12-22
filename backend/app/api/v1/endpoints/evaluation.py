@@ -11,6 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 
 from app.api.dependencies import DispatcherDep, SettingsDep, require_role
+from app.core.ratelimit import limited
 from app.db.session import SessionDep
 from app.jobs.dispatch import JobKind
 from app.models import User
@@ -74,7 +75,12 @@ async def get_dataset(
     return await EvaluationService(session, settings, user).get_dataset(dataset_id)
 
 
-@router.post("/run", response_model=RunDetailResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/run",
+    response_model=RunDetailResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[limited("evaluation")],
+)
 async def start_run(
     body: RunCreateRequest,
     background_tasks: BackgroundTasks,

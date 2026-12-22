@@ -16,6 +16,7 @@ from fastapi import (
 )
 
 from app.api.dependencies import CurrentUser, DispatcherDep, EmbedderDep, SettingsDep
+from app.core.ratelimit import limited
 from app.core.storage import StorageDep
 from app.db.session import SessionDep
 from app.jobs.dispatch import JobKind
@@ -56,7 +57,12 @@ UploadedFile = Annotated[
 ]
 
 
-@router.post("/upload", status_code=status.HTTP_201_CREATED, response_model=DocumentDetailResponse)
+@router.post(
+    "/upload",
+    status_code=status.HTTP_201_CREATED,
+    response_model=DocumentDetailResponse,
+    dependencies=[limited("upload")],
+)
 async def upload_document(
     service: ServiceDep,
     dispatcher: DispatcherDep,
@@ -78,6 +84,7 @@ async def upload_document(
     "/{document_id}/versions",
     status_code=status.HTTP_201_CREATED,
     response_model=DocumentDetailResponse,
+    dependencies=[limited("upload")],
 )
 async def add_document_version(
     document_id: uuid.UUID,
@@ -180,7 +187,11 @@ async def get_document_chunks(
     )
 
 
-@router.post("/{document_id}/chunks/preview", response_model=ChunkPreviewResponse)
+@router.post(
+    "/{document_id}/chunks/preview",
+    response_model=ChunkPreviewResponse,
+    dependencies=[limited("preview")],
+)
 async def preview_document_chunks(
     document_id: uuid.UUID,
     chunking: ChunkPreviewRequest,

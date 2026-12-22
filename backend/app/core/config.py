@@ -224,12 +224,45 @@ class Settings(BaseSettings):
     cleanup_seconds: float = Field(default=3600.0, gt=0, le=86400)
     cleanup_file_age_seconds: float = Field(default=86400.0, ge=3600, le=30 * 86400)
 
+    # Caching (Phase 16, TD-087), in Redis ("memory": this process only; "none": off).
+    cache_backend: Literal["redis", "memory", "none"] = "redis"
+    # Question vectors never go stale (the key holds the model version): keep them a week.
+    cache_query_embedding_ttl_seconds: float = Field(default=7 * 86400, gt=0, le=30 * 86400)
+    # Search results: invalidated by any change to the searched documents; expire anyway.
+    cache_retrieval_ttl_seconds: float = Field(default=600.0, gt=0, le=86400)
+    # Answers to exactly the same request (question, passages, history, settings).
+    cache_answers_enabled: bool = True
+    cache_answer_ttl_seconds: float = Field(default=3600.0, gt=0, le=7 * 86400)
+
+    # Rate limits (Phase 16, TD-088): "<count>/<second|minute|hour|day>" per group. Auth is
+    # counted per client address, the others per user. Remove a group to lift its limit.
+    rate_limit_enabled: bool = True
+    rate_limits: dict[str, str] = Field(
+        default_factory=lambda: {
+            "auth": "10/minute",
+            "upload": "30/minute",
+            "search": "120/minute",
+            "chat": "20/minute",
+            "preview": "20/minute",
+            "evaluation": "10/minute",
+        }
+    )
+
     @field_validator("jwt_secret_key")
     @classmethod
     def _secret_key_is_long_enough(cls, value: SecretStr) -> SecretStr:
         """An empty key is allowed (tools such as Alembic need no tokens); a short one is not."""
         if 0 < len(value.get_secret_value()) < 32:
             raise ValueError("must be at least 32 characters long")
+        return value
+
+    @field_validator("rate_limits")
+    @classmethod
+    def _rate_limits_are_valid(cls, value: dict[str, str]) -> dict[str, str]:
+        from app.core.ratelimit import parse_rule
+
+        for rule in value.values():
+            parse_rule(rule)
         return value
 
     @model_validator(mode="after")

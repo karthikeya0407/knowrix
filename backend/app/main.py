@@ -10,6 +10,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
+from app.cache.answers import AnswerCache
+from app.cache.embeddings import CachingEmbedder
+from app.cache.retrieval import RetrievalCache
+from app.cache.store import create_cache
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import configure_logging
@@ -18,6 +22,7 @@ from app.core.middleware import (
     BodySizeLimitMiddleware,
     RequestContextMiddleware,
 )
+from app.core.ratelimit import RateLimiter
 from app.core.storage import FileStorage, LocalFileStorage
 from app.db.interface import Database, attach_database
 from app.db.postgres import PostgresDatabase
@@ -58,6 +63,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     database = getattr(app.state, "database", None)
     if database is not None:
         await database.close()
+    for resource in (getattr(app.state, "cache", None), getattr(app.state, "rate_limiter", None)):
+        close = getattr(resource, "close", None)
+        if close is not None:
+            await close()
     logger.info("Shutting down %s", settings.app_name)
 
 
@@ -138,7 +147,31 @@ def create_app(
     app.state.storage = storage or LocalFileStorage(settings.upload_dir)
     # The embedding model from the settings. It is downloaded and loaded on first use, so
     # startup stays fast and the app starts even without network.
-    app.state.embedder = embedder or create_embedding_model(settings)
+    model = embedder or create_embedding_model(settings)
+    # Caching (TD-087): one store per app; question vectors, search results and answers.
+    app.state.cache = create_cache(settings.cache_backend, settings.redis_url())
+    caching = settings.cache_backend != "none"
+    app.state.embedder = (
+        CachingEmbedder(model, app.state.cache, settings.cache_query_embedding_ttl_seconds)
+        if caching
+        else model
+    )
+    app.state.retrieval_cache = (
+        RetrievalCache(app.state.cache, settings.cache_retrieval_ttl_seconds) if caching else None
+    )
+    app.state.answer_cache = (
+        AnswerCache(app.state.cache, settings.cache_answer_ttl_seconds) if caching else None
+    )
+    # Rate limits (TD-088): counted in Redis when the cache uses it, else in this process.
+    app.state.rate_limiter = (
+        RateLimiter(
+            settings.rate_limits,
+            "redis" if settings.cache_backend == "redis" else "memory",
+            settings.redis_url(),
+        )
+        if settings.rate_limit_enabled
+        else None
+    )
     # The reranking model (TD-082), likewise loaded on first use.
     app.state.reranker = reranker or create_reranker(settings)
     # The language model for answers (TD-083). It connects on the first answer, so the app
@@ -160,7 +193,8 @@ def create_app(
         app.state.database.session_factory,
         app.state.storage,
         settings,
-        embedder=app.state.embedder,
+        # Jobs and evaluation runs use the model itself: runs measure real work, uncached.
+        embedder=model,
         reranker=app.state.reranker,
         provider=app.state.llm_provider,
         judge=app.state.judge,

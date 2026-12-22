@@ -9,6 +9,7 @@ from functools import cache
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
+from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationError
@@ -23,6 +24,16 @@ ACCESS_TOKEN_TYPE = "access"  # noqa: S105
 def hash_password(password: str) -> str:
     """Turn a password into a one-way hash (it includes its own random salt)."""
     return _password_hasher.hash(password)
+
+
+async def hash_password_async(password: str) -> str:
+    """`hash_password` in a worker thread: hashing takes tens of milliseconds of CPU on
+    purpose, and must not hold up other requests on the event loop (KI-014)."""
+    return await run_in_threadpool(hash_password, password)
+
+
+async def verify_password_async(password_hash: str, password: str) -> bool:
+    return await run_in_threadpool(verify_password, password_hash, password)
 
 
 def verify_password(password_hash: str, password: str) -> bool:
