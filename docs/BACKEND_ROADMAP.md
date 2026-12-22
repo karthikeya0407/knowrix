@@ -15,10 +15,10 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 5 | Document Ingestion Pipeline | Multi-format parsing, cleaning, deduplication, provenance | Complete (approved 2026-12-08) |
 | 6 | Intelligent Chunking Engine | Configurable, measured chunking strategies | Complete (2026-12-20; the user then told Claude to carry on through the phases) |
 | 7 | Embedding Engine and Vector Storage | Versioned embeddings in pgvector | Complete (2026-12-20, built by Claude) |
-| 8 | Dense Retrieval Engine | Semantic search with Recall@K, Precision@K, MRR, NDCG@K | Not started |
-| 9 | Sparse Retrieval Engine | PostgreSQL full-text / BM25-style search | Not started |
-| 10 | Hybrid Retrieval and RRF | Benchmarked dense + sparse fusion | Not started |
-| 11 | Cross-Encoder Reranking | Reranking with measured quality and latency | Not started |
+| 8 | Dense Retrieval Engine | Semantic search with Recall@K, Precision@K, MRR, NDCG@K | Complete (2026-12-20, built by Claude) |
+| 9 | Sparse Retrieval Engine | PostgreSQL full-text / BM25-style search | Complete (2026-12-20, built by Claude) |
+| 10 | Hybrid Retrieval and RRF | Benchmarked dense + sparse fusion | Complete (2026-12-20, built by Claude) |
+| 11 | Cross-Encoder Reranking | Reranking with measured quality and latency | Complete (2026-12-21, built by Claude) |
 | 12 | Context Assembly and LLM Integration | Grounded, streamed answers with token and cost tracking | Built (2026-12-21, by Claude); real-model check pending (API key) |
 | 13 | Citation and Abstention Engine | Validated citations; abstains on weak evidence | Complete (2026-12-22, built by Claude); check on real answers pending |
 | 14 | Evaluation Backend | Golden datasets, retrieval and generation metrics | Not started |
