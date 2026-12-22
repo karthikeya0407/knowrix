@@ -184,7 +184,9 @@ def test_users_only_find_their_own_documents_and_administrators_find_all(
         client, owner["headers"], query="paid holiday", filters={"document_ids": [theirs]}
     )
     client.post(f"/test/admins/{other_email}")
-    admin = _search(client, other, query="paid holiday", top_k=20)["results"]
+    # Limited to the two documents: other tests in the same database add similar ones.
+    both = {"document_ids": [owner["holidays"], theirs]}
+    admin = _search(client, other, query="paid holiday", top_k=20, filters=both)["results"]
 
     assert {r["document_id"] for r in own} <= {owner["holidays"], owner["expenses"]}
     assert asked["results"] == []

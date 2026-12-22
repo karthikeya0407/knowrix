@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.cache.answers import AnswerCache
 from app.cache.retrieval import RetrievalCache
 from app.core.config import Settings
-from app.core.exceptions import NotFoundError, ServiceUnavailableError
+from app.core.exceptions import NotFoundError, ServiceUnavailableError, SpendingLimitError
 from app.embeddings.base import EmbeddingModel
 from app.generation.abstention import Abstention
 from app.generation.answer import CheckedAnswer
@@ -122,6 +122,7 @@ class ChatService:
     # --- answering ----------------------------------------------------------------------
 
     async def prepare(self, request: ChatRequest) -> Prepared:
+        await self._check_spending()
         conversations = ConversationRepository(self.session)
         if request.conversation_id is not None:
             conversation = await conversations.get_owned(request.conversation_id, self.user.id)
@@ -145,6 +146,22 @@ class ChatService:
             history,
         )
         return Prepared(conversation_id, prepared)
+
+    async def _check_spending(self) -> None:
+        """Refuse new answers once today's answers (UTC) have cost the user's daily limit."""
+        limit = self.settings.chat_daily_spend_limit_usd
+        if not limit:
+            return
+        now = datetime.now(UTC)
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        spent = await MessageRepository(self.session).spent_since(self.user.id, midnight)
+        if spent >= limit:
+            retry_after = int((midnight + timedelta(days=1) - now).total_seconds()) + 1
+            raise SpendingLimitError(
+                f"Your answers today have cost the daily limit (${limit:g}). "
+                "Try again tomorrow (UTC).",
+                retry_after,
+            )
 
     async def answer(self, prepared: Prepared) -> ChatResponse:
         started = time.perf_counter()

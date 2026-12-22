@@ -78,6 +78,24 @@ class UnsupportedFileTypeError(AppError):
     code = "unsupported_file_type"
 
 
+class QuotaExceededError(AppError):
+    """The user's storage quota would be exceeded (Phase 16)."""
+
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    code = "quota_exceeded"
+
+
+class SpendingLimitError(AppError):
+    """The user's answers have cost their daily limit (Phase 16)."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "spending_limit"
+
+    def __init__(self, message: str, retry_after: int) -> None:
+        super().__init__(message)
+        self.headers = {"Retry-After": str(retry_after)}
+
+
 class PayloadTooLargeError(AppError):
     status_code = status.HTTP_413_CONTENT_TOO_LARGE
     code = "payload_too_large"

@@ -234,6 +234,11 @@ class Settings(BaseSettings):
     cache_answers_enabled: bool = True
     cache_answer_ttl_seconds: float = Field(default=3600.0, gt=0, le=7 * 86400)
 
+    # Limits per user (Phase 16): the total size of all their stored files (every version),
+    # and what their answers may cost per day (UTC), in US dollars. 0 = no limit.
+    storage_quota_bytes: int = Field(default=1024**3, ge=0)
+    chat_daily_spend_limit_usd: float = Field(default=5.0, ge=0, le=10000)
+
     # Rate limits (Phase 16, TD-088): "<count>/<second|minute|hour|day>" per group. Auth is
     # counted per client address, the others per user. Remove a group to lift its limit.
     rate_limit_enabled: bool = True

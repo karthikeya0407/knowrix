@@ -18,7 +18,12 @@ from app.chunking.engine import SourceBlock, TextChunk, chunk_blocks
 from app.chunking.metrics import ChunkMetrics, measure
 from app.chunking.tokens import ApproximateTokenCounter, TokenCounter
 from app.core.config import Settings
-from app.core.exceptions import ConflictError, InvalidFileError, NotFoundError
+from app.core.exceptions import (
+    ConflictError,
+    InvalidFileError,
+    NotFoundError,
+    QuotaExceededError,
+)
 from app.core.files import STORED_EXTENSIONS, CheckedFile, check_file
 from app.core.storage import FileStorage
 from app.embeddings.base import ChunkingEmbedder, EmbeddingModel
@@ -139,6 +144,7 @@ class DocumentService:
         Returns the document and the ID of its queued processing job, which the caller starts.
         """
         checked = await self._check(upload)
+        await self._check_quota(checked.size)
         document = await self.documents.add(
             Document(
                 owner_id=self.user.id,
@@ -161,6 +167,7 @@ class DocumentService:
         """
         document = await self._get(document_id, for_update=True)
         checked = await self._check(upload)
+        await self._check_quota(checked.size)
         if checked.content_type != document.content_type:
             raise InvalidFileError("A new version must be the same type of file as the document.")
         if await self.versions.get_by_hash(document.id, checked.sha256) is not None:
@@ -345,6 +352,15 @@ class DocumentService:
         if version is None:  # every document is created with a version; never expected
             raise NotFoundError(NOT_FOUND)
         return version
+
+    async def _check_quota(self, size: int) -> None:
+        """Refuse a file that would take the user over their storage quota (Phase 16)."""
+        quota = self.settings.storage_quota_bytes
+        if quota and await self.versions.bytes_used(self.user.id) + size > quota:
+            raise QuotaExceededError(
+                f"Your storage is full (quota {quota / 1024**2:.0f} MB, every version counts). "
+                "Delete documents you no longer need."
+            )
 
     async def _check(self, upload: UploadFile) -> CheckedFile:
         # Reading and hashing the whole file runs in a worker thread, not on the event loop.

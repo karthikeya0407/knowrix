@@ -74,6 +74,15 @@ class DocumentVersionRepository(Repository[DocumentVersion]):
         )
         return await self.session.scalar(query) or 0
 
+    async def bytes_used(self, owner_id: uuid.UUID) -> int:
+        """The total size of every stored file (all versions) of the owner's documents."""
+        query = (
+            select(func.coalesce(func.sum(DocumentVersion.file_size_bytes), 0))
+            .join(Document, Document.id == DocumentVersion.document_id)
+            .where(Document.owner_id == owner_id)
+        )
+        return int(await self.session.scalar(query) or 0)
+
     async def get_by_hash(
         self, document_id: uuid.UUID, content_hash: str
     ) -> DocumentVersion | None:

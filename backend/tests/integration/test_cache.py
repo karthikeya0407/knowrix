@@ -23,9 +23,9 @@ pytestmark = pytest.mark.integration
 
 PASSWORD = "correct horse battery staple"
 API = "/api/v1"
-HOLIDAYS = "# Holidays\n\nEveryone gets 25 days of paid holiday each year.\n"
-EXPENSES = "# Expenses\n\nTravel costs are refunded within ten working days.\n"
-QUESTION = "How many days of paid holiday does everyone get?"
+HOLIDAYS = "# Vacation\n\nStaff receive 25 vacation days annually, booked in the planner.\n"
+EXPENSES = "# Mileage\n\nStaff vacation mileage is reimbursed within ten working days.\n"
+QUESTION = "How many vacation days do staff receive annually?"
 
 
 class CountingProvider(FakeLLMProvider):
