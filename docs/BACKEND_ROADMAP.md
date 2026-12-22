@@ -26,7 +26,7 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 16 | Caching and Performance Engineering | Measured p50/p95 latency, throughput, cost per query | Complete (2026-12-22, built by Claude) |
 | 17 | Observability and Monitoring | OpenTelemetry traces, Prometheus, Grafana | Complete (2026-12-22, built by Claude) |
 | 18 | Security and Reliability Testing | Security and reliability test report | Complete (2026-12-23, built by Claude) |
-| 19 | API Testing and Automated Quality Gates | GitHub Actions with required tests | Complete (2026-12-23, built by Claude); required checks wait for the user (KI-087) |
+| 19 | API Testing and Automated Quality Gates | GitHub Actions with required tests | Complete (2026-12-23, built by Claude); `main` protected by six required checks |
 | 20 | Production Deployment and Final Audit | Deployable, documented, reviewed backend | Not started |
 
 ## Phase 1 scope (delivered)
@@ -238,8 +238,8 @@ Report: [phase-reports/BACKEND_PHASE_18_REPORT.md](phase-reports/BACKEND_PHASE_1
 GitHub Actions on every push and pull request: lint, unit and integration tests (pgvector
 service, two parallel groups), coverage of at least 88%, dependency audit; an evaluation
 regression gate when retrieval or generation changes, against a committed baseline; the API
-contract snapshot; an end-to-end journey test (TD-091). Requiring the checks before merging
-waits for the user to enable branch protection (KI-087).
+contract snapshot; an end-to-end journey test (TD-091). Branch protection on `main` requires
+the six CI checks before merging.
 Report: [phase-reports/BACKEND_PHASE_19_REPORT.md](phase-reports/BACKEND_PHASE_19_REPORT.md).
 
 ## Phase 20 preview
