@@ -4,7 +4,7 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 12 (Context Assembly and LLM Integration) is built: a tested
+> **Status:** Backend Phase 13 (Citation and Abstention Engine) is built: a tested
 > FastAPI backend on PostgreSQL + pgvector with registration, login, roles, document upload
 > and versioning with ownership checks, background reading of PDF, Word, HTML, Markdown and
 > text files into clean text blocks that remember their page and section, chunking with four
@@ -15,7 +15,9 @@ questions, and get answers that are grounded in those documents, with citations,
 > (`POST /api/v1/search/retrieve`), measured on 70 evaluation questions: hybrid finds the most
 > evidence (recall@10 0.89 against 0.80) and reranking puts it higher (MRR +0.04); and answers
 > with verified citations from Claude (`POST /api/v1/chat`, streaming available), tested with a
-> stand-in model while the API key is pending. See
+> stand-in model while the API key is pending. When the evidence is too weak Knowrix says so
+> instead of answering: on held-out questions it stops 83% of unanswerable ones and wrongly
+> stops 6% of answerable ones. See
 > [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do

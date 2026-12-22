@@ -163,6 +163,15 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Cost control | `max_tokens` capped (16,000), no model call when nothing was retrieved, cost recorded per answer; no per-user spending limit yet (Phase 16) | settings, `ChatService` | `test_answers_say_when_they_are_not_found_unsupported_or_refused` (no call without context) |
 | Supply chain | One new dependency, `anthropic` 2.23.0 from PyPI (Anthropic's official SDK), with `jiter` (compiled), `docstring-parser`, `sniffio`; `jiter` was run under Smart App Control before use; pinned in `uv.lock` | `pyproject.toml`, `uv.lock` | import and parse test |
 
+### Added in Backend Phase 13 (evidence and abstention)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Unsupported answers | Weak evidence stops the answer before the model is asked; a draft without one valid citation is withheld | `abstention.py`, `ChatService` | `test_weak_evidence_is_withheld_without_asking_the_model`, `test_an_answer_without_one_valid_citation_is_withheld` |
+| Withheld drafts | Kept only in the message's metadata, in no response | `ChatService._finish` | the same test (absent from the answer and the message list) |
+| Ownership | "Your documents never mention …" looks only at documents the caller may search, so it reveals nothing about other users' documents | `EvidenceRepository.unknown_terms` (`search_scope.searchable`) | code review; the shared scope is tested with search |
+| Privacy | Logs gained the evidence level, abstention reason and number of conflicts; no words | `ChatService` | live check: question words absent from the log |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:

@@ -1160,6 +1160,39 @@ only with a new entry that explains the reason and the migration impact.
   citations and errors); a local open model (much weaker at grounded answers, slow on this
   CPU, and Smart App Control risks).
 
+## TD-084: Abstention from measured evidence, before and after the model
+
+- **Date:** 2026-12-22 (Phase 13)
+- **Decision (before the model):** the best retrieved chunk's cross-encoder score decides how
+  strong the evidence is, with cut-offs per reranking model
+  (`KNOWRIX_EVIDENCE_THRESHOLDS`; int8 MiniLM-L-6: `abstain_below` −4, `weak_below` −1). Below
+  −4 the model is not asked. From −4 to −1 it is not asked either if a content word of the
+  question occurs in none of the documents the caller may search; otherwise the answer is
+  given and marked as weakly supported. A reranker without cut-offs is `unmeasured` and never
+  withholds an answer.
+- **Decision (after the model):** an answer without a single valid citation is replaced by the
+  "not found" sentence and a reason; the draft stays in `messages.generation_metadata`, never
+  in a response. Partly cited answers are still shown with their uncited parts marked (TD-083).
+  Every abstention has a `reason`: `no_results`, `low_relevance`, `unknown_terms`,
+  `model_not_found`, `no_valid_citations`, `refused`.
+- **Decision (conflicts):** sentences of different documents that share most of their content
+  words are compared; different amounts of the same unit, or one being negated, is reported as
+  "may disagree", with both sentences and the newer source. No model is involved. The prompt
+  (`answer-v2`) also gives each document's upload date and asks Claude to name the newer one.
+- **Decision (outdated information):** search already reads only each document's newest version.
+  In addition, sources older than `KNOWRIX_CHAT_STALE_AFTER_DAYS` (365) are marked `stale`, and
+  the citations of saved answers say whether their source is `current`, `superseded` or
+  `deleted`. Each citation keeps the sentence around its quote (`passage`, migration
+  `9c12ae2e48ac`).
+- **Why:** the master instruction forbids relying on the model's own confidence. The score is
+  local, free and measurable (EXPERIMENT_LOG EXP-J-1): on held-out questions it stops 83% of
+  unanswerable questions and wrongly stops 6% of answerable ones, and each stopped question
+  also saves a paid model call.
+- **Alternatives:** the share of question words found in the context as a second cut-off
+  (rejected: it stops as many unanswerable questions as the chosen rule, 87%, but twice as
+  many answerable ones, 9% against 4%, because paraphrased questions often miss words); asking the model to rate the evidence (self-reported, costs a call); a language
+  inference model for conflicts (more accurate, another model to run on this CPU; KI-063).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |

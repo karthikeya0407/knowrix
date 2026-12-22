@@ -19,8 +19,8 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 9 | Sparse Retrieval Engine | PostgreSQL full-text / BM25-style search | Not started |
 | 10 | Hybrid Retrieval and RRF | Benchmarked dense + sparse fusion | Not started |
 | 11 | Cross-Encoder Reranking | Reranking with measured quality and latency | Not started |
-| 12 | Context Assembly and LLM Integration | Grounded, streamed answers with token and cost tracking | Not started |
-| 13 | Citation and Abstention Engine | Validated citations; abstains on weak evidence | Not started |
+| 12 | Context Assembly and LLM Integration | Grounded, streamed answers with token and cost tracking | Built (2026-12-21, by Claude); real-model check pending (API key) |
+| 13 | Citation and Abstention Engine | Validated citations; abstains on weak evidence | Complete (2026-12-22, built by Claude); check on real answers pending |
 | 14 | Evaluation Backend | Golden datasets, retrieval and generation metrics | Not started |
 | 15 | Background Processing and Job Management | Celery + Redis jobs with retries and status | Not started |
 | 16 | Caching and Performance Engineering | Measured p50/p95 latency, throughput, cost per query | Not started |
@@ -171,19 +171,23 @@ tests (342 in total); documentation. **Waiting for the user's API key:** the fir
 answers, their cost and latency, and Experiment I (KNOWN_ISSUES KI-057).
 Report: [phase-reports/BACKEND_PHASE_12_REPORT.md](phase-reports/BACKEND_PHASE_12_REPORT.md).
 
-## Phase 13 preview
+## Phase 13 scope (delivered; real answers pending)
 
-- **Builds on Phase 12:** checked answers with statuses, verified citations with positions, and
-  `uncertainty` (supported share, unsupported segments); reranker scores for every source.
-- **New (master instruction):** a citation and abstention engine: citation-to-claim mapping,
-  evidence sufficiency checks before generation (abstain without calling the model when the
-  best evidence is too weak), abstention after generation (unsupported answers withheld or
-  flagged), and responses that say clearly why Knowrix cannot answer reliably.
-- **Must be measured, not assumed:** Experiment J (abstention on and off) on answerable and
-  unanswerable questions; thresholds from the reranker-score distributions of the question
-  sets (KI-056); false-abstention and false-answer rates.
-- **Can be built now:** sufficiency checks and thresholds use retrieval scores (local, free);
-  measuring abstention on real answers needs the API key.
+Evidence check before generation with measured cut-offs, abstention with reasons before and
+after the model, conflict hints between sources, upload dates and stale, superseded or deleted
+sources, citation passages (migration `9c12ae2e48ac`, TD-084); 30 unanswerable questions and
+EXP-J-1; 31 new tests (373 in total); documentation. How well Claude itself recognises
+unanswerable questions is measured once the API key exists (KNOWN_ISSUES KI-057).
+Report: [phase-reports/BACKEND_PHASE_13_REPORT.md](phase-reports/BACKEND_PHASE_13_REPORT.md).
+
+## Phase 14 preview
+
+- **Goal (master instruction):** an independent evaluation framework: versioned golden datasets,
+  evaluation runs with stored results, benchmark comparisons, retrieval and generation metrics.
+- **Builds on:** three question sets (100 questions), the retrieval metrics, the experiment
+  scripts, and the evaluation tables of the initial schema.
+- **Can be built now:** datasets, runs, storage, comparisons and all retrieval metrics.
+  Generation metrics can be built and tested with the stand-in; real scores need the API key.
 
 ## Required experiments
 

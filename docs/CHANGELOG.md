@@ -160,6 +160,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `messages`; positions on `citations`.
 - 2026-12-21: Settings `KNOWRIX_LLM_*`, `KNOWRIX_ANTHROPIC_API_KEY`, `KNOWRIX_CHAT_*`;
   `backend/scripts/set_anthropic_key.ps1` saves the key from a hidden prompt.
+- 2026-12-22: Abstention (TD-084): `app/generation/evidence.py`, `abstention.py`,
+  `conflicts.py`, `app/repositories/evidence.py`; answers carry `evidence`, `abstention` and
+  `conflicts`, sources `uploaded_at` and `stale`, citations `passage` and `source_status`.
+- 2026-12-22: Migration `9c12ae2e48ac` (`citations.passage`); settings `KNOWRIX_EVIDENCE_*`,
+  `KNOWRIX_CHAT_WITHHOLD_UNCITED`, `KNOWRIX_CHAT_STALE_AFTER_DAYS`.
+- 2026-12-22: 30 unanswerable questions (`knowrix_unanswerable_v1.json`) and
+  `experiments/abstention_thresholds.py` (EXP-J-1).
 
 ### Changed
 
@@ -214,6 +221,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`uploaded_corpus`); search responses may carry `fusion` and results `sources`.
 - 2026-12-21: `fusion_settings`, `search_filters` and `model_errors_become_503` in
   `app/services/search.py` are shared with the chat service.
+- 2026-12-22: Prompt `answer-v2` (upload dates, name the newer source). An answer without a
+  valid citation is now `not_found` instead of `unverified`; `stop_reason` `no_context` became
+  `not_asked`.
+- 2026-12-22: Test databases can be suffixed, so test groups can run side by side.
 
 ### Fixed
 

@@ -1,14 +1,13 @@
 # Project Status
 
-_Last updated: 2026-12-21_
+_Last updated: 2026-12-22_
 
 ## Current phase
 
-**Backend Phase 12: Context Assembly and LLM Integration**: built and tested with a stand-in
-model (2026-12-21); the first real answers wait for the user's Anthropic API key. Report:
-[phase-reports/BACKEND_PHASE_12_REPORT.md](phase-reports/BACKEND_PHASE_12_REPORT.md).
-**Next: Backend Phase 13 (Citation and Abstention Engine)**, continued without the key on the
-user's instruction (2026-12-21); the real-model check is done whenever the key is saved.
+**Backend Phase 13: Citation and Abstention Engine**: complete (2026-12-22). Report:
+[phase-reports/BACKEND_PHASE_13_REPORT.md](phase-reports/BACKEND_PHASE_13_REPORT.md).
+**Next: Backend Phase 14 (Evaluation Backend).** Still open from Phase 12: the first real
+answers wait for the user's Anthropic API key (KNOWN_ISSUES KI-057).
 
 **Working mode since 2026-12-20:** the user told Claude to complete every phase itself
 ("COMPLETE ALL PHASES BY YOUR OWN … COMPLETE EVERY MINUTE STEP OF THE PROJECT BY YOUR
@@ -37,6 +36,19 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 10: Hybrid Retrieval and RRF | Complete (2026-12-20, built by Claude) |
 | Backend Phase 11: Cross-Encoder Reranking | Complete (2026-12-21, built by Claude) |
 | Backend Phase 12: Context Assembly and LLM Integration | Built (2026-12-21, by Claude); real-model check pending (API key) |
+| Backend Phase 13: Citation and Abstention Engine | Complete (2026-12-22, built by Claude); check on real answers pending (API key) |
+
+## Backend Phase 13 checklist
+
+Started 2026-12-21, finished 2026-12-22, built by Claude. Decision: TECHNICAL_DECISIONS TD-084.
+
+- [x] 30 unanswerable questions; EXP-J-1: cut-offs, held-out check, conflict check
+- [x] Evidence check, abstention before and after the model, conflicts, dates, passages
+- [x] Migration `9c12ae2e48ac`; upgrade, downgrade, upgrade; `alembic check` clean
+- [x] 31 new tests; **373 passed**; Ruff clean
+- [x] Live check with the stand-in model; code committed (`e90a2cf`)
+- [x] Documentation and the Phase 13 report
+- [ ] With the API key: how often Claude answers the unanswerable questions that pass the check
 
 ## Backend Phase 12 checklist
 

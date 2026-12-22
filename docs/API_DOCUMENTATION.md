@@ -890,7 +890,8 @@ The question goes through the retrieval step (`POST /search/retrieve`: hybrid se
 reranking over the newest version of your ready documents); the best chunks within a token
 budget are given to Claude, one document per chunk, with citations enabled. Claude answers
 only from them and cites the sentences it uses; Knowrix checks every citation again and marks
-any statement without one as unsupported.
+any statement without one as unsupported. When the evidence is too weak, the answer says so
+instead, and why (`abstention`, Phase 13, TD-084).
 
 **Request:**
 
@@ -914,7 +915,8 @@ Unknown fields are refused (422): the model, temperature or prompt cannot be cho
 
 **200 OK** (a real response from the Phase 12 live check, **made with the stand-in model**
 `fake-llm-v1`, which cites the first sentence of the best chunk; Claude writes real answers
-the same way once a key is set, KNOWN_ISSUES KI-057):
+the same way once a key is set, KNOWN_ISSUES KI-057). The Phase 13 fields are described below
+it:
 
 ```json
 {
@@ -953,15 +955,53 @@ the same way once a key is set, KNOWN_ISSUES KI-057):
   "stop_reason": "end_turn",
   "usage": {"input_tokens": 289, "output_tokens": 25, "cache_read_tokens": 0, "cache_write_tokens": 0},
   "cost_usd": null,
-  "prompt_version": "answer-v1",
+  "prompt_version": "answer-v2",
   "timings_ms": {"retrieval": 223.57, "generation": 0.25, "total": 223.82}
 }
 ```
 
+**Added in Phase 13** (values from the live check with two holiday policies):
+
+```json
+{
+  "evidence": {
+    "level": "sufficient", "top_score": 9.0147,
+    "scorer": "knowrix/ms-marco-MiniLM-L-6-v2-int8",
+    "thresholds": {"abstain_below": -4.0, "weak_below": -1.0},
+    "term_coverage": 1.0, "missing_terms": [], "unknown_terms": []
+  },
+  "abstention": null,
+  "conflicts": [
+    {
+      "kind": "different_values",
+      "first": {"source": 1, "document_id": "…", "document_title": "policy-old", "sentence": "Every employee gets 25 days of paid holiday each year.", "uploaded_at": "…"},
+      "second": {"source": 2, "document_id": "…", "document_title": "policy-new", "sentence": "Every employee gets 30 days of paid holiday each year.", "uploaded_at": "…"},
+      "newer_source": 2
+    }
+  ]
+}
+```
+
+- `evidence.level`, measured before the model is asked: `none`, `insufficient` (the model is not
+  asked), `weak` (answered with a note, unless `unknown_terms` is not empty), `sufficient`, or
+  `unmeasured` (no cut-offs for the reranker in use).
+- `abstention`: `null`, or `{"reason", "detail"}`. Without asking the model (`stop_reason`
+  `not_asked`, cost 0): `no_results`, `low_relevance`, `unknown_terms` (a word of the question
+  is in none of your documents). Afterwards: `model_not_found`, `no_valid_citations` (a draft
+  was written but none of its citations could be verified; the draft is not returned),
+  `refused`.
+- `conflicts`: pairs of sources that **may** disagree (`different_values` or `negation`), found
+  by comparing sentences; not proof (KNOWN_ISSUES KI-063). `newer_source` is the more recently
+  uploaded one, or `null`.
+- `sources[]` also have `uploaded_at` and `stale` (older than `KNOWRIX_CHAT_STALE_AFTER_DAYS`);
+  `citations[]` also have `passage` (the sentence around the quote) and `source_status`
+  (`current`, `superseded` by a newer version, or `deleted`; it can change when messages are
+  read later). `uncertainty` also has `evidence_level`, `conflicts`, `stale_sources`, and notes
+  in plain words.
 - `status`: `answered` (every claim cited), `partially_supported` (at least one claim without a
-  citation: listed in `uncertainty.unsupported_segments`), `unverified` (no valid citation),
-  `not_found` (the documents do not answer it, or nothing matched; then the model is not even
-  asked), `refused` (the model declined; `answer` is empty).
+  citation: listed in `uncertainty.unsupported_segments`), `not_found` (no answer: see
+  `abstention`), `refused` (the model declined; `answer` is empty), and `unverified` (no valid
+  citation; only with `KNOWRIX_CHAT_WITHHOLD_UNCITED=false`).
 - `segments` split the answer as the model wrote it; `supported: false` text is not backed by a
   citation and must not be shown as verified. A short connecting phrase ("According to your
   documents,") is not counted as a claim.
@@ -984,6 +1024,9 @@ the same way once a key is set, KNOWN_ISSUES KI-057):
 | `citation` | `{"source": <number in sources>, "quote": "…"}`: a citation for the text just written |
 | `done` | the complete checked response, exactly as with `stream: false` |
 | `error` | `{"code": "service_unavailable", "message": "Answers are not available right now. Try again later."}`; nothing is saved |
+
+Streamed text is provisional: the answer is checked when it is complete, and `done` may replace
+it (`abstention.reason` `no_valid_citations`). Show the `answer` in `done` as the final text.
 
 Errors found before the answer starts (an unknown conversation, search unavailable) are normal
 JSON errors also when streaming was asked for.
@@ -1009,7 +1052,7 @@ yours.
 
 The questions and answers in order. Query: `limit` 1–100 (50), `offset`. Each item: `id`,
 `role` (`user` / `assistant`), `content`, `created_at`, and for answers `status`, `model`,
-`usage`, `cost_usd` and `citations` (as above; a citation keeps its quote and document details
+`usage`, `cost_usd`, `abstention` and `citations` (as above; a citation keeps its quote and document details
 even after the document is deleted, with `chunk_id: null`). **404** if it is not yours.
 
 ## Endpoints

@@ -35,7 +35,7 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 | G | RRF parameters | Run: RRF k, candidates, weights and min-max weighting (EXP-G-1) |
 | H | Reranking candidate sizes | Run: 10, 20, 30, 40 candidates (EXP-H-1, with EXP-C-1) |
 | I | Context token budgets | Waiting for the API key (KI-057): planned on both question sets, measured by cited evidence, status, tokens, cost and latency |
-| J | Abstention enabled vs disabled | Not run |
+| J | Abstention enabled vs disabled | Run: evidence cut-offs, held-out check, conflict check (EXP-J-1); with real answers once the key exists |
 
 ## Results
 
@@ -594,3 +594,66 @@ Cells: recall@1 / recall@10 / MRR / NDCG@10.
     candidates came from a new upload (HNSW variation, KI-053).
 - **Conclusion:** **MiniLM-L-6 int8, 10 candidates** (TD-082): most of the gain for ~0.37 s.
   MiniLM-L-12 is the upgrade when ~1.2 s is acceptable or the hardware is faster (KI-054).
+
+## EXP-J-1: When to withhold an answer, and spotting conflicts
+
+- **Date:** 2026-12-21 to 2026-12-22 (run by Claude)
+- **Phase:** Backend Phase 13
+- **Git commit:** code `e90a2cf` (`backend/experiments/abstention_thresholds.py`); corpus `f0aabfe`
+- **Dataset versions:** `knowrix-docs-retrieval` v1 (45) and `knowrix-docs-keywords` v1 (25),
+  answerable; `knowrix-docs-unanswerable` v1 (30, new: 15 off-topic, 15 in the project's own
+  vocabulary).
+- **Question:** which measurable signal separates questions the documents answer from those
+  they do not, and what does abstaining cost?
+- **Method:** every question through `POST /search/retrieve` (hybrid, int8 MiniLM-L-6 over 10
+  candidates, top 8) and the production context selection (3,000 tokens). Three groups:
+  answerable with the evidence in the context (67), answerable but missed by retrieval (3), and
+  unanswerable (30). Withholding is a mistake only in the first group. The language model is
+  not needed. The final rule was then checked through `POST /chat` with the stand-in model.
+
+**Best reranker score per group**
+
+| Group | min | 10th pct | median | 90th pct | max |
+|---|---|---|---|---|---|
+| answerable, found | −6.54 | −0.60 | 3.01 | 5.76 | 8.51 |
+| answerable, missed | −3.51 | −3.51 | −2.53 | −2.38 | −2.38 |
+| unanswerable | −11.27 | −11.05 | −9.02 | −1.34 | 2.22 |
+
+**Share withheld, by rule**
+
+| Rule | answerable, found (mistakes) | answerable, missed | unanswerable |
+|---|---|---|---|
+| no abstention | 0% | 0% | 0% |
+| score < −6 | 1% | 0% | 63% |
+| score < −4 | 4% | 0% | 77% |
+| score < −2 | 7% | 100% | 87% |
+| score < 0 | 15% | 100% | 93% |
+| score < −4 or under 60% of the question's words in the context | 9% | 0% | 87% |
+| **score < −4, or < −1 with a word no document mentions (chosen)** | **4% (3 of 67)** | **67% (2 of 3)** | **87% (26 of 30)** |
+
+**Held-out check:** the rule above was chosen on the questions it is scored on. Choosing both
+cut-offs on 80% of the questions (at most 5% mistakes) and scoring the other 20%, 5 folds
+repeated 20 times: **6.1% mistakes, 83.5% of unanswerable questions withheld**. The upper
+cut-off was −1 in 97 of 100 repeats; the lower one varied (−7 in 56, −4 in 20), so −4 is not a
+sharp optimum. Expect the held-out figures, not the in-sample ones.
+
+**Production path:** `POST /chat` gave the same outcome counts: answerable 64 answered and 3
+`low_relevance`; unanswerable 23 `low_relevance`, 3 `unknown_terms`, 4 passed to the model.
+
+**Conflict check** (answers on the 67 answerable questions with at least one report; the
+documents are mostly consistent, so nearly all are false alarms)
+
+| Rule | Answers flagged |
+|---|---|
+| similar sentences with any different numbers | 48 |
+| different amounts of the same unit | 8 |
+| the same, ignoring numbers after labels such as "Phase" (chosen) | 7 |
+
+On 12 contradictions written by hand it found 8 (7 before sums of money were added after
+seeing the misses, so 8 is slightly flattering).
+
+- **Conclusion:** the reranker's score separates the groups well. The chosen rule is the default
+  (TECHNICAL_DECISIONS TD-084).
+- **Limits:** 100 questions, one corpus, one author (KNOWN_ISSUES KI-062). Two of the 15
+  near-domain questions that pass share all their words with the documents; only the language
+  model can recognise those. Whether it does is unmeasured until the API key exists (KI-057).

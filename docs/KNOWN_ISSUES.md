@@ -554,7 +554,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-056: Reranker scores are not calibrated either
 
-- **Status:** Accepted
+- **Status:** Fixed for answers (Phase 13, TD-084): cut-offs measured in EXP-J-1. Search results
+  are still never dropped by score.
 - **Detail:** the ms-marco models give unbounded scores (here +3.1 for the answer, −11.4 for
   an unrelated chunk). They separate relevant from irrelevant better than search scores, but
   no threshold has been measured, so no result is dropped by score.
@@ -584,7 +585,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-059: "Not found" is recognised by a fixed sentence
 
-- **Status:** Open, until Phase 13
+- **Status:** Fixed (Phase 13, TD-084): a differently worded refusal has no valid citation, so
+  it is withheld as `no_valid_citations`
 - **Detail:** the prompt gives the model an exact sentence for "the documents do not answer
   this"; the checker looks for it at the start of the answer. A differently worded refusal is
   classed by its citations instead (usually `unverified`).
@@ -606,6 +608,45 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   right as that list; a model missing from it records no cost.
 - **Fix:** update the setting when prices change; Phase 17 (monitoring) can compare with the
   Console's usage reports.
+
+## Evidence and abstention (Backend Phase 13)
+
+### KI-062: Abstention cut-offs come from one small set of questions
+
+- **Status:** Open
+- **Detail:** −4 and −1 were chosen on 100 questions about one set of documents (Knowrix's own
+  docs), all written by Claude. On those questions they stop 26 of 30 unanswerable questions
+  and wrongly stop 3 of 67 answerable ones; on held-out questions 83% and 6%. Other documents
+  can behave differently. The four that slip through use words the documents contain ("Which
+  version of Redis…"), or score high; there the model's own "not found" and the citation check
+  are the remaining safeguards, not yet measured with the real model (KI-057).
+- **Fix:** more questions on other documents and real answers in Phase 14; the cut-offs are
+  settings.
+
+### KI-063: The conflict check misses some conflicts and raises some false alarms
+
+- **Status:** Accepted
+- **Detail:** it flags 7 of 67 answers on the project's own documents, mostly measurements from
+  different phases that do not contradict each other. It found 8 of 12 hand-written
+  contradictions; it misses different units (2 years / 12 months), opposites ("open" /
+  "closed"), names, and sentences worded very differently. Hence the wording "may disagree".
+- **Fix:** Claude is also asked to point out disagreements (unmeasured until the key exists); a
+  language inference model could replace the rules if Phase 14 shows the need.
+
+### KI-064: Streamed text can be withdrawn at the end
+
+- **Status:** Accepted
+- **Detail:** an answer can only be checked once it is complete. While streaming, the reader may
+  see text that the final `done` event replaces with "not found" (`no_valid_citations`).
+- **Fix:** clients must show the `done` event's `answer` as the final text; the frontend will.
+
+### KI-065: Questions in other languages than English are likely to be withheld
+
+- **Status:** Open
+- **Detail:** the embedding model, the reranker, keyword search and the word check are made for
+  English. A question in another language should score low even when a document answers it.
+  Not measured.
+- **Fix:** multilingual models with their own cut-offs, if other languages are needed.
 
 ## Bugs
 

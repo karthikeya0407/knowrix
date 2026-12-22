@@ -1,6 +1,6 @@
 # Backend Architecture
 
-_Version 12.0, Backend Phase 12 (2026-12-21). The system-wide target design is in
+_Version 13.0, Backend Phase 13 (2026-12-22). The system-wide target design is in
 [ARCHITECTURE.md](ARCHITECTURE.md); this document describes the backend as built._
 
 ## Layers
@@ -128,9 +128,12 @@ backend/
 │       └── evaluation.py           # question sets, evidence located in the text, relevance by overlap, scoring
 │   └── generation/                 # answers from the retrieved chunks (no web framework, no database)
 │       ├── context.py              # select_context: deduplicate, keep the reranker's order, token budget
-│       ├── prompts.py              # SYSTEM_PROMPT (answer-v1), one citable document per chunk, build_messages
+│       ├── prompts.py              # SYSTEM_PROMPT (answer-v2), one citable document per chunk, build_messages
 │       ├── providers.py            # LLMProvider: AnthropicProvider (SDK, streaming, fallback), FakeLLMProvider, errors
-│       ├── answer.py               # check_answer: verify citations, segments, unsupported claims, status
+│       ├── answer.py               # check_answer: verify citations, segments, unsupported claims, status, passages
+│       ├── evidence.py             # assess_evidence: reranker-score cut-offs, question words found
+│       ├── abstention.py           # when to say "not found", before and after the model, with the reason
+│       ├── conflicts.py            # find_conflicts: sources that may disagree (amounts, negation)
 │       └── cost.py                 # answer_cost from KNOWRIX_LLM_PRICES
 ├── alembic/
 │   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows; ignores ix_embeddings_hnsw_*
@@ -138,7 +141,8 @@ backend/
 │   └── versions/                   # 5d4173b6cd21 (initial schema), 839f67df9b62 (refresh tokens, roles),
 │                                   # 5ae1e4bc35c6 (document blocks), 72fe9ed984fc (embedding indexes),
 │                                   # 1e74b5a864ca (chunk search vectors: functions, column, GIN index),
-│                                   # 2b4cc2151ef0 (answer cost, cache tokens, metadata; citation positions)
+│                                   # 2b4cc2151ef0 (answer cost, cache tokens, metadata; citation positions),
+│                                   # 9c12ae2e48ac (citation passages)
 ├── alembic.ini                     # Alembic settings (no database URL), Ruff post-write hooks
 ├── tests/
 │   ├── conftest.py                 # settings, database (fake), app, client fixtures
@@ -487,7 +491,7 @@ POST /search/retrieve ─► RetrieveRequest (fusion and rerank overrides) ─�
 | `QUANTIZED_MODELS` | Registers the int8 ONNX files of the ms-marco MiniLM models with fastembed |
 | `RerankedRetriever` | Candidate generation, scoring, ranking and top-N selection in one place; Phase 12 calls it for answers |
 
-## Answers (Phase 12)
+## Answers (Phases 12 and 13)
 
 ```
 POST /chat ─► ChatRequest ─► ChatService.prepare
@@ -495,12 +499,19 @@ POST /chat ─► ChatRequest ─► ChatService.prepare
    ├─► history: last KNOWRIX_CHAT_HISTORY_TURNS exchanges, as plain text
    ├─► RerankedRetriever (TD-082): top KNOWRIX_CHAT_RETRIEVAL_TOP_K chunks
    ├─► select_context: dedupe, best first, ≤ KNOWRIX_CHAT_CONTEXT_TOKENS
+   ├─► upload dates of the sources (EvidenceRepository)
+   ├─► assess_evidence: best reranker score against the model's cut-offs (TD-084)
+   │     weak ─► question words that no searchable document contains?
+   ├─► before_generation: no results / low relevance / unknown words ─► model not asked
+   ├─► find_conflicts between the sources
    └─► LLMRequest: SYSTEM_PROMPT + history + one citable document per chunk + question
  ─► answer (JSON)            or  stream (Server-Sent Events)
-   provider.stream ─► TextDelta / CitationDelta / Completed  (no chunks: model not called)
+   provider.stream ─► TextDelta / CitationDelta / Completed  (abstained: model not called)
    ─► check_answer: verify citations, segments, unsupported claims, status
+   ─► after_generation: no valid citation ─► "not found", the draft kept in the metadata
    ─► answer_cost ─► save question, answer, citations (stream: its own session, TD-078)
-   ─► ChatResponse (status, answer, segments, citations, sources, uncertainty, usage, cost)
+   ─► ChatResponse (status, answer, segments, citations, sources, uncertainty,
+                   evidence, abstention, conflicts, usage, cost)
 ```
 
 | Piece | Role |
@@ -508,6 +519,9 @@ POST /chat ─► ChatRequest ─► ChatService.prepare
 | `LLMProvider` | One interface: `AnthropicProvider` (Claude through the SDK) or `FakeLLMProvider` (tests, no key); held per process in `app.state.llm_provider` |
 | Citations API | Each chunk is its own document; cited character ranges map to the document version's text by adding the chunk's start (TD-083) |
 | `check_answer` | Nothing unsupported is shown as verified: every citation re-checked, uncited claims listed |
+| `assess_evidence`, `abstention.py` | The decision not to answer rests on measured scores, not on the model's opinion; every abstention has a reason (TD-084) |
+| `find_conflicts` | A cheap hint that sources may disagree, with the newer one named; no model involved |
+| `EvidenceRepository` | Words no document mentions (same scope as search), upload dates, superseded chunks |
 | `generation_metadata` | Everything needed to explain or reproduce an answer: status, prompt version, sources, retrieval settings, uncertainty, timings |
 
 ## Configuration
@@ -574,6 +588,10 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_CHAT_RETRIEVAL_TOP_K` | `8` | 1 – 20 chunks considered for context |
 | `KNOWRIX_CHAT_CONTEXT_TOKENS` | `3000` | 200 – 50,000 approximate tokens of context |
 | `KNOWRIX_CHAT_HISTORY_TURNS` | `3` | 0 – 10 earlier exchanges sent with a follow-up |
+| `KNOWRIX_EVIDENCE_ABSTENTION_ENABLED` | `true` | withhold answers when the evidence is too weak (TD-084) |
+| `KNOWRIX_EVIDENCE_THRESHOLDS` | −4 / −1 for the default reranker | JSON: reranking model → `abstain_below`, `weak_below` (checked at startup) |
+| `KNOWRIX_CHAT_WITHHOLD_UNCITED` | `true` | replace an answer without any valid citation by "not found" |
+| `KNOWRIX_CHAT_STALE_AFTER_DAYS` | `365` | 1 – 36,500: older sources are marked `stale` |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 

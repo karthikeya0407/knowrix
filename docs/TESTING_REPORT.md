@@ -675,6 +675,32 @@ stub of the SDK.
 **Changed tests:** both conftests now choose the stand-in language model (no network, no
 cost). 20 new tests, 342 in total; all 322 earlier tests still pass.
 
+## Backend Phase 13 results
+
+Same environment as Phase 12; no new dependency. Built, run and checked by Claude; no request
+reached the real model (KNOWN_ISSUES KI-057).
+
+| Run | Result |
+|---|---|
+| 2026-12-21, existing tests against the new code | 1 failed (it expected prompt `answer-v1`; now compares with `PROMPT_VERSION`), then **342 passed** |
+| 2026-12-21, new integration tests, first run | 2 failed, 6 passed: the tests assumed one chunk per document. Fixed in the tests |
+| 2026-12-22, full suite with PostgreSQL stopped | 248 passed, 125 skipped: **not counted**; Docker was started and the suite run again |
+| 2026-12-22, live check | found a bug: a quote ending its sentence pulled the next sentence into `passage`. Fixed, with a test |
+| 2026-12-22, full suite | **373 passed, 0 failed, 0 skipped** (125 against PostgreSQL) |
+| 2026-12-22, migration `9c12ae2e48ac` | upgrade, downgrade, upgrade on a temporary database; `alembic check` clean |
+| 2026-12-22, live check (stand-in model, real reranker) | contradiction between two policies reported with the newer source; two off-topic questions withheld without a model call; a draft with a false citation withheld; no question words in the log |
+
+### New tests
+
+| File | Checks | Result |
+|---|---|---|
+| test_evidence.py (23 cases) | question words, word forms, evidence levels, cut-off validation, abstention reasons before and after the model, conflicts (amounts, money, negation, identifiers, same document, limit), citation passages, upload dates in the prompt | ✅ |
+| integration/test_abstention.py (8) | sufficient, insufficient and weak evidence; unknown words; withheld draft; disagreeing sources; stale, superseded and deleted sources; streamed abstention; abstention switched off | ✅ |
+
+31 new tests, 373 in total. **Running groups side by side:** each group needs its own database,
+`KNOWRIX_TEST_DATABASE_SUFFIX=_a` uses `knowrix_test_a` (the name always starts with
+`knowrix_test`, so no other database can be dropped).
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),

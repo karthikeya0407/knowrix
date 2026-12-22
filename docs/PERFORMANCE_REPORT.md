@@ -245,6 +245,19 @@ KNOWN_ISSUES KI-057). Measured with the stand-in model on the live server:
 model is not called when nothing was retrieved. Experiment I measures the budget's effect on
 quality, tokens, cost and latency once a key exists.
 
+## Backend Phase 13
+
+| Observation | Value | How |
+|---|---|---|
+| Evidence check | 1.1 ms p50, 1.6 ms p95 | in process, on the contexts of 100 questions |
+| Conflict check | 3.5 ms p50, 5.1 ms p95 | the same contexts |
+| A withheld answer, start to finish | 55–58 ms (two tiny documents) | live check; no model call, cost 0 |
+| Test suite (373 tests) | 51 s in three groups side by side | wall clock |
+
+Not timed on their own: the upload-date query (one per answer) and the look-up of unknown
+words (one small query per missing word, only when the evidence is weak). Both are part of the
+answer's `retrieval` time. Each question stopped before generation saves a paid call.
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`
