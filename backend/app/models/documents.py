@@ -128,6 +128,15 @@ class ProcessingJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     error_message: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Since Phase 15 (TD-086): why it failed, as a code (`invalid_file`, `embedding_failed`,
+    # ...); when it was last sent to the queue, and when it may start again after a temporary
+    # failure; the running worker's last sign of life; and when it was given up on after its
+    # last try (dead letter).
+    error_code: Mapped[str | None] = mapped_column(String(50))
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dead_lettered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class DocumentBlock(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):

@@ -59,6 +59,7 @@ def app(migrated_database: None, test_settings: Settings, upload_dir: Path) -> F
             {
                 "id": str(job.id),
                 "version": number,
+                "type": job.job_type,
                 "status": job.status,
                 "attempts": job.attempts,
                 "error": job.error_message,
@@ -239,7 +240,7 @@ def test_unreadable_pdf_fails_with_a_reason_the_owner_can_act_on(
     assert content.status_code == 409
     assert content.json()["error"]["code"] == "conflict"
     [job] = client.get(f"/test/jobs/{document_id}").json()
-    assert (job["status"], job["attempts"]) == ("failed", 1)
+    assert (job["type"], job["status"], job["attempts"]) == ("ingestion", "failed", 1)
     events = client.get(f"/test/audit/{document_id}").json()
     assert events[-1] == {
         "action": "document.processing_failed",
@@ -310,21 +311,29 @@ def test_content_is_paged_in_reading_order(client: TestClient, headers: dict[str
 def test_failed_document_can_be_processed_again(
     app: FastAPI, client: TestClient, headers: dict[str, str]
 ) -> None:
-    settings = app.state.settings
-    app.state.settings = settings.model_copy(update={"ingestion_max_pages": 1})
+    runner = app.state.job_runners.ingestion
+    settings = runner.settings
+    runner.settings = settings.model_copy(update={"ingestion_max_pages": 1})
     pdf = make_pdf([Page([Text("One.", 72, 700)]), Page([Text("Two.", 72, 700)])])
     document_id = _upload(client, headers, "two-pages.pdf", pdf)
     assert "2 pages" in _status(client, headers, document_id)["processing_error"]
 
-    app.state.settings = settings
+    runner.settings = settings
     response = client.post(f"{API}/{document_id}/process", headers=headers)
 
     assert response.status_code == 202
     assert response.json()["status"] == "uploaded"  # what it was when the request returned
     assert _status(client, headers, document_id)["status"] == "ready"
-    # The same job was tried again, so its attempts count both tries.
-    [job] = client.get(f"/test/jobs/{document_id}").json()
-    assert (job["status"], job["attempts"], job["error"]) == ("succeeded", 2, None)
+    # A new job with its own tries; the failed one stays as history.
+    jobs = client.get(f"/test/jobs/{document_id}").json()
+    assert [(j["type"], j["status"], j["attempts"]) for j in jobs] == [
+        ("ingestion", "failed", 1),
+        ("ingestion", "succeeded", 1),
+        ("embedding", "succeeded", 1),
+    ]
+    status = _status(client, headers, document_id)
+    assert [j["job_type"] for j in status["jobs"]] == ["ingestion", "ingestion", "embedding"]
+    assert status["jobs"][0]["error_code"] == "too_large"
     actions = [e["action"] for e in client.get(f"/test/audit/{document_id}").json()]
     assert actions[-2:] == ["document.processing_requested", "document.processed"]
 
@@ -377,10 +386,14 @@ def test_newest_version_decides_the_status_and_the_content(
     client.post(versions, headers=headers, files={"file": ("book.pdf", locked)})
     assert _status(client, headers, document_id)["status"] == "failed"
     jobs = client.get(f"/test/jobs/{document_id}").json()
-    assert [(j["version"], j["status"]) for j in jobs] == [
-        (1, "succeeded"),
-        (2, "succeeded"),
-        (3, "failed"),
+    # Each version: reading (ingestion), then vectors (embedding); the locked file stops
+    # at the first job.
+    assert [(j["version"], j["type"], j["status"]) for j in jobs] == [
+        (1, "ingestion", "succeeded"),
+        (1, "embedding", "succeeded"),
+        (2, "ingestion", "succeeded"),
+        (2, "embedding", "succeeded"),
+        (3, "ingestion", "failed"),
     ]
 
 

@@ -62,6 +62,7 @@ from app.evaluation.metrics import (
 from app.generation.cost import answer_cost
 from app.generation.prompts import PROMPT_VERSION
 from app.generation.providers import LLMConfigurationError, LLMError, LLMProvider
+from app.jobs.lifecycle import heartbeat
 from app.models import (
     EvaluationDataset,
     EvaluationMode,
@@ -508,20 +509,26 @@ class EvaluationRunner:
             run, request, questions = prepared
             error = None
             try:
-                if request.mode == "retrieval":
-                    await self._retrieval(run, request, questions)
-                else:
-                    await self._answers(run, request, questions)
+                async with heartbeat(
+                    self.session_factory,
+                    EvaluationRun,
+                    run_id,
+                    self.settings.job_heartbeat_seconds,
+                ):
+                    if request.mode == "retrieval":
+                        await self._retrieval(run, request, questions)
+                    else:
+                        await self._answers(run, request, questions)
             except RunStopped as exc:
                 error = str(exc)
-            await self._finish(run_id, error)
+            await self.finish(run_id, error)
         except Exception as exc:
             logger.error(
                 "evaluation run crashed",
                 extra={"run_id": str(run_id), "error_type": type(exc).__name__},
             )
             try:
-                await self._finish(run_id, UNEXPECTED)
+                await self.finish(run_id, UNEXPECTED)
             except Exception as again:
                 logger.error(
                     "could not mark the evaluation run failed",
@@ -548,7 +555,7 @@ class EvaluationRunner:
             _, texts = await service._corpus()
             spans = evidence_spans(golden.from_items(dataset.name, dataset.version, items), texts)
             run.status = EvaluationRunStatus.RUNNING
-            run.started_at = datetime.now(UTC)
+            run.started_at = run.heartbeat_at = datetime.now(UTC)
             await session.commit()
             questions = [
                 _Question(position, item, spans[item["id"]]) for position, item in enumerate(items)
@@ -838,7 +845,9 @@ class EvaluationRunner:
             cost or Decimal("0"),
         )
 
-    async def _finish(self, run_id: uuid.UUID, error: str | None) -> None:
+    async def finish(self, run_id: uuid.UUID, error: str | None) -> None:
+        """Summarise what was measured and close the run (failed if `error`). Also used by
+        the sweep for a run whose worker stopped."""
         async with self.session_factory() as session:
             run = await EvaluationRunRepository(session).get(run_id)
             if run is None or run.status not in (

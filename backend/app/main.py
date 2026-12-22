@@ -5,6 +5,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import redis.asyncio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -24,6 +25,9 @@ from app.embeddings.base import EmbeddingModel
 from app.embeddings.factory import create_embedding_model
 from app.evaluation.judge import Judge, create_judge
 from app.generation.providers import LLMProvider, create_llm_provider
+from app.jobs.celery_app import create_celery
+from app.jobs.dispatch import CeleryDispatcher, InlineDispatcher, JobDispatcher
+from app.jobs.runners import JobRunners
 from app.retrieval.rerank import Reranker, create_reranker
 from app.services.evaluation import recover_interrupted_runs
 from app.services.ingestion import recover_interrupted_jobs
@@ -45,7 +49,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.app_name,
         extra={"version": settings.app_version, "environment": settings.environment},
     )
-    await _recover_interrupted_jobs(app)
+    if settings.task_backend == "inline":
+        # Inline jobs ran inside this process; a restart stopped them. With Celery, jobs live
+        # in workers and the workers' sweep finds abandoned ones (TD-086).
+        await _recover_interrupted_jobs(app)
     yield
     # Close the database connection pool so PostgreSQL is not left with open connections.
     database = getattr(app.state, "database", None)
@@ -77,6 +84,19 @@ async def _recover_interrupted_jobs(app: FastAPI) -> None:
         logger.warning("marked interrupted evaluation runs as failed", extra={"runs": runs})
 
 
+def _redis_ping(settings: Settings):
+    """The readiness check for the job queue."""
+
+    async def ping() -> None:
+        client = redis.asyncio.Redis.from_url(settings.redis_url(), socket_connect_timeout=2)
+        try:
+            await client.ping()
+        finally:
+            await client.aclose()
+
+    return ping
+
+
 def create_app(
     settings: Settings | None = None,
     database: Database | None = None,
@@ -85,9 +105,11 @@ def create_app(
     reranker: Reranker | None = None,
     llm_provider: LLMProvider | None = None,
     judge: Judge | None = None,
+    dispatcher: JobDispatcher | None = None,
 ) -> FastAPI:
     """Build a new app. Tests can pass their own settings, a fake database, a storage folder,
-    an embedding model, a reranker, a language model provider and an evaluation judge."""
+    an embedding model, a reranker, a language model provider, an evaluation judge and a job
+    dispatcher."""
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_format)
     if not settings.jwt_secret_key.get_secret_value():
@@ -124,6 +146,28 @@ def create_app(
     app.state.llm_provider = llm_provider or create_llm_provider(settings)
     # The judge for evaluation runs (TD-085); it too connects only when first used.
     app.state.judge = judge or create_judge(settings)
+    # Background jobs (TD-086): to the Redis queue for Celery workers, or inline in this
+    # process (tests, trials). Nothing connects to Redis until the first job is sent.
+    app.state.celery = None
+    if dispatcher is None and settings.task_backend == "celery":
+        app.state.celery = create_celery(settings)
+        dispatcher = CeleryDispatcher(app.state.celery, app.state.database.session_factory)
+        app.state.readiness_checks["queue"] = _redis_ping(settings)
+    if dispatcher is None:
+        dispatcher = InlineDispatcher()
+    app.state.dispatcher = dispatcher
+    app.state.job_runners = JobRunners(
+        app.state.database.session_factory,
+        app.state.storage,
+        settings,
+        embedder=app.state.embedder,
+        reranker=app.state.reranker,
+        provider=app.state.llm_provider,
+        judge=app.state.judge,
+        dispatcher=dispatcher,
+    )
+    if isinstance(dispatcher, InlineDispatcher):
+        dispatcher.runners = app.state.job_runners
 
     # Middleware added last runs first: request ID, then CORS, then the size limit.
     # Bigger request bodies are refused with 413 while they arrive, before they fill the disk.

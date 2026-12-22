@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -193,6 +194,31 @@ class Settings(BaseSettings):
     # The code's commit, stored with every run. Empty: read from the Git folder, if any.
     git_commit: str = Field(default="", max_length=40)
 
+    # Background jobs (Phase 15, TD-086). "celery": processing and evaluation runs go to a
+    # Redis queue and a separate worker process (`python -m celery -A app.worker worker`);
+    # "inline": they run inside the API process after the response (tests, quick trials).
+    task_backend: Literal["celery", "inline"] = "celery"
+    # Redis (docker-compose.yml): the queue. The password lives only in .env.
+    redis_host: str = "127.0.0.1"
+    redis_port: int = Field(default=6379, ge=1, le=65535)
+    redis_db: int = Field(default=0, ge=0, le=15)
+    redis_password: SecretStr = SecretStr("")
+    # A job that fails for a temporary reason (database, model, unexpected error) is tried
+    # this many times in all, waiting base × 4^(try − 1) seconds before each new try (30 s,
+    # 2 min, ...). A file that cannot be read fails at once. Then it is "dead-lettered".
+    job_max_attempts: int = Field(default=3, ge=1, le=10)
+    job_retry_base_seconds: float = Field(default=30.0, ge=0, le=3600)
+    # A running job writes a heartbeat this often; one silent for `job_lease_seconds` is
+    # taken as abandoned (its worker stopped) and tried again.
+    job_heartbeat_seconds: float = Field(default=15.0, gt=0, le=300)
+    job_lease_seconds: float = Field(default=120.0, gt=0, le=3600)
+    # A job still queued this long after it was sent is sent again (the message may be lost).
+    job_resend_after_seconds: float = Field(default=600.0, gt=0, le=86400)
+    # How often a worker looks for abandoned or lost jobs.
+    job_sweep_seconds: float = Field(default=60.0, gt=0, le=3600)
+    # Jobs one worker process runs at the same time.
+    worker_concurrency: int = Field(default=2, ge=1, le=16)
+
     @field_validator("jwt_secret_key")
     @classmethod
     def _secret_key_is_long_enough(cls, value: SecretStr) -> SecretStr:
@@ -200,6 +226,12 @@ class Settings(BaseSettings):
         if 0 < len(value.get_secret_value()) < 32:
             raise ValueError("must be at least 32 characters long")
         return value
+
+    @model_validator(mode="after")
+    def _a_lease_outlasts_heartbeats(self) -> "Settings":
+        if self.job_lease_seconds < 2 * self.job_heartbeat_seconds:
+            raise ValueError("job_lease_seconds must be at least twice job_heartbeat_seconds")
+        return self
 
     @model_validator(mode="after")
     def _overlap_is_smaller_than_a_chunk(self) -> "Settings":
@@ -217,6 +249,12 @@ class Settings(BaseSettings):
             if values["weak_below"] < values["abstain_below"]:
                 raise ValueError(f"evidence_thresholds[{model!r}]: weak_below < abstain_below")
         return self
+
+    def redis_url(self) -> str:
+        """The Redis address with its password (never log it)."""
+        password = quote(self.redis_password.get_secret_value(), safe="")
+        auth = f":{password}@" if password else ""
+        return f"redis://{auth}{self.redis_host}:{self.redis_port}/{self.redis_db}"
 
     def chunking_config(self) -> ChunkingConfig:
         return ChunkingConfig(

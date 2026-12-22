@@ -25,5 +25,31 @@ services:
       timeout: 3s
       retries: 10
 
+  redis:
+    # The job queue for background work (Phase 15, TD-086): Celery's broker and result store.
+    image: redis:7-alpine
+    container_name: knowrix-redis
+    restart: unless-stopped
+    # appendonly: queued jobs survive a restart of the container. requirepass: a password,
+    # even though the port is only reachable from this computer.
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD:?Set REDIS_PASSWORD in the .env file next to docker-compose.yml}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   postgres-data:
+  redis-data:

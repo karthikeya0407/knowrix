@@ -14,6 +14,7 @@ from app.db.session import SessionDep
 from app.embeddings.base import EmbeddingModel
 from app.evaluation.judge import Judge
 from app.generation.providers import LLMProvider
+from app.jobs.dispatch import JobDispatcher
 from app.models import User
 from app.repositories.users import UserRepository
 from app.retrieval.rerank import Reranker
@@ -53,6 +54,14 @@ def get_llm_provider(request: Request) -> LLMProvider:
 
 
 LLMProviderDep = Annotated[LLMProvider, Depends(get_llm_provider)]
+
+
+def get_dispatcher(request: Request) -> JobDispatcher:
+    """Sends background jobs: to the Redis queue, or inline (Phase 15)."""
+    return request.app.state.dispatcher
+
+
+DispatcherDep = Annotated[JobDispatcher, Depends(get_dispatcher)]
 
 
 def get_judge(request: Request) -> Judge:

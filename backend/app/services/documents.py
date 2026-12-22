@@ -3,7 +3,7 @@ limited to what the caller may see."""
 
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import PurePosixPath
 from typing import Any, BinaryIO
@@ -29,7 +29,6 @@ from app.models import (
     DocumentStatus,
     DocumentVersion,
     JobStatus,
-    JobType,
     ProcessingJob,
     User,
 )
@@ -42,6 +41,7 @@ from app.repositories.documents import (
     ProcessingJobRepository,
 )
 from app.repositories.embeddings import EmbeddingRepository, StoredModel
+from app.services.ingestion import new_job
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,8 @@ class ProcessingStatus:
     updated_at: datetime
     # Why processing failed, in words the owner can act on. None unless the status is failed.
     processing_error: str | None
+    # The newest version's jobs, oldest first (Phase 15).
+    jobs: list[ProcessingJob] = field(default_factory=list)
 
 
 @dataclass
@@ -180,11 +182,13 @@ class DocumentService:
     async def get_status(self, document_id: uuid.UUID) -> ProcessingStatus:
         """The processing status, and the reason when processing failed."""
         document = await self._get(document_id)
+        version = await self.versions.latest(document.id)
+        jobs = await self.jobs.for_version(version.id) if version is not None else []
         error = None
-        if document.status == DocumentStatus.FAILED:
-            job = await self._latest_job(document)
-            error = job.error_message if job is not None else None
-        return ProcessingStatus(document.id, document.status, document.updated_at, error)
+        failed = [job for job in jobs if job.status == JobStatus.FAILED and job.finished_at]
+        if document.status == DocumentStatus.FAILED and failed:
+            error = max(failed, key=lambda job: job.finished_at).error_message
+        return ProcessingStatus(document.id, document.status, document.updated_at, error, jobs)
 
     async def process_again(self, document_id: uuid.UUID) -> tuple[ProcessingStatus, uuid.UUID]:
         """Queue the newest version to be processed again, e.g. after a failure.
@@ -193,15 +197,14 @@ class DocumentService:
         """
         document = await self._get(document_id, for_update=True)
         version = await self._latest_version(document)
-        job = await self.jobs.latest_for_version(version.id, JobType.INGESTION)
-        if job is not None and job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+        jobs = await self.jobs.for_version(version.id)
+        if any(job.status in (JobStatus.QUEUED, JobStatus.RUNNING) for job in jobs):
             raise ConflictError("The document is already being processed.")
-        if job is None:
-            job = await self.jobs.add(_new_job(version.id))
-        else:
-            # The same job is tried again, so `attempts` counts every try.
-            job.status = JobStatus.QUEUED
-            job.error_message = None
+        # A new job, with its own tries; the failed ones stay as history. A dead letter of
+        # this version is now being dealt with.
+        for old in jobs:
+            old.dead_lettered_at = None
+        job = await self.jobs.add(new_job(version.id))
         document.status = DocumentStatus.UPLOADED
         await self.audit.record(
             "document.processing_requested",
@@ -343,12 +346,6 @@ class DocumentService:
             raise NotFoundError(NOT_FOUND)
         return version
 
-    async def _latest_job(self, document: Document) -> ProcessingJob | None:
-        version = await self.versions.latest(document.id)
-        if version is None:
-            return None
-        return await self.jobs.latest_for_version(version.id, JobType.INGESTION)
-
     async def _check(self, upload: UploadFile) -> CheckedFile:
         # Reading and hashing the whole file runs in a worker thread, not on the event loop.
         return await run_in_threadpool(
@@ -381,7 +378,7 @@ class DocumentService:
                     storage_path=key,
                 )
             )
-            job = await self.jobs.add(_new_job(version.id))
+            job = await self.jobs.add(new_job(version.id))
             await self.audit.record(
                 action,
                 actor_id=self.user.id,
@@ -404,12 +401,3 @@ def _chunk_and_measure(
 ) -> tuple[list[TextChunk], ChunkMetrics]:
     chunks = chunk_blocks(sources, config, counter, embedder)
     return chunks, measure(sources, chunks, config, counter)
-
-
-def _new_job(version_id: uuid.UUID) -> ProcessingJob:
-    return ProcessingJob(
-        document_version_id=version_id,
-        job_type=JobType.INGESTION,
-        status=JobStatus.QUEUED,
-        attempts=0,
-    )

@@ -11,14 +11,14 @@ from fastapi import (
     File,
     Form,
     Query,
-    Request,
     UploadFile,
     status,
 )
 
-from app.api.dependencies import CurrentUser, EmbedderDep, SettingsDep
+from app.api.dependencies import CurrentUser, DispatcherDep, EmbedderDep, SettingsDep
 from app.core.storage import StorageDep
 from app.db.session import SessionDep
+from app.jobs.dispatch import JobKind
 from app.schemas.documents import (
     ChunkMetricsResponse,
     ChunkPreviewRequest,
@@ -35,7 +35,6 @@ from app.schemas.documents import (
     EmbeddingModelResponse,
 )
 from app.services.documents import DocumentService
-from app.services.ingestion import IngestionRunner
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -50,16 +49,8 @@ def get_document_service(
     return DocumentService(session, settings, storage, user, embedder)
 
 
-def get_ingestion_runner(
-    request: Request, settings: SettingsDep, storage: StorageDep, embedder: EmbedderDep
-) -> IngestionRunner:
-    # Runs after the response is sent, so it opens its own database sessions.
-    return IngestionRunner(request.app.state.database.session_factory, storage, settings, embedder)
-
-
 # Every endpoint below gets a service for the logged-in user (and so requires a login).
 ServiceDep = Annotated[DocumentService, Depends(get_document_service)]
-RunnerDep = Annotated[IngestionRunner, Depends(get_ingestion_runner)]
 UploadedFile = Annotated[
     UploadFile, File(description="PDF, DOCX, TXT, Markdown or HTML; 25 MB at most by default.")
 ]
@@ -68,17 +59,18 @@ UploadedFile = Annotated[
 @router.post("/upload", status_code=status.HTTP_201_CREATED, response_model=DocumentDetailResponse)
 async def upload_document(
     service: ServiceDep,
-    runner: RunnerDep,
+    dispatcher: DispatcherDep,
     background_tasks: BackgroundTasks,
     file: UploadedFile,
     title: Annotated[str | None, Form(min_length=1, max_length=255)] = None,
 ) -> DocumentDetailResponse:
     """Upload a file as a new document (version 1). The title defaults to the file name.
 
-    Its text is read in the background; follow the progress at /documents/{id}/status.
+    Its text is read and embedded in the background (two jobs); follow the progress at
+    /documents/{id}/status.
     """
     document, job_id = await service.upload(file, title)
-    background_tasks.add_task(runner.run, job_id)
+    await dispatcher.submit(JobKind.INGESTION, job_id, background=background_tasks)
     return DocumentDetailResponse.model_validate(document)
 
 
@@ -90,13 +82,13 @@ async def upload_document(
 async def add_document_version(
     document_id: uuid.UUID,
     service: ServiceDep,
-    runner: RunnerDep,
+    dispatcher: DispatcherDep,
     background_tasks: BackgroundTasks,
     file: UploadedFile,
 ) -> DocumentDetailResponse:
     """Upload a newer file for a document. It must be the same type of file."""
     document, job_id = await service.add_version(document_id, file)
-    background_tasks.add_task(runner.run, job_id)
+    await dispatcher.submit(JobKind.INGESTION, job_id, background=background_tasks)
     return DocumentDetailResponse.model_validate(document)
 
 
@@ -138,12 +130,12 @@ async def get_document_status(
 async def process_document(
     document_id: uuid.UUID,
     service: ServiceDep,
-    runner: RunnerDep,
+    dispatcher: DispatcherDep,
     background_tasks: BackgroundTasks,
 ) -> DocumentStatusResponse:
     """Read the newest version's text again, e.g. after processing failed."""
     processing_status, job_id = await service.process_again(document_id)
-    background_tasks.add_task(runner.run, job_id)
+    await dispatcher.submit(JobKind.INGESTION, job_id, background=background_tasks)
     return DocumentStatusResponse.model_validate(processing_status)
 
 

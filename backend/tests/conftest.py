@@ -26,6 +26,8 @@ def settings() -> Settings:
         rerank_provider="word-overlap",
         # No language model calls in tests: a deterministic stand-in.
         llm_provider="fake",
+        # Background jobs run inside the test app, not in a Celery worker.
+        task_backend="inline",
     )
 
 

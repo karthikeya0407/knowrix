@@ -16,7 +16,7 @@ from app.chunking.config import (
     ChunkingConfig,
     ChunkingStrategy,
 )
-from app.models import BlockKind, DocumentStatus
+from app.models import BlockKind, DocumentStatus, JobStatus, JobType
 
 
 class DocumentVersionResponse(BaseModel):
@@ -64,6 +64,26 @@ class DocumentListResponse(BaseModel):
     offset: int
 
 
+class ProcessingJobResponse(BaseModel):
+    """One background job of the document's newest version (Phase 15)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    # ingestion: read and chunk the text; embedding: make the vectors.
+    job_type: JobType
+    # queued, running, succeeded or failed. Queued with `next_attempt_at`: waiting to be
+    # tried again after a temporary failure.
+    status: JobStatus
+    attempts: int
+    error_code: str | None
+    error_message: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    next_attempt_at: datetime | None
+
+
 class DocumentStatusResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -72,6 +92,8 @@ class DocumentStatusResponse(BaseModel):
     updated_at: datetime
     # Why processing failed, e.g. "The PDF is password-protected. ...". None unless failed.
     processing_error: str | None
+    # The newest version's jobs, oldest first.
+    jobs: list[ProcessingJobResponse] = []
 
 
 class DocumentBlockResponse(BaseModel):

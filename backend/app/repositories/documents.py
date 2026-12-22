@@ -209,6 +209,42 @@ class ProcessingJobRepository(Repository[ProcessingJob]):
         )
         return await self.session.scalar(query)
 
+    async def for_version(self, version_id: uuid.UUID) -> list[ProcessingJob]:
+        """Every job of a version, oldest first."""
+        query = (
+            select(ProcessingJob)
+            .where(ProcessingJob.document_version_id == version_id)
+            .order_by(ProcessingJob.created_at, ProcessingJob.id)
+            .execution_options(populate_existing=True)
+        )
+        return list(await self.session.scalars(query))
+
+    async def page(
+        self, status: JobStatus | None, dead_letters: bool, limit: int, offset: int
+    ) -> list[tuple[ProcessingJob, DocumentVersion]]:
+        """Jobs of every owner (administrators), newest first, with their versions."""
+        query = self._filtered(
+            select(ProcessingJob, DocumentVersion).join(
+                DocumentVersion, DocumentVersion.id == ProcessingJob.document_version_id
+            ),
+            status,
+            dead_letters,
+        )
+        query = query.order_by(ProcessingJob.created_at.desc(), ProcessingJob.id.desc())
+        return [tuple(row) for row in await self.session.execute(query.limit(limit).offset(offset))]
+
+    async def count(self, status: JobStatus | None, dead_letters: bool) -> int:
+        query = self._filtered(select(func.count(ProcessingJob.id)), status, dead_letters)
+        return await self.session.scalar(query) or 0
+
+    @staticmethod
+    def _filtered(query: Select, status: JobStatus | None, dead_letters: bool) -> Select:
+        if status is not None:
+            query = query.where(ProcessingJob.status == status)
+        if dead_letters:
+            query = query.where(ProcessingJob.dead_lettered_at.is_not(None))
+        return query
+
     async def unfinished(self, job_type: JobType) -> list[ProcessingJob]:
         """Jobs still waiting or running, locked until commit."""
         query = (

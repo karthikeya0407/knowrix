@@ -10,17 +10,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 
-from app.api.dependencies import (
-    EmbedderDep,
-    LLMProviderDep,
-    RerankerDep,
-    SessionFactoryDep,
-    SettingsDep,
-    get_judge,
-    require_role,
-)
+from app.api.dependencies import DispatcherDep, SettingsDep, require_role
 from app.db.session import SessionDep
-from app.evaluation.judge import Judge
+from app.jobs.dispatch import JobKind
 from app.models import User
 from app.schemas.evaluation import (
     ComparisonResponse,
@@ -34,12 +26,11 @@ from app.schemas.evaluation import (
     RunListResponse,
 )
 from app.services.documents import ADMIN_ROLE
-from app.services.evaluation import EvaluationRunner, EvaluationService
+from app.services.evaluation import EvaluationService
 
 router = APIRouter(prefix="/evaluation", tags=["evaluation"])
 
 Administrator = Annotated[User, Depends(require_role(ADMIN_ROLE))]
-JudgeDep = Annotated[Judge, Depends(get_judge)]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0)]
 
@@ -90,24 +81,12 @@ async def start_run(
     user: Administrator,
     session: SessionDep,
     settings: SettingsDep,
-    embedder: EmbedderDep,
-    reranker: RerankerDep,
-    session_factory: SessionFactoryDep,
-    provider: LLMProviderDep,
-    judge: JudgeDep,
+    dispatcher: DispatcherDep,
 ) -> RunDetailResponse:
-    """Measure the pipeline on a dataset, in the background (one run at a time). Follow it at
-    /evaluation/runs/{id}."""
+    """Measure the pipeline on a dataset, in the background (one run at a time; with the
+    Celery backend, in a worker). Follow it at /evaluation/runs/{id}."""
     run = await EvaluationService(session, settings, user).start_run(body)
-    runner = EvaluationRunner(
-        session_factory,
-        settings,
-        embedder=embedder,
-        reranker=reranker,
-        provider=provider,
-        judge=judge,
-    )
-    background_tasks.add_task(runner.run, run.id)
+    await dispatcher.submit(JobKind.EVALUATION, run.id, background=background_tasks)
     return run
 
 
