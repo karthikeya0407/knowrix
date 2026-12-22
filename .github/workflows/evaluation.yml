@@ -1,0 +1,103 @@
+# Evaluation regression gate (Phase 19, TD-091): when retrieval, generation, chunking,
+# embeddings, ingestion, their settings or the datasets change, measure the golden dataset with
+# the real models and fail if a key metric drops clearly (experiments/evaluation_gate.py).
+name: Evaluation gate
+
+on:
+  pull_request:
+    paths:
+      - backend/app/retrieval/**
+      - backend/app/generation/**
+      - backend/app/chunking/**
+      - backend/app/embeddings/**
+      - backend/app/ingestion/**
+      - backend/app/services/answering.py
+      - backend/app/services/search.py
+      - backend/app/services/ingestion.py
+      - backend/app/core/config.py
+      - backend/evaluation/**
+      - backend/experiments/evaluation_gate.py
+      - backend/uv.lock
+      - .github/workflows/evaluation.yml
+  push:
+    branches: [main]
+    paths:
+      - backend/app/retrieval/**
+      - backend/app/generation/**
+      - backend/app/chunking/**
+      - backend/app/embeddings/**
+      - backend/app/ingestion/**
+      - backend/app/services/answering.py
+      - backend/app/services/search.py
+      - backend/app/services/ingestion.py
+      - backend/app/core/config.py
+      - backend/evaluation/**
+      - backend/experiments/evaluation_gate.py
+      - backend/uv.lock
+      - .github/workflows/evaluation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evaluation-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  gate:
+    name: Evaluation gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: knowrix
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: knowrix
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U knowrix"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      KNOWRIX_DATABASE_PASSWORD: ci-only-password
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the corpus is the documentation at the datasets' pinned commit
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
+      - name: A token-signing secret for this run only
+        run: |
+          secret=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
+          echo "::add-mask::$secret"
+          echo "KNOWRIX_JWT_SECRET_KEY=$secret" >> "$GITHUB_ENV"
+      - name: Cache the embedding and reranking models
+        uses: actions/cache@v4
+        with:
+          path: backend/.models
+          key: models-${{ hashFiles('backend/app/core/config.py', 'backend/app/retrieval/rerank.py') }}
+      - name: The corpus
+        run: |
+          commit=$(python3 -c "import json; print(json.load(open('evaluation/datasets/knowrix_docs_v1.json'))['corpus']['commit'])")
+          mkdir -p "$RUNNER_TEMP/corpus"
+          git -C .. archive "$commit" docs | tar -x -C "$RUNNER_TEMP/corpus"
+      - name: Measure and compare with the baseline
+        run: uv run python -m experiments.evaluation_gate "$RUNNER_TEMP/corpus/docs" --summary "$GITHUB_STEP_SUMMARY" --save gate-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evaluation-gate-results
+          path: backend/gate-results.json
+          if-no-files-found: ignore

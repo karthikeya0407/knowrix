@@ -1,0 +1,5996 @@
+{
+ "components": {
+  "schemas": {
+   "AbstentionResponse": {
+    "description": "Why no answer was given.",
+    "properties": {
+     "detail": {
+      "title": "Detail",
+      "type": "string"
+     },
+     "reason": {
+      "enum": [
+       "no_results",
+       "low_relevance",
+       "unknown_terms",
+       "model_not_found",
+       "no_valid_citations",
+       "refused"
+      ],
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason",
+     "detail"
+    ],
+    "title": "AbstentionResponse",
+    "type": "object"
+   },
+   "BlockKind": {
+    "enum": [
+     "heading",
+     "paragraph",
+     "table"
+    ],
+    "title": "BlockKind",
+    "type": "string"
+   },
+   "Body_add_document_version_api_v1_documents__document_id__versions_post": {
+    "properties": {
+     "file": {
+      "contentMediaType": "application/octet-stream",
+      "description": "PDF, DOCX, TXT, Markdown or HTML; 25 MB at most by default.",
+      "title": "File",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file"
+    ],
+    "title": "Body_add_document_version_api_v1_documents__document_id__versions_post",
+    "type": "object"
+   },
+   "Body_upload_document_api_v1_documents_upload_post": {
+    "properties": {
+     "file": {
+      "contentMediaType": "application/octet-stream",
+      "description": "PDF, DOCX, TXT, Markdown or HTML; 25 MB at most by default.",
+      "title": "File",
+      "type": "string"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 255,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "required": [
+     "file"
+    ],
+    "title": "Body_upload_document_api_v1_documents_upload_post",
+    "type": "object"
+   },
+   "ChatRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversation Id"
+     },
+     "filters": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SearchFiltersRequest"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "question": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+     },
+     "stream": {
+      "default": false,
+      "title": "Stream",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "question"
+    ],
+    "title": "ChatRequest",
+    "type": "object"
+   },
+   "ChatResponse": {
+    "properties": {
+     "abstention": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AbstentionResponse"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "answer": {
+      "title": "Answer",
+      "type": "string"
+     },
+     "answer_cached": {
+      "default": false,
+      "title": "Answer Cached",
+      "type": "boolean"
+     },
+     "citations": {
+      "items": {
+       "$ref": "#/components/schemas/CitationResponse"
+      },
+      "title": "Citations",
+      "type": "array"
+     },
+     "conflicts": {
+      "items": {
+       "$ref": "#/components/schemas/ConflictResponse"
+      },
+      "title": "Conflicts",
+      "type": "array"
+     },
+     "conversation_id": {
+      "format": "uuid",
+      "title": "Conversation Id",
+      "type": "string"
+     },
+     "cost_usd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cost Usd"
+     },
+     "evidence": {
+      "$ref": "#/components/schemas/EvidenceResponse"
+     },
+     "message_id": {
+      "format": "uuid",
+      "title": "Message Id",
+      "type": "string"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "prompt_version": {
+      "title": "Prompt Version",
+      "type": "string"
+     },
+     "question_message_id": {
+      "format": "uuid",
+      "title": "Question Message Id",
+      "type": "string"
+     },
+     "segments": {
+      "items": {
+       "$ref": "#/components/schemas/SegmentResponse"
+      },
+      "title": "Segments",
+      "type": "array"
+     },
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/app__schemas__chat__SourceResponse"
+      },
+      "title": "Sources",
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "answered",
+       "partially_supported",
+       "unverified",
+       "not_found",
+       "refused"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "stop_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stop Reason"
+     },
+     "timings_ms": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Timings Ms",
+      "type": "object"
+     },
+     "uncertainty": {
+      "additionalProperties": true,
+      "title": "Uncertainty",
+      "type": "object"
+     },
+     "usage": {
+      "$ref": "#/components/schemas/UsageResponse"
+     }
+    },
+    "required": [
+     "conversation_id",
+     "question_message_id",
+     "message_id",
+     "status",
+     "answer",
+     "segments",
+     "citations",
+     "sources",
+     "uncertainty",
+     "evidence",
+     "abstention",
+     "conflicts",
+     "model",
+     "stop_reason",
+     "usage",
+     "cost_usd",
+     "prompt_version",
+     "timings_ms"
+    ],
+    "title": "ChatResponse",
+    "type": "object"
+   },
+   "CheckResult": {
+    "description": "The outcome of one readiness check (for example, \"can we reach the database?\").",
+    "properties": {
+     "duration_ms": {
+      "title": "Duration Ms",
+      "type": "number"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "status": {
+      "enum": [
+       "ok",
+       "error"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "duration_ms"
+    ],
+    "title": "CheckResult",
+    "type": "object"
+   },
+   "ChunkMetricsResponse": {
+    "description": "What the chunks look like. Search quality is measured later, with retrieval.",
+    "properties": {
+     "chunk_count": {
+      "title": "Chunk Count",
+      "type": "integer"
+     },
+     "coverage": {
+      "title": "Coverage",
+      "type": "number"
+     },
+     "over_limit": {
+      "title": "Over Limit",
+      "type": "integer"
+     },
+     "overlap_ratio": {
+      "title": "Overlap Ratio",
+      "type": "number"
+     },
+     "section_crossings": {
+      "title": "Section Crossings",
+      "type": "integer"
+     },
+     "sentence_end_share": {
+      "title": "Sentence End Share",
+      "type": "number"
+     },
+     "small_share": {
+      "title": "Small Share",
+      "type": "number"
+     },
+     "tables_split": {
+      "title": "Tables Split",
+      "type": "integer"
+     },
+     "tokens_max": {
+      "title": "Tokens Max",
+      "type": "integer"
+     },
+     "tokens_mean": {
+      "title": "Tokens Mean",
+      "type": "number"
+     },
+     "tokens_median": {
+      "title": "Tokens Median",
+      "type": "number"
+     },
+     "tokens_min": {
+      "title": "Tokens Min",
+      "type": "integer"
+     },
+     "tokens_p95": {
+      "title": "Tokens P95",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "chunk_count",
+     "tokens_min",
+     "tokens_mean",
+     "tokens_median",
+     "tokens_p95",
+     "tokens_max",
+     "over_limit",
+     "small_share",
+     "sentence_end_share",
+     "tables_split",
+     "section_crossings",
+     "overlap_ratio",
+     "coverage"
+    ],
+    "title": "ChunkMetricsResponse",
+    "type": "object"
+   },
+   "ChunkPreviewRequest": {
+    "description": "Chunking settings to try. Leave a value out to use its default.",
+    "properties": {
+     "chunk_overlap_tokens": {
+      "default": 64,
+      "minimum": 0.0,
+      "title": "Chunk Overlap Tokens",
+      "type": "integer"
+     },
+     "chunk_size_tokens": {
+      "default": 512,
+      "maximum": 8192.0,
+      "minimum": 32.0,
+      "title": "Chunk Size Tokens",
+      "type": "integer"
+     },
+     "metadata_aware": {
+      "default": true,
+      "title": "Metadata Aware",
+      "type": "boolean"
+     },
+     "strategy": {
+      "$ref": "#/components/schemas/ChunkingStrategy",
+      "default": "recursive"
+     }
+    },
+    "title": "ChunkPreviewRequest",
+    "type": "object"
+   },
+   "ChunkPreviewResponse": {
+    "properties": {
+     "chunking": {
+      "additionalProperties": true,
+      "title": "Chunking",
+      "type": "object"
+     },
+     "chunks": {
+      "items": {
+       "$ref": "#/components/schemas/ChunkResponse"
+      },
+      "title": "Chunks",
+      "type": "array"
+     },
+     "document_id": {
+      "format": "uuid",
+      "title": "Document Id",
+      "type": "string"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "metrics": {
+      "$ref": "#/components/schemas/ChunkMetricsResponse"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "version_number": {
+      "title": "Version Number",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "document_id",
+     "version_number",
+     "chunking",
+     "metrics",
+     "chunks",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "ChunkPreviewResponse",
+    "type": "object"
+   },
+   "ChunkResponse": {
+    "properties": {
+     "chunk_index": {
+      "title": "Chunk Index",
+      "type": "integer"
+     },
+     "content": {
+      "title": "Content",
+      "type": "string"
+     },
+     "end_char": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Char"
+     },
+     "metadata": {
+      "additionalProperties": true,
+      "title": "Metadata",
+      "type": "object"
+     },
+     "page_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Number"
+     },
+     "start_char": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Char"
+     },
+     "token_count": {
+      "title": "Token Count",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "chunk_index",
+     "content",
+     "token_count",
+     "page_number",
+     "start_char",
+     "end_char",
+     "metadata"
+    ],
+    "title": "ChunkResponse",
+    "type": "object"
+   },
+   "ChunkingStrategy": {
+    "enum": [
+     "fixed",
+     "recursive",
+     "sentence",
+     "semantic"
+    ],
+    "title": "ChunkingStrategy",
+    "type": "string"
+   },
+   "CitationResponse": {
+    "properties": {
+     "answer_end": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Answer End"
+     },
+     "answer_start": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Answer Start"
+     },
+     "chunk_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chunk Id"
+     },
+     "document_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Id"
+     },
+     "document_title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Title"
+     },
+     "end_char": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Char"
+     },
+     "filename": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Filename"
+     },
+     "page_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Number"
+     },
+     "passage": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passage"
+     },
+     "quote": {
+      "title": "Quote",
+      "type": "string"
+     },
+     "rank": {
+      "title": "Rank",
+      "type": "integer"
+     },
+     "section": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Section"
+     },
+     "source_status": {
+      "default": "current",
+      "enum": [
+       "current",
+       "superseded",
+       "deleted"
+      ],
+      "title": "Source Status",
+      "type": "string"
+     },
+     "start_char": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Char"
+     },
+     "version_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version Number"
+     }
+    },
+    "required": [
+     "rank",
+     "chunk_id",
+     "document_id",
+     "document_title",
+     "filename",
+     "version_number",
+     "page_number",
+     "section",
+     "quote",
+     "start_char",
+     "end_char",
+     "answer_start",
+     "answer_end"
+    ],
+    "title": "CitationResponse",
+    "type": "object"
+   },
+   "ComparisonResponse": {
+    "properties": {
+     "baseline": {
+      "$ref": "#/components/schemas/RunResponse"
+     },
+     "candidate": {
+      "$ref": "#/components/schemas/RunResponse"
+     },
+     "changed_settings": {
+      "additionalProperties": {
+       "items": {},
+       "type": "array"
+      },
+      "title": "Changed Settings",
+      "type": "object"
+     },
+     "metrics": {
+      "items": {
+       "$ref": "#/components/schemas/MetricComparisonResponse"
+      },
+      "title": "Metrics",
+      "type": "array"
+     },
+     "warnings": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+     }
+    },
+    "required": [
+     "baseline",
+     "candidate",
+     "metrics",
+     "changed_settings",
+     "warnings"
+    ],
+    "title": "ComparisonResponse",
+    "type": "object"
+   },
+   "ConflictResponse": {
+    "description": "Two sources that may disagree (found by comparing their sentences, not by the model).",
+    "properties": {
+     "first": {
+      "$ref": "#/components/schemas/ConflictSideResponse"
+     },
+     "kind": {
+      "enum": [
+       "different_values",
+       "negation"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "newer_source": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Newer Source"
+     },
+     "second": {
+      "$ref": "#/components/schemas/ConflictSideResponse"
+     }
+    },
+    "required": [
+     "kind",
+     "first",
+     "second",
+     "newer_source"
+    ],
+    "title": "ConflictResponse",
+    "type": "object"
+   },
+   "ConflictSideResponse": {
+    "properties": {
+     "document_id": {
+      "format": "uuid",
+      "title": "Document Id",
+      "type": "string"
+     },
+     "document_title": {
+      "title": "Document Title",
+      "type": "string"
+     },
+     "sentence": {
+      "title": "Sentence",
+      "type": "string"
+     },
+     "source": {
+      "title": "Source",
+      "type": "integer"
+     },
+     "uploaded_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Uploaded At"
+     }
+    },
+    "required": [
+     "source",
+     "document_id",
+     "document_title",
+     "sentence",
+     "uploaded_at"
+    ],
+    "title": "ConflictSideResponse",
+    "type": "object"
+   },
+   "ConversationDetailResponse": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "message_count": {
+      "title": "Message Count",
+      "type": "integer"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "created_at",
+     "updated_at",
+     "message_count"
+    ],
+    "title": "ConversationDetailResponse",
+    "type": "object"
+   },
+   "ConversationListResponse": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ConversationResponse"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "ConversationListResponse",
+    "type": "object"
+   },
+   "ConversationResponse": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "ConversationResponse",
+    "type": "object"
+   },
+   "DatasetCreateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 5000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Name",
+      "type": "string"
+     },
+     "questions": {
+      "items": {
+       "$ref": "#/components/schemas/GoldenQuestionRequest"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Questions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "questions"
+    ],
+    "title": "DatasetCreateRequest",
+    "type": "object"
+   },
+   "DatasetDetailResponse": {
+    "properties": {
+     "content_hash": {
+      "title": "Content Hash",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "questions": {
+      "title": "Questions",
+      "type": "integer"
+     },
+     "unanswerable": {
+      "title": "Unanswerable",
+      "type": "integer"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "version",
+     "description",
+     "content_hash",
+     "questions",
+     "unanswerable",
+     "created_at",
+     "items"
+    ],
+    "title": "DatasetDetailResponse",
+    "type": "object"
+   },
+   "DatasetListResponse": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/DatasetResponse"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "DatasetListResponse",
+    "type": "object"
+   },
+   "DatasetResponse": {
+    "properties": {
+     "content_hash": {
+      "title": "Content Hash",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "questions": {
+      "title": "Questions",
+      "type": "integer"
+     },
+     "unanswerable": {
+      "title": "Unanswerable",
+      "type": "integer"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "version",
+     "description",
+     "content_hash",
+     "questions",
+     "unanswerable",
+     "created_at"
+    ],
+    "title": "DatasetResponse",
+    "type": "object"
+   },
+   "DocumentBlockResponse": {
+    "properties": {
+     "block_index": {
+      "title": "Block Index",
+      "type": "integer"
+     },
+     "end_char": {
+      "title": "End Char",
+      "type": "integer"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/BlockKind"
+     },
+     "page_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Number"
+     },
+     "section": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Section"
+     },
+     "start_char": {
+      "title": "Start Char",
+      "type": "integer"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "block_index",
+     "kind",
+     "text",
+     "page_number",
+     "section",
+     "start_char",
+     "end_char"
+    ],
+    "title": "DocumentBlockResponse",
+    "type": "object"
+   },
+   "DocumentChunksResponse": {
+    "properties": {
+     "chunking": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chunking"
+     },
+     "chunks": {
+      "items": {
+       "$ref": "#/components/schemas/ChunkResponse"
+      },
+      "title": "Chunks",
+      "type": "array"
+     },
+     "document_id": {
+      "format": "uuid",
+      "title": "Document Id",
+      "type": "string"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "version_number": {
+      "title": "Version Number",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "document_id",
+     "version_number",
+     "chunking",
+     "chunks",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "DocumentChunksResponse",
+    "type": "object"
+   },
+   "DocumentContentResponse": {
+    "properties": {
+     "blocks": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentBlockResponse"
+      },
+      "title": "Blocks",
+      "type": "array"
+     },
+     "document_id": {
+      "format": "uuid",
+      "title": "Document Id",
+      "type": "string"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "metadata": {
+      "additionalProperties": true,
+      "title": "Metadata",
+      "type": "object"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "page_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Count"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "version_number": {
+      "title": "Version Number",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "document_id",
+     "version_number",
+     "page_count",
+     "metadata",
+     "blocks",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "DocumentContentResponse",
+    "type": "object"
+   },
+   "DocumentDetailResponse": {
+    "properties": {
+     "content_type": {
+      "title": "Content Type",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "original_filename": {
+      "title": "Original Filename",
+      "type": "string"
+     },
+     "owner_id": {
+      "format": "uuid",
+      "title": "Owner Id",
+      "type": "string"
+     },
+     "status": {
+      "$ref": "#/components/schemas/DocumentStatus"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     },
+     "versions": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentVersionResponse"
+      },
+      "title": "Versions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "owner_id",
+     "title",
+     "original_filename",
+     "content_type",
+     "status",
+     "created_at",
+     "updated_at",
+     "versions"
+    ],
+    "title": "DocumentDetailResponse",
+    "type": "object"
+   },
+   "DocumentEmbeddingsResponse": {
+    "properties": {
+     "chunk_count": {
+      "title": "Chunk Count",
+      "type": "integer"
+     },
+     "complete": {
+      "title": "Complete",
+      "type": "boolean"
+     },
+     "current_model": {
+      "additionalProperties": true,
+      "title": "Current Model",
+      "type": "object"
+     },
+     "document_id": {
+      "format": "uuid",
+      "title": "Document Id",
+      "type": "string"
+     },
+     "embedded_count": {
+      "title": "Embedded Count",
+      "type": "integer"
+     },
+     "embedding": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Embedding"
+     },
+     "models": {
+      "items": {
+       "$ref": "#/components/schemas/EmbeddingModelResponse"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "version_number": {
+      "title": "Version Number",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "document_id",
+     "version_number",
+     "current_model",
+     "chunk_count",
+     "embedded_count",
+     "complete",
+     "embedding",
+     "models"
+    ],
+    "title": "DocumentEmbeddingsResponse",
+    "type": "object"
+   },
+   "DocumentListResponse": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentResponse"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "DocumentListResponse",
+    "type": "object"
+   },
+   "DocumentResponse": {
+    "properties": {
+     "content_type": {
+      "title": "Content Type",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "original_filename": {
+      "title": "Original Filename",
+      "type": "string"
+     },
+     "owner_id": {
+      "format": "uuid",
+      "title": "Owner Id",
+      "type": "string"
+     },
+     "status": {
+      "$ref": "#/components/schemas/DocumentStatus"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "owner_id",
+     "title",
+     "original_filename",
+     "content_type",
+     "status",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "DocumentResponse",
+    "type": "object"
+   },
+   "DocumentStatus": {
+    "enum": [
+     "uploaded",
+     "processing",
+     "ready",
+     "failed"
+    ],
+    "title": "DocumentStatus",
+    "type": "string"
+   },
+   "DocumentStatusResponse": {
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "jobs": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ProcessingJobResponse"
+      },
+      "title": "Jobs",
+      "type": "array"
+     },
+     "processing_error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Processing Error"
+     },
+     "status": {
+      "$ref": "#/components/schemas/DocumentStatus"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "status",
+     "updated_at",
+     "processing_error"
+    ],
+    "title": "DocumentStatusResponse",
+    "type": "object"
+   },
+   "DocumentVersionResponse": {
+    "properties": {
+     "content_hash": {
+      "title": "Content Hash",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "file_size_bytes": {
+      "title": "File Size Bytes",
+      "type": "integer"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "page_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Count"
+     },
+     "version_number": {
+      "title": "Version Number",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "version_number",
+     "content_hash",
+     "file_size_bytes",
+     "page_count",
+     "created_at"
+    ],
+    "title": "DocumentVersionResponse",
+    "type": "object"
+   },
+   "EmbeddingModelResponse": {
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "dimensions": {
+      "title": "Dimensions",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "version",
+     "dimensions",
+     "count"
+    ],
+    "title": "EmbeddingModelResponse",
+    "type": "object"
+   },
+   "EvidenceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "file": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "File",
+      "type": "string"
+     },
+     "quote": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "title": "Quote",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file",
+     "quote"
+    ],
+    "title": "EvidenceRequest",
+    "type": "object"
+   },
+   "EvidenceResponse": {
+    "description": "How strong the retrieved evidence was, measured before the model was asked (TD-084).",
+    "properties": {
+     "level": {
+      "enum": [
+       "none",
+       "insufficient",
+       "weak",
+       "sufficient",
+       "unmeasured"
+      ],
+      "title": "Level",
+      "type": "string"
+     },
+     "missing_terms": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Missing Terms",
+      "type": "array"
+     },
+     "scorer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scorer"
+     },
+     "term_coverage": {
+      "title": "Term Coverage",
+      "type": "number"
+     },
+     "thresholds": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "number"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Thresholds"
+     },
+     "top_score": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top Score"
+     },
+     "unknown_terms": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Unknown Terms",
+      "type": "array"
+     }
+    },
+    "required": [
+     "level",
+     "top_score",
+     "scorer",
+     "thresholds",
+     "term_coverage",
+     "missing_terms",
+     "unknown_terms"
+    ],
+    "title": "EvidenceResponse",
+    "type": "object"
+   },
+   "FusionRequest": {
+    "additionalProperties": false,
+    "description": "How to fuse dense and sparse results. Leave a field out for the server's default\n(`KNOWRIX_SEARCH_HYBRID_*`, `KNOWRIX_SEARCH_RRF_K`).",
+    "properties": {
+     "candidates": {
+      "anyOf": [
+       {
+        "maximum": 50.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Candidates"
+     },
+     "dense_weight": {
+      "anyOf": [
+       {
+        "maximum": 10.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dense Weight"
+     },
+     "method": {
+      "anyOf": [
+       {
+        "enum": [
+         "rrf",
+         "weighted"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Method"
+     },
+     "rrf_k": {
+      "anyOf": [
+       {
+        "maximum": 1000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rrf K"
+     },
+     "sparse_weight": {
+      "anyOf": [
+       {
+        "maximum": 10.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sparse Weight"
+     }
+    },
+    "title": "FusionRequest",
+    "type": "object"
+   },
+   "GoldenQuestionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "answerable": {
+      "default": true,
+      "title": "Answerable",
+      "type": "boolean"
+     },
+     "evidence": {
+      "items": {
+       "$ref": "#/components/schemas/EvidenceRequest"
+      },
+      "maxItems": 50,
+      "title": "Evidence",
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+     },
+     "question": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Tags",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "question"
+    ],
+    "title": "GoldenQuestionRequest",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "HealthResponse": {
+    "description": "Liveness: the process is running and able to answer requests.",
+    "properties": {
+     "environment": {
+      "title": "Environment",
+      "type": "string"
+     },
+     "service": {
+      "title": "Service",
+      "type": "string"
+     },
+     "status": {
+      "const": "ok",
+      "title": "Status",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "service",
+     "version",
+     "environment"
+    ],
+    "title": "HealthResponse",
+    "type": "object"
+   },
+   "HybridSearchRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "filters": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SearchFiltersRequest"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "fusion": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FusionRequest"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "query": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Query",
+      "type": "string"
+     },
+     "top_k": {
+      "anyOf": [
+       {
+        "maximum": 50.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top K"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "title": "HybridSearchRequest",
+    "type": "object"
+   },
+   "JobListResponse": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/JobResponse"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "JobListResponse",
+    "type": "object"
+   },
+   "JobResponse": {
+    "properties": {
+     "attempts": {
+      "title": "Attempts",
+      "type": "integer"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "dead_lettered_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dead Lettered At"
+     },
+     "dispatched_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dispatched At"
+     },
+     "document_id": {
+      "format": "uuid",
+      "title": "Document Id",
+      "type": "string"
+     },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Code"
+     },
+     "error_message": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Message"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "heartbeat_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Heartbeat At"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "job_type": {
+      "$ref": "#/components/schemas/JobType"
+     },
+     "next_attempt_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Attempt At"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "status": {
+      "$ref": "#/components/schemas/JobStatus"
+     },
+     "version_number": {
+      "title": "Version Number",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "document_id",
+     "version_number",
+     "job_type",
+     "status",
+     "attempts",
+     "error_code",
+     "error_message",
+     "created_at",
+     "dispatched_at",
+     "started_at",
+     "heartbeat_at",
+     "finished_at",
+     "next_attempt_at",
+     "dead_lettered_at"
+    ],
+    "title": "JobResponse",
+    "type": "object"
+   },
+   "JobStatus": {
+    "enum": [
+     "queued",
+     "running",
+     "succeeded",
+     "failed"
+    ],
+    "title": "JobStatus",
+    "type": "string"
+   },
+   "JobType": {
+    "enum": [
+     "ingestion",
+     "embedding"
+    ],
+    "title": "JobType",
+    "type": "string"
+   },
+   "LoginRequest": {
+    "properties": {
+     "email": {
+      "format": "email",
+      "maxLength": 320,
+      "title": "Email",
+      "type": "string"
+     },
+     "password": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "email",
+     "password"
+    ],
+    "title": "LoginRequest",
+    "type": "object"
+   },
+   "MessageListResponse": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/MessageResponse"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "MessageListResponse",
+    "type": "object"
+   },
+   "MessageResponse": {
+    "properties": {
+     "abstention": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AbstentionResponse"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "citations": {
+      "items": {
+       "$ref": "#/components/schemas/CitationResponse"
+      },
+      "title": "Citations",
+      "type": "array"
+     },
+     "content": {
+      "title": "Content",
+      "type": "string"
+     },
+     "cost_usd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cost Usd"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "role": {
+      "enum": [
+       "user",
+       "assistant"
+      ],
+      "title": "Role",
+      "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "enum": [
+         "answered",
+         "partially_supported",
+         "unverified",
+         "not_found",
+         "refused"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "usage": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/UsageResponse"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "role",
+     "content",
+     "created_at"
+    ],
+    "title": "MessageResponse",
+    "type": "object"
+   },
+   "MetricComparisonResponse": {
+    "properties": {
+     "baseline": {
+      "title": "Baseline",
+      "type": "number"
+     },
+     "better": {
+      "title": "Better",
+      "type": "integer"
+     },
+     "candidate": {
+      "title": "Candidate",
+      "type": "number"
+     },
+     "ci_high": {
+      "title": "Ci High",
+      "type": "number"
+     },
+     "ci_low": {
+      "title": "Ci Low",
+      "type": "number"
+     },
+     "difference": {
+      "title": "Difference",
+      "type": "number"
+     },
+     "metric": {
+      "title": "Metric",
+      "type": "string"
+     },
+     "questions": {
+      "title": "Questions",
+      "type": "integer"
+     },
+     "same": {
+      "title": "Same",
+      "type": "integer"
+     },
+     "verdict": {
+      "enum": [
+       "improved",
+       "regressed",
+       "no_clear_change",
+       "too_few_questions"
+      ],
+      "title": "Verdict",
+      "type": "string"
+     },
+     "worse": {
+      "title": "Worse",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "metric",
+     "questions",
+     "baseline",
+     "candidate",
+     "difference",
+     "ci_low",
+     "ci_high",
+     "better",
+     "worse",
+     "same",
+     "verdict"
+    ],
+    "title": "MetricComparisonResponse",
+    "type": "object"
+   },
+   "ProcessingJobResponse": {
+    "description": "One background job of the document's newest version (Phase 15).",
+    "properties": {
+     "attempts": {
+      "title": "Attempts",
+      "type": "integer"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Code"
+     },
+     "error_message": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Message"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "job_type": {
+      "$ref": "#/components/schemas/JobType"
+     },
+     "next_attempt_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Attempt At"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "status": {
+      "$ref": "#/components/schemas/JobStatus"
+     }
+    },
+    "required": [
+     "id",
+     "job_type",
+     "status",
+     "attempts",
+     "error_code",
+     "error_message",
+     "created_at",
+     "started_at",
+     "finished_at",
+     "next_attempt_at"
+    ],
+    "title": "ProcessingJobResponse",
+    "type": "object"
+   },
+   "ReadinessResponse": {
+    "description": "Readiness: every dependency the service needs is reachable.",
+    "properties": {
+     "checks": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/CheckResult"
+      },
+      "title": "Checks",
+      "type": "object"
+     },
+     "status": {
+      "enum": [
+       "ready",
+       "not_ready"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "checks"
+    ],
+    "title": "ReadinessResponse",
+    "type": "object"
+   },
+   "RefreshRequest": {
+    "properties": {
+     "refresh_token": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Refresh Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "refresh_token"
+    ],
+    "title": "RefreshRequest",
+    "type": "object"
+   },
+   "RegisterRequest": {
+    "properties": {
+     "email": {
+      "format": "email",
+      "maxLength": 320,
+      "title": "Email",
+      "type": "string"
+     },
+     "full_name": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Full Name"
+     },
+     "password": {
+      "maxLength": 128,
+      "minLength": 12,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "email",
+     "password"
+    ],
+    "title": "RegisterRequest",
+    "type": "object"
+   },
+   "RerankRequest": {
+    "additionalProperties": false,
+    "description": "Reranking options. Leave a field out for the server's default (`KNOWRIX_RERANK_*`).",
+    "properties": {
+     "candidates": {
+      "anyOf": [
+       {
+        "maximum": 50.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Candidates"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     }
+    },
+    "title": "RerankRequest",
+    "type": "object"
+   },
+   "ResultListResponse": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ResultResponse"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "ResultListResponse",
+    "type": "object"
+   },
+   "ResultResponse": {
+    "properties": {
+     "abstained": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Abstained"
+     },
+     "answerable": {
+      "title": "Answerable",
+      "type": "boolean"
+     },
+     "cost_usd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cost Usd"
+     },
+     "details": {
+      "additionalProperties": true,
+      "title": "Details",
+      "type": "object"
+     },
+     "error_message": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Message"
+     },
+     "latency_ms": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latency Ms"
+     },
+     "metrics": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Metrics",
+      "type": "object"
+     },
+     "question": {
+      "title": "Question",
+      "type": "string"
+     },
+     "question_id": {
+      "title": "Question Id",
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+     }
+    },
+    "required": [
+     "question_id",
+     "question",
+     "answerable",
+     "tags",
+     "metrics",
+     "abstained",
+     "details",
+     "latency_ms",
+     "cost_usd",
+     "error_message"
+    ],
+    "title": "ResultResponse",
+    "type": "object"
+   },
+   "RetrieveRequest": {
+    "additionalProperties": false,
+    "description": "The retrieval step answers use: hybrid search, then reranking.",
+    "properties": {
+     "filters": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SearchFiltersRequest"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "fusion": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FusionRequest"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "query": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Query",
+      "type": "string"
+     },
+     "rerank": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RerankRequest"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "top_k": {
+      "anyOf": [
+       {
+        "maximum": 50.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top K"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "title": "RetrieveRequest",
+    "type": "object"
+   },
+   "RunCreateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "dataset_id": {
+      "format": "uuid",
+      "title": "Dataset Id",
+      "type": "string"
+     },
+     "judge": {
+      "default": false,
+      "title": "Judge",
+      "type": "boolean"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "max_cost_usd": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Cost Usd"
+     },
+     "mode": {
+      "enum": [
+       "retrieval",
+       "answers"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "question_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 1000,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Question Ids"
+     },
+     "retriever": {
+      "anyOf": [
+       {
+        "enum": [
+         "dense",
+         "sparse",
+         "hybrid",
+         "rerank"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Retriever"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/RunSettingsRequest"
+     }
+    },
+    "required": [
+     "dataset_id",
+     "mode"
+    ],
+    "title": "RunCreateRequest",
+    "type": "object"
+   },
+   "RunDetailResponse": {
+    "properties": {
+     "config": {
+      "additionalProperties": true,
+      "title": "Config",
+      "type": "object"
+     },
+     "corpus": {
+      "additionalProperties": true,
+      "title": "Corpus",
+      "type": "object"
+     },
+     "cost_usd": {
+      "title": "Cost Usd",
+      "type": "number"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "dataset_id": {
+      "format": "uuid",
+      "title": "Dataset Id",
+      "type": "string"
+     },
+     "dataset_name": {
+      "title": "Dataset Name",
+      "type": "string"
+     },
+     "dataset_version": {
+      "title": "Dataset Version",
+      "type": "integer"
+     },
+     "error_message": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Message"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "max_cost_usd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Cost Usd"
+     },
+     "metrics": {
+      "additionalProperties": true,
+      "title": "Metrics",
+      "type": "object"
+     },
+     "mode": {
+      "enum": [
+       "retrieval",
+       "answers"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "questions": {
+      "title": "Questions",
+      "type": "integer"
+     },
+     "questions_done": {
+      "title": "Questions Done",
+      "type": "integer"
+     },
+     "simulated": {
+      "title": "Simulated",
+      "type": "boolean"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "status": {
+      "enum": [
+       "queued",
+       "running",
+       "succeeded",
+       "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "dataset_id",
+     "dataset_name",
+     "dataset_version",
+     "mode",
+     "label",
+     "status",
+     "simulated",
+     "questions",
+     "questions_done",
+     "metrics",
+     "cost_usd",
+     "max_cost_usd",
+     "error_message",
+     "created_at",
+     "started_at",
+     "finished_at",
+     "config",
+     "corpus"
+    ],
+    "title": "RunDetailResponse",
+    "type": "object"
+   },
+   "RunListResponse": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/RunResponse"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "RunListResponse",
+    "type": "object"
+   },
+   "RunResponse": {
+    "properties": {
+     "cost_usd": {
+      "title": "Cost Usd",
+      "type": "number"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "dataset_id": {
+      "format": "uuid",
+      "title": "Dataset Id",
+      "type": "string"
+     },
+     "dataset_name": {
+      "title": "Dataset Name",
+      "type": "string"
+     },
+     "dataset_version": {
+      "title": "Dataset Version",
+      "type": "integer"
+     },
+     "error_message": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Message"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "max_cost_usd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Cost Usd"
+     },
+     "metrics": {
+      "additionalProperties": true,
+      "title": "Metrics",
+      "type": "object"
+     },
+     "mode": {
+      "enum": [
+       "retrieval",
+       "answers"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "questions": {
+      "title": "Questions",
+      "type": "integer"
+     },
+     "questions_done": {
+      "title": "Questions Done",
+      "type": "integer"
+     },
+     "simulated": {
+      "title": "Simulated",
+      "type": "boolean"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "status": {
+      "enum": [
+       "queued",
+       "running",
+       "succeeded",
+       "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "dataset_id",
+     "dataset_name",
+     "dataset_version",
+     "mode",
+     "label",
+     "status",
+     "simulated",
+     "questions",
+     "questions_done",
+     "metrics",
+     "cost_usd",
+     "max_cost_usd",
+     "error_message",
+     "created_at",
+     "started_at",
+     "finished_at"
+    ],
+    "title": "RunResponse",
+    "type": "object"
+   },
+   "RunSettingsRequest": {
+    "additionalProperties": false,
+    "description": "What to change for this run. Leave a field out for the server's setting.",
+    "properties": {
+     "abstention_enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Abstention Enabled"
+     },
+     "context_tokens": {
+      "anyOf": [
+       {
+        "maximum": 50000.0,
+        "minimum": 200.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Context Tokens"
+     },
+     "dense_weight": {
+      "anyOf": [
+       {
+        "maximum": 10.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dense Weight"
+     },
+     "effort": {
+      "anyOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Effort"
+     },
+     "fusion_method": {
+      "anyOf": [
+       {
+        "enum": [
+         "rrf",
+         "weighted"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fusion Method"
+     },
+     "hybrid_candidates": {
+      "anyOf": [
+       {
+        "maximum": 50.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hybrid Candidates"
+     },
+     "rerank_candidates": {
+      "anyOf": [
+       {
+        "maximum": 50.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rerank Candidates"
+     },
+     "rerank_enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rerank Enabled"
+     },
+     "rrf_k": {
+      "anyOf": [
+       {
+        "maximum": 1000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rrf K"
+     },
+     "sparse_weight": {
+      "anyOf": [
+       {
+        "maximum": 10.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sparse Weight"
+     },
+     "top_k": {
+      "anyOf": [
+       {
+        "maximum": 50.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top K"
+     }
+    },
+    "title": "RunSettingsRequest",
+    "type": "object"
+   },
+   "SearchFiltersRequest": {
+    "additionalProperties": false,
+    "description": "Search only some documents. Leave a filter out to search everything you may see.",
+    "properties": {
+     "content_types": {
+      "anyOf": [
+       {
+        "items": {
+         "enum": [
+          "application/pdf",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "text/plain",
+          "text/markdown",
+          "text/html"
+         ],
+         "type": "string"
+        },
+        "maxItems": 5,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Content Types"
+     },
+     "document_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "format": "uuid",
+         "type": "string"
+        },
+        "maxItems": 100,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Ids"
+     }
+    },
+    "title": "SearchFiltersRequest",
+    "type": "object"
+   },
+   "SearchRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "filters": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SearchFiltersRequest"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "min_score": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Min Score"
+     },
+     "query": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Query",
+      "type": "string"
+     },
+     "retriever": {
+      "default": "dense",
+      "enum": [
+       "dense",
+       "sparse"
+      ],
+      "title": "Retriever",
+      "type": "string"
+     },
+     "top_k": {
+      "anyOf": [
+       {
+        "maximum": 50.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top K"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "title": "SearchRequest",
+    "type": "object"
+   },
+   "SearchResponse": {
+    "properties": {
+     "cached": {
+      "default": false,
+      "title": "Cached",
+      "type": "boolean"
+     },
+     "fusion": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fusion"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "ranking": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ranking"
+     },
+     "reranking": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reranking"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/SearchResultResponse"
+      },
+      "title": "Results",
+      "type": "array"
+     },
+     "retriever": {
+      "enum": [
+       "dense",
+       "sparse",
+       "hybrid"
+      ],
+      "title": "Retriever",
+      "type": "string"
+     },
+     "timings_ms": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Timings Ms",
+      "type": "object"
+     },
+     "top_k": {
+      "title": "Top K",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "retriever",
+     "model",
+     "top_k",
+     "results",
+     "timings_ms"
+    ],
+    "title": "SearchResponse",
+    "type": "object"
+   },
+   "SearchResultResponse": {
+    "properties": {
+     "chunk_id": {
+      "format": "uuid",
+      "title": "Chunk Id",
+      "type": "string"
+     },
+     "chunk_index": {
+      "title": "Chunk Index",
+      "type": "integer"
+     },
+     "content": {
+      "title": "Content",
+      "type": "string"
+     },
+     "content_type": {
+      "title": "Content Type",
+      "type": "string"
+     },
+     "document_id": {
+      "format": "uuid",
+      "title": "Document Id",
+      "type": "string"
+     },
+     "document_title": {
+      "title": "Document Title",
+      "type": "string"
+     },
+     "end_char": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Char"
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string"
+     },
+     "metadata": {
+      "additionalProperties": true,
+      "title": "Metadata",
+      "type": "object"
+     },
+     "page_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Number"
+     },
+     "rank": {
+      "title": "Rank",
+      "type": "integer"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     },
+     "sources": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "$ref": "#/components/schemas/app__schemas__search__SourceResponse"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sources"
+     },
+     "start_char": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Char"
+     },
+     "token_count": {
+      "title": "Token Count",
+      "type": "integer"
+     },
+     "version_number": {
+      "title": "Version Number",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "rank",
+     "score",
+     "chunk_id",
+     "document_id",
+     "document_title",
+     "filename",
+     "content_type",
+     "version_number",
+     "chunk_index",
+     "content",
+     "token_count",
+     "page_number",
+     "start_char",
+     "end_char",
+     "metadata"
+    ],
+    "title": "SearchResultResponse",
+    "type": "object"
+   },
+   "SegmentResponse": {
+    "properties": {
+     "citations": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Citations",
+      "type": "array"
+     },
+     "end": {
+      "title": "End",
+      "type": "integer"
+     },
+     "start": {
+      "title": "Start",
+      "type": "integer"
+     },
+     "supported": {
+      "title": "Supported",
+      "type": "boolean"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "start",
+     "end",
+     "citations",
+     "supported"
+    ],
+    "title": "SegmentResponse",
+    "type": "object"
+   },
+   "TokenResponse": {
+    "properties": {
+     "access_token": {
+      "title": "Access Token",
+      "type": "string"
+     },
+     "expires_in": {
+      "title": "Expires In",
+      "type": "integer"
+     },
+     "refresh_token": {
+      "title": "Refresh Token",
+      "type": "string"
+     },
+     "token_type": {
+      "const": "bearer",
+      "default": "bearer",
+      "title": "Token Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "access_token",
+     "refresh_token",
+     "expires_in"
+    ],
+    "title": "TokenResponse",
+    "type": "object"
+   },
+   "UsageResponse": {
+    "properties": {
+     "cache_read_tokens": {
+      "title": "Cache Read Tokens",
+      "type": "integer"
+     },
+     "cache_write_tokens": {
+      "title": "Cache Write Tokens",
+      "type": "integer"
+     },
+     "input_tokens": {
+      "title": "Input Tokens",
+      "type": "integer"
+     },
+     "output_tokens": {
+      "title": "Output Tokens",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "input_tokens",
+     "output_tokens",
+     "cache_read_tokens",
+     "cache_write_tokens"
+    ],
+    "title": "UsageResponse",
+    "type": "object"
+   },
+   "UserResponse": {
+    "description": "What the API shows about a user. The password hash is never included.",
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "email": {
+      "title": "Email",
+      "type": "string"
+     },
+     "full_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Full Name"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "is_active": {
+      "title": "Is Active",
+      "type": "boolean"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "email",
+     "full_name",
+     "role",
+     "is_active",
+     "created_at"
+    ],
+    "title": "UserResponse",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "ctx": {
+      "title": "Context",
+      "type": "object"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   },
+   "WorkerResponse": {
+    "properties": {
+     "active": {
+      "title": "Active",
+      "type": "integer"
+     },
+     "active_tasks": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Active Tasks",
+      "type": "array"
+     },
+     "concurrency": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Concurrency"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pid"
+     },
+     "processed": {
+      "title": "Processed",
+      "type": "integer"
+     },
+     "queues": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Queues",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "active",
+     "active_tasks",
+     "concurrency",
+     "processed",
+     "queues",
+     "pid"
+    ],
+    "title": "WorkerResponse",
+    "type": "object"
+   },
+   "WorkerStatusResponse": {
+    "properties": {
+     "backend": {
+      "title": "Backend",
+      "type": "string"
+     },
+     "dead_letters": {
+      "title": "Dead Letters",
+      "type": "integer"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "jobs": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "type": "integer"
+       },
+       "type": "object"
+      },
+      "title": "Jobs",
+      "type": "object"
+     },
+     "queues": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Queues",
+      "type": "object"
+     },
+     "workers": {
+      "items": {
+       "$ref": "#/components/schemas/WorkerResponse"
+      },
+      "title": "Workers",
+      "type": "array"
+     }
+    },
+    "required": [
+     "backend",
+     "workers",
+     "queues",
+     "jobs",
+     "dead_letters",
+     "error"
+    ],
+    "title": "WorkerStatusResponse",
+    "type": "object"
+   },
+   "app__schemas__chat__SourceResponse": {
+    "description": "A chunk the model was given, whether or not it was cited.",
+    "properties": {
+     "chunk_id": {
+      "format": "uuid",
+      "title": "Chunk Id",
+      "type": "string"
+     },
+     "cited": {
+      "title": "Cited",
+      "type": "boolean"
+     },
+     "document_id": {
+      "format": "uuid",
+      "title": "Document Id",
+      "type": "string"
+     },
+     "document_title": {
+      "title": "Document Title",
+      "type": "string"
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "integer"
+     },
+     "page_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Number"
+     },
+     "retrieval_rank": {
+      "title": "Retrieval Rank",
+      "type": "integer"
+     },
+     "retrieval_score": {
+      "title": "Retrieval Score",
+      "type": "number"
+     },
+     "section": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Section"
+     },
+     "stale": {
+      "default": false,
+      "title": "Stale",
+      "type": "boolean"
+     },
+     "uploaded_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Uploaded At"
+     },
+     "version_number": {
+      "title": "Version Number",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "number",
+     "chunk_id",
+     "document_id",
+     "document_title",
+     "filename",
+     "version_number",
+     "page_number",
+     "section",
+     "retrieval_rank",
+     "retrieval_score",
+     "cited"
+    ],
+    "title": "SourceResponse",
+    "type": "object"
+   },
+   "app__schemas__search__SourceResponse": {
+    "description": "Where one retriever placed a hybrid result, with that retriever's own score.",
+    "properties": {
+     "rank": {
+      "title": "Rank",
+      "type": "integer"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     }
+    },
+    "required": [
+     "rank",
+     "score"
+    ],
+    "title": "SourceResponse",
+    "type": "object"
+   }
+  },
+  "securitySchemes": {
+   "HTTPBearer": {
+    "scheme": "bearer",
+    "type": "http"
+   }
+  }
+ },
+ "info": {
+  "title": "Knowrix",
+  "version": "0.1.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/api/v1/auth/login": {
+   "post": {
+    "description": "Exchange email and password for an access token and a refresh token.",
+    "operationId": "login_api_v1_auth_login_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LoginRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Login",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/logout": {
+   "post": {
+    "description": "End the session this refresh token belongs to.",
+    "operationId": "logout_api_v1_auth_logout_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RefreshRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Logout",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/me": {
+   "get": {
+    "description": "The logged-in user's own account.",
+    "operationId": "me_api_v1_auth_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Me",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/refresh": {
+   "post": {
+    "description": "Exchange a refresh token for a new pair. The old refresh token stops working.",
+    "operationId": "refresh_api_v1_auth_refresh_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RefreshRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Refresh",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/register": {
+   "post": {
+    "description": "Create an account with the \"user\" role.",
+    "operationId": "register_api_v1_auth_register_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RegisterRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Register",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/chat": {
+   "post": {
+    "description": "Answer `question` from the newest version of your ready documents, with citations\nto the passages that support each statement. `stream: true` sends Server-Sent Events.",
+    "operationId": "chat_api_v1_chat_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChatRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChatResponse"
+        }
+       },
+       "text/event-stream": {}
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Chat",
+    "tags": [
+     "chat"
+    ]
+   }
+  },
+  "/api/v1/chat/conversations": {
+   "get": {
+    "description": "Your conversations, most recently active first.",
+    "operationId": "list_conversations_api_v1_chat_conversations_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConversationListResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Conversations",
+    "tags": [
+     "chat"
+    ]
+   }
+  },
+  "/api/v1/chat/conversations/{conversation_id}": {
+   "get": {
+    "operationId": "get_conversation_api_v1_chat_conversations__conversation_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConversationDetailResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Conversation",
+    "tags": [
+     "chat"
+    ]
+   }
+  },
+  "/api/v1/chat/conversations/{conversation_id}/messages": {
+   "get": {
+    "description": "The conversation's questions and answers in order, with each answer's citations.",
+    "operationId": "list_messages_api_v1_chat_conversations__conversation_id__messages_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MessageListResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Messages",
+    "tags": [
+     "chat"
+    ]
+   }
+  },
+  "/api/v1/documents": {
+   "get": {
+    "description": "Your documents, newest first, one page at a time.",
+    "operationId": "list_documents_api_v1_documents_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentListResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Documents",
+    "tags": [
+     "documents"
+    ]
+   }
+  },
+  "/api/v1/documents/upload": {
+   "post": {
+    "description": "Upload a file as a new document (version 1). The title defaults to the file name.\n\nIts text is read and embedded in the background (two jobs); follow the progress at\n/documents/{id}/status.",
+    "operationId": "upload_document_api_v1_documents_upload_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_upload_document_api_v1_documents_upload_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentDetailResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Upload Document",
+    "tags": [
+     "documents"
+    ]
+   }
+  },
+  "/api/v1/documents/{document_id}": {
+   "delete": {
+    "description": "Delete a document with all its versions and files.",
+    "operationId": "delete_document_api_v1_documents__document_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Document Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Delete Document",
+    "tags": [
+     "documents"
+    ]
+   },
+   "get": {
+    "description": "One document with all its versions.",
+    "operationId": "get_document_api_v1_documents__document_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Document Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentDetailResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Document",
+    "tags": [
+     "documents"
+    ]
+   }
+  },
+  "/api/v1/documents/{document_id}/chunks": {
+   "get": {
+    "description": "The newest version's chunks (the pieces search will use), one page at a time.",
+    "operationId": "get_document_chunks_api_v1_documents__document_id__chunks_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Document Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentChunksResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Document Chunks",
+    "tags": [
+     "documents"
+    ]
+   }
+  },
+  "/api/v1/documents/{document_id}/chunks/preview": {
+   "post": {
+    "description": "Try other chunking settings on the newest version and see the chunks and their numbers.\n\nNothing is saved: the stored chunks stay as they are.",
+    "operationId": "preview_document_chunks_api_v1_documents__document_id__chunks_preview_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Document Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChunkPreviewRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChunkPreviewResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Preview Document Chunks",
+    "tags": [
+     "documents"
+    ]
+   }
+  },
+  "/api/v1/documents/{document_id}/content": {
+   "get": {
+    "description": "The newest version's text as blocks (headings, paragraphs, tables), one page at a time.",
+    "operationId": "get_document_content_api_v1_documents__document_id__content_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Document Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentContentResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Document Content",
+    "tags": [
+     "documents"
+    ]
+   }
+  },
+  "/api/v1/documents/{document_id}/embeddings": {
+   "get": {
+    "description": "Which embedding model the newest version's chunks were embedded with, and how many.\n\n`complete` is false after the embedding model was changed, until the document is\nprocessed again or the backfill has run. The document must be ready.",
+    "operationId": "get_document_embeddings_api_v1_documents__document_id__embeddings_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Document Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentEmbeddingsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Document Embeddings",
+    "tags": [
+     "documents"
+    ]
+   }
+  },
+  "/api/v1/documents/{document_id}/process": {
+   "post": {
+    "description": "Read the newest version's text again, e.g. after processing failed.",
+    "operationId": "process_document_api_v1_documents__document_id__process_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Document Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentStatusResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Process Document",
+    "tags": [
+     "documents"
+    ]
+   }
+  },
+  "/api/v1/documents/{document_id}/status": {
+   "get": {
+    "description": "The document's processing status, and the reason if processing failed.",
+    "operationId": "get_document_status_api_v1_documents__document_id__status_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Document Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentStatusResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Document Status",
+    "tags": [
+     "documents"
+    ]
+   }
+  },
+  "/api/v1/documents/{document_id}/versions": {
+   "post": {
+    "description": "Upload a newer file for a document. It must be the same type of file.",
+    "operationId": "add_document_version_api_v1_documents__document_id__versions_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "document_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Document Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_add_document_version_api_v1_documents__document_id__versions_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentDetailResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Add Document Version",
+    "tags": [
+     "documents"
+    ]
+   }
+  },
+  "/api/v1/evaluation/compare": {
+   "get": {
+    "description": "Question-by-question comparison of two finished runs on the same questions: each\nmetric's difference with a 95% confidence interval, and a verdict.",
+    "operationId": "compare_runs_api_v1_evaluation_compare_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "baseline",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Baseline",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "candidate",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Candidate",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ComparisonResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Compare Runs",
+    "tags": [
+     "evaluation"
+    ]
+   }
+  },
+  "/api/v1/evaluation/datasets": {
+   "get": {
+    "operationId": "list_datasets_api_v1_evaluation_datasets_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatasetListResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Datasets",
+    "tags": [
+     "evaluation"
+    ]
+   },
+   "post": {
+    "description": "Store a golden dataset as the next version of its name. Versions never change; sending\nthe same questions again returns the existing version (200).",
+    "operationId": "create_dataset_api_v1_evaluation_datasets_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DatasetCreateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "The same questions are already stored as this version."
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatasetResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Dataset",
+    "tags": [
+     "evaluation"
+    ]
+   }
+  },
+  "/api/v1/evaluation/datasets/{dataset_id}": {
+   "get": {
+    "operationId": "get_dataset_api_v1_evaluation_datasets__dataset_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dataset_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Dataset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatasetDetailResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Dataset",
+    "tags": [
+     "evaluation"
+    ]
+   }
+  },
+  "/api/v1/evaluation/run": {
+   "post": {
+    "description": "Measure the pipeline on a dataset, in the background (one run at a time; with the\nCelery backend, in a worker). Follow it at /evaluation/runs/{id}.",
+    "operationId": "start_run_api_v1_evaluation_run_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RunCreateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunDetailResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Start Run",
+    "tags": [
+     "evaluation"
+    ]
+   }
+  },
+  "/api/v1/evaluation/runs": {
+   "get": {
+    "description": "Runs, newest first (optionally of one dataset), with their summary metrics.",
+    "operationId": "list_runs_api_v1_evaluation_runs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "dataset_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Dataset Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunListResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Runs",
+    "tags": [
+     "evaluation"
+    ]
+   }
+  },
+  "/api/v1/evaluation/runs/{run_id}": {
+   "get": {
+    "description": "A run's status, progress, metrics, settings and the documents it measured.",
+    "operationId": "get_run_api_v1_evaluation_runs__run_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunDetailResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Run",
+    "tags": [
+     "evaluation"
+    ]
+   }
+  },
+  "/api/v1/evaluation/runs/{run_id}/results": {
+   "get": {
+    "description": "Each question's metrics and what was found, answered and cited, in dataset order.",
+    "operationId": "list_results_api_v1_evaluation_runs__run_id__results_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Run Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ResultListResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Results",
+    "tags": [
+     "evaluation"
+    ]
+   }
+  },
+  "/api/v1/health": {
+   "get": {
+    "description": "Is the process alive? Answers instantly and never touches a dependency.",
+    "operationId": "liveness_api_v1_health_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HealthResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Liveness",
+    "tags": [
+     "health"
+    ]
+   }
+  },
+  "/api/v1/health/ready": {
+   "get": {
+    "description": "Can the app do real work? Runs every registered check at the same time.",
+    "operationId": "readiness_api_v1_health_ready_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadinessResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadinessResponse"
+        }
+       }
+      },
+      "description": "A dependency is down"
+     }
+    },
+    "summary": "Readiness",
+    "tags": [
+     "health"
+    ]
+   }
+  },
+  "/api/v1/jobs": {
+   "get": {
+    "description": "Document jobs of every user, newest first. `dead_letters=true`: only jobs given up on\nafter a temporary failure that nobody has dealt with yet.",
+    "operationId": "list_jobs_api_v1_jobs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/JobStatus"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "dead_letters",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Dead Letters",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobListResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Jobs",
+    "tags": [
+     "jobs"
+    ]
+   }
+  },
+  "/api/v1/jobs/workers": {
+   "get": {
+    "description": "Running workers and what they do, queue lengths, job counts and dead letters.",
+    "operationId": "workers_api_v1_jobs_workers_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WorkerStatusResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Workers",
+    "tags": [
+     "jobs"
+    ]
+   }
+  },
+  "/api/v1/jobs/{job_id}/retry": {
+   "post": {
+    "description": "Process the failed job's document version again from the start (a new ingestion job,\nwith its own tries). Only for the newest version, and only when nothing is running.",
+    "operationId": "retry_job_api_v1_jobs__job_id__retry_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Retry Job",
+    "tags": [
+     "jobs"
+    ]
+   }
+  },
+  "/api/v1/search": {
+   "post": {
+    "description": "The chunks that best answer `query`, best first, from the newest version of your ready\ndocuments (every user's for administrators): closest in meaning (`retriever: dense`, the\ndefault) or containing its words, ranked by BM25 (`retriever: sparse`).",
+    "operationId": "search_api_v1_search_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SearchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SearchResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Search",
+    "tags": [
+     "search"
+    ]
+   }
+  },
+  "/api/v1/search/hybrid": {
+   "post": {
+    "description": "Semantic and keyword search at the same time, fused into one list (Reciprocal Rank\nFusion by default), best first. Each result says where each retriever placed it.",
+    "operationId": "hybrid_search_api_v1_search_hybrid_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HybridSearchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SearchResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Hybrid Search",
+    "tags": [
+     "search"
+    ]
+   }
+  },
+  "/api/v1/search/retrieve": {
+   "post": {
+    "description": "The retrieval step for answers: hybrid search finds candidates, a cross-encoder\nreranks them, and the best `top_k` are returned (reranking can be switched off).",
+    "operationId": "retrieve_api_v1_search_retrieve_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RetrieveRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SearchResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Retrieve",
+    "tags": [
+     "search"
+    ]
+   }
+  },
+  "/api/v1/system/stats": {
+   "get": {
+    "description": "Counters since this server process started (each process has its own).",
+    "operationId": "stats_api_v1_system_stats_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Stats Api V1 System Stats Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Stats",
+    "tags": [
+     "system"
+    ]
+   }
+  }
+ }
+}

@@ -4,10 +4,10 @@ _Last updated: 2026-12-22_
 
 ## Current phase
 
-**Backend Phase 18: Security and Reliability Testing**: complete (2026-12-23).
-Report: [phase-reports/BACKEND_PHASE_18_REPORT.md](phase-reports/BACKEND_PHASE_18_REPORT.md);
-audit results: [SECURITY_RELIABILITY_REPORT.md](SECURITY_RELIABILITY_REPORT.md).
-**Next: Backend Phase 19 (API Testing and Automated Quality Gates).** Still open from Phases
+**Backend Phase 19: API Testing and Automated Quality Gates**: complete (2026-12-23).
+Report: [phase-reports/BACKEND_PHASE_19_REPORT.md](phase-reports/BACKEND_PHASE_19_REPORT.md).
+**Next: Backend Phase 20 (Production Deployment and Final Audit).** Waiting for the user:
+branch protection for `main` (KI-087) and, still, the Anthropic API key (KI-057). Still open from Phases
 12 to 14: the first real answers and the judged metrics wait for the user's Anthropic API key
 (KNOWN_ISSUES KI-057, KI-066).
 
@@ -44,6 +44,18 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 16: Caching and Performance Engineering | Complete (2026-12-22, built by Claude) |
 | Backend Phase 17: Observability and Monitoring | Complete (2026-12-22, built by Claude) |
 | Backend Phase 18: Security and Reliability Testing | Complete (2026-12-23, built by Claude) |
+| Backend Phase 19: API Testing and Automated Quality Gates | Complete (2026-12-23, built by Claude); required checks wait for the user |
+
+## Backend Phase 19 checklist
+
+Built 2026-12-23 by Claude. Decision: TECHNICAL_DECISIONS TD-091.
+
+- [x] CI workflow: lint, unit, integration (pgvector, two groups), coverage ≥ 88%, dependency audit
+- [x] Evaluation gate with a committed baseline; proven to fail with reranking off
+- [x] API contract snapshot; end-to-end journey test; coverage measured (91%)
+- [x] 3 new tests; **476 passed** locally
+- [x] Pull request #1 with CI on GitHub
+- [ ] Branch protection requiring the checks (the user's setting, KI-087)
 
 ## Backend Phase 18 checklist
 
@@ -365,7 +377,7 @@ Start **Docker Desktop** first. Then:
 | Apply migrations | `D:\dev\knowrix\backend` | `uv run python -m alembic upgrade head` |
 | Start the server | `D:\dev\knowrix\backend` | `uv run python -m uvicorn app.main:app --reload --port 8001` |
 | Start the worker (processes documents) | `D:\dev\knowrix\backend` | `uv run python -m celery -A app.worker worker --pool threads --concurrency 2 --queues ingestion,embedding,evaluation --loglevel INFO` |
-| Run the tests | `D:\dev\knowrix\backend` | `uv run python -m pytest -v` |
+| Run the tests | `D:\dev\knowrix\backend` | `uv run python -m pytest -v` (CI runs them on GitHub for every push and pull request) |
 | Lint | `D:\dev\knowrix\backend` | `uv run ruff check .` |
 | Format | `D:\dev\knowrix\backend` | `uv run ruff format .` |
 | Git | `D:\dev\knowrix` | `git status`, `git add`, `git commit`, `git push` |

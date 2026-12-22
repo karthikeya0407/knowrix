@@ -1,0 +1,152 @@
+# Backend quality gates (Phase 19, TD-091): lint, unit and integration tests with coverage,
+# the API contract, and a dependency audit. Runs on every push to main and every pull request;
+# weekly as well, so newly published vulnerabilities are noticed without a code change.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  lint:
+    name: Lint and format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
+      - name: Ruff (style, bugs and security rules)
+        run: uv run ruff check . ../observability
+      - name: Formatting
+        run: uv run ruff format --check . ../observability
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # one test reads the documentation at the datasets' pinned commit
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
+      - name: A token-signing secret for this run only (app.main builds the app on import)
+        run: |
+          secret=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
+          echo "::add-mask::$secret"
+          echo "KNOWRIX_JWT_SECRET_KEY=$secret" >> "$GITHUB_ENV"
+      - name: Unit, API contract and security unit tests
+        run: uv run python -m pytest -q -m "not integration" --cov=app --cov-report=
+        env:
+          COVERAGE_FILE: .coverage.unit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit
+          path: backend/.coverage.unit
+          include-hidden-files: true
+
+  integration:
+    name: Integration tests (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: knowrix
+          POSTGRES_PASSWORD: ci-only-password # a throwaway database that lives for one job
+          POSTGRES_DB: knowrix
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U knowrix"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      KNOWRIX_DATABASE_PASSWORD: ci-only-password
+      # Fail, do not skip, if the database cannot be reached.
+      KNOWRIX_REQUIRE_DATABASE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
+      - name: A token-signing secret for this run only
+        run: |
+          secret=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
+          echo "::add-mask::$secret"
+          echo "KNOWRIX_JWT_SECRET_KEY=$secret" >> "$GITHUB_ENV"
+      - name: Database, API, security, reliability and end-to-end tests (half of the files)
+        run: |
+          files=$(ls tests/integration/test_*.py | awk -v group=${{ matrix.group }} 'NR % 2 == group % 2')
+          uv run python -m pytest -q $files --cov=app --cov-report=
+        env:
+          COVERAGE_FILE: .coverage.integration-${{ matrix.group }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-integration-${{ matrix.group }}
+          path: backend/.coverage.integration-${{ matrix.group }}
+          include-hidden-files: true
+
+  coverage:
+    name: Coverage
+    needs: [unit, integration]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          path: backend
+          merge-multiple: true
+      - name: At least 88% of the code is run by the tests (91% when this gate was set)
+        run: |
+          uv run python -m coverage combine .coverage.unit .coverage.integration-1 .coverage.integration-2
+          uv run python -m coverage report --format=markdown --skip-covered --sort=cover >> "$GITHUB_STEP_SUMMARY"
+          uv run python -m coverage report --fail-under=88
+
+  security:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Known vulnerabilities in every locked package
+        # CVE-2026-137940 (Pillow ImageMath) cannot be reached: KNOWN_ISSUES KI-084.
+        run: |
+          uv export --format requirements-txt --no-hashes --no-emit-project > requirements.txt
+          uv run --with pip-audit python -m pip_audit -r requirements.txt --no-deps --progress-spinner off --ignore-vuln CVE-2026-137940

@@ -1415,6 +1415,37 @@ only with a new entry that explains the reason and the migration impact.
   uploads and streams); a security-header library (another dependency for a dozen lines); one
   test per endpoint written by hand (falls behind as endpoints are added).
 
+## TD-091: GitHub Actions quality gates, a contract snapshot and an evaluation gate
+
+- **Date:** 2026-12-23 (Phase 19)
+- **Decision (CI):** `.github/workflows/ci.yml` on every push to `main`, every pull request and
+  weekly: Ruff (style, bugs, security rules) and format; unit tests; integration tests against
+  a `pgvector/pgvector:pg18` service in two parallel groups; combined coverage of at least 88%;
+  `pip-audit` on every locked package. A throwaway token-signing secret is generated per job and
+  masked; the service database password is a literal that exists only for one job. A missing
+  database fails the run (`KNOWRIX_REQUIRE_DATABASE=1`) instead of skipping half the tests.
+- **Decision (API contract):** the OpenAPI schema is committed (`tests/contract/openapi.json`);
+  any change fails the unit tests until the snapshot is updated with it, and a breaking change
+  (a removed path, method or field, or a field that became required) is named in the failure.
+- **Decision (evaluation gate):** `.github/workflows/evaluation.yml` runs
+  `experiments/evaluation_gate.py` when retrieval, generation, chunking, embeddings, ingestion,
+  their settings, the datasets or the lock file change. It builds a temporary database, runs
+  the app in process with the real models (stand-in answers), measures the golden dataset
+  through the evaluation API (reranked and hybrid retrieval, answers) and compares every
+  question with `evaluation/baselines/gate.json`. It fails when a key metric drops clearly
+  (paired bootstrap, 95% interval below 0) and by at least 0.02. Checked: it passes against its
+  own baseline and fails with reranking switched off (recall@3 −0.083).
+- **Decision (merging):** pull requests, with the CI checks required before merging, once the
+  user enables branch protection (only the repository owner may change that setting). The
+  evaluation gate is not a required check: it runs only for some changes, and a required check
+  that never starts would block every other pull request.
+- **Why:** the master instruction asks for automated tests that must pass before merging, and
+  evaluation regression tests when retrieval or generation changes.
+- **Alternatives:** running the evaluation on every pull request (minutes and a model download
+  for documentation changes); thresholds on means alone (noise on 70 questions would fail
+  changes that do nothing, KI-070); a third-party coverage service (another account; the
+  coverage report is in the job summary instead).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |

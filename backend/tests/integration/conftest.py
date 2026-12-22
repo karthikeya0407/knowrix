@@ -78,6 +78,9 @@ def migrated_database(test_settings: Settings, alembic_test_config: Config) -> I
             connect_timeout=3,
         )
     except psycopg.OperationalError:
+        # In CI a missing database must fail the run, not quietly skip half the tests.
+        if os.environ.get("KNOWRIX_REQUIRE_DATABASE"):
+            raise
         pytest.skip("PostgreSQL is not reachable: run `docker compose up -d` first")
 
     with admin:

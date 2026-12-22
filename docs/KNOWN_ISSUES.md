@@ -177,7 +177,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-019: Integration tests need the JWT secret from `backend/.env`
 
-- **Status:** Open
+- **Status:** Resolved for CI (2026-12-23, Phase 19): each CI job generates and masks its own
+  secret; locally the secret still comes from `backend/.env`
 - **Detail:** The integration tests read `backend/.env` (for the database password, and now
   the JWT secret). Without `KNOWRIX_JWT_SECRET_KEY`, `create_app` refuses to start, so those
   tests error instead of running. The fast tests use their own fake key and are not affected.
@@ -864,6 +865,27 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   an evaluation over a much larger corpus could. Migrations use their own connection and are
   not affected.
 - **Fix:** raise the setting for such work, or give long jobs their own session setting.
+
+### KI-086: CI runs on Linux; development is on Windows
+
+- **Status:** Accepted
+- **Detail:** CI runs on GitHub's Ubuntu machines, the development laptop on Windows: Windows-only
+  behaviour (Smart App Control, the selector event loop, Docker Desktop's network, Celery's
+  thread pool) is checked only locally. The evaluation baseline was made on Windows; the models'
+  scores can differ in the last decimals between systems. The gate's tolerance (0.02, and a
+  clear interval) absorbs that.
+- **Fix:** none needed; if the gate ever fails on CI only, write the baseline from the CI
+  artifact (`gate-results.json`).
+
+### KI-087: Merging is not yet blocked by failing checks
+
+- **Status:** Open (waiting for the user)
+- **Detail:** CI runs on every pull request, but GitHub lets a pull request be merged (or `main`
+  be pushed) even when checks fail until branch protection requires them. Only the repository
+  owner can turn that on.
+- **Fix:** GitHub → Settings → Branches → a rule for `main` requiring the CI checks (Lint and
+  format, Unit tests, Integration tests (1) and (2), Coverage, Dependency audit), or let Claude
+  set it through the GitHub API with the user's approval.
 
 ## Bugs
 
