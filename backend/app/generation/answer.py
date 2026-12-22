@@ -17,6 +17,7 @@ Status:
 - `answered`: every claim is cited.
 """
 
+import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -28,6 +29,10 @@ from app.generation.providers import LLMResult, RawCitation
 
 AnswerStatus = Literal["answered", "partially_supported", "unverified", "not_found", "refused"]
 UNSUPPORTED_MIN_WORDS = 8
+# A citation's passage: the quote widened to whole sentences, at most this many characters
+# on each side (Phase 13).
+PASSAGE_REACH = 300
+_SENTENCE_BREAK = re.compile(r"[.!?](?=\s)|\n")
 
 
 @dataclass(frozen=True)
@@ -48,6 +53,21 @@ class AnswerCitation:
     end_char: int | None
     answer_start: int
     answer_end: int
+    passage: str = ""
+
+
+def passage_around(content: str, start: int, end: int) -> str:
+    """The quote at `content[start:end]` widened to the sentences it sits in (sentences end
+    at . ! ? followed by a space, or a line break), never more than `PASSAGE_REACH`
+    characters beyond the quote on either side."""
+    low = max(0, start - PASSAGE_REACH)
+    before = [m.end() for m in _SENTENCE_BREAK.finditer(content, low, start)]
+    begin = before[-1] if before else low
+    if content[start:end].rstrip().endswith((".", "!", "?")):  # the quote ends its sentence
+        return " ".join(content[begin:end].split())
+    after = _SENTENCE_BREAK.search(content, end, min(len(content), end + PASSAGE_REACH))
+    finish = after.end() if after else min(len(content), end + PASSAGE_REACH)
+    return " ".join(content[begin:finish].split())
 
 
 @dataclass(frozen=True)
@@ -126,6 +146,7 @@ def check_answer(result: LLMResult, context: Sequence[ContextChunk]) -> CheckedA
                         end_char=None if offset is None else offset + raw.end,
                         answer_start=start,
                         answer_end=end,
+                        passage=passage_around(chunk.content, raw.start, raw.end),
                     )
                 )
             if ranks[key] not in part_ranks:

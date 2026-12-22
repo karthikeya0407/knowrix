@@ -47,6 +47,9 @@ class Dataset:
     version: str
     corpus: dict
     questions: tuple[Question, ...]
+    # False for a set of questions the corpus does not answer (abstention, Phase 13): every
+    # question then has no evidence.
+    answerable: bool = True
 
 
 @dataclass(frozen=True)
@@ -76,10 +79,17 @@ def load_dataset(path: Path) -> Dataset:
     ids = [question.id for question in questions]
     if len(set(ids)) != len(ids):
         raise DatasetError("question ids must be unique")
+    answerable = bool(data.get("answerable", True))
     for question in questions:
-        if not question.question.strip() or not question.evidence:
-            raise DatasetError(f"{question.id}: a question needs text and evidence")
-    return Dataset(data["name"], str(data["version"]), data.get("corpus", {}), questions)
+        if not question.question.strip():
+            raise DatasetError(f"{question.id}: a question needs text")
+        if answerable and not question.evidence:
+            raise DatasetError(f"{question.id}: a question needs evidence")
+        if not answerable and question.evidence:
+            raise DatasetError(f"{question.id}: an unanswerable question has no evidence")
+    return Dataset(
+        data["name"], str(data["version"]), data.get("corpus", {}), questions, answerable
+    )
 
 
 def locate(text: str, quote: str) -> list[tuple[int, int]]:

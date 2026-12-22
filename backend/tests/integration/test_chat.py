@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.core.storage import LocalFileStorage
+from app.generation.prompts import PROMPT_VERSION
 from app.generation.providers import FakeLLMProvider, LLMUnavailableError
 from app.main import create_app
 from app.services.chat import ANSWER_UNAVAILABLE
@@ -102,7 +103,7 @@ def test_an_answer_cites_its_source_and_is_saved(client: TestClient, owner: dict
     body = _ask(client, headers, question="How many days of paid holiday do I get?")
 
     assert body["status"] == "answered"
-    assert body["prompt_version"] == "answer-v1"
+    assert body["prompt_version"] == PROMPT_VERSION
     assert body["model"] == "fake-llm-v1"
     assert body["cost_usd"] is None  # the stand-in has no price
     assert body["usage"]["input_tokens"] > 0

@@ -1,11 +1,15 @@
 """Answering questions from the caller's documents (Phase 12, TD-083).
 
 prepare  → the conversation (new, or one of the caller's own), recent history, retrieval
-           (hybrid + reranking, TD-081 / TD-082), context selection and the model request.
+           (hybrid + reranking, TD-081 / TD-082), context selection, the evidence check and
+           possible conflicts between sources (TD-084), and the model request.
 answer   → the model's answer, checked against its sources, priced and saved (one JSON reply).
 stream   → the same, as Server-Sent Events: sources, text as it is written, citations, and the
            checked answer at the end. Saving uses a session of its own, because the request's
            session is closed before a streamed response starts (TD-078).
+
+When the evidence is too weak, the model is not asked and the answer says so (abstention,
+TD-084); an answer whose citations all fail the check is withheld the same way.
 
 Questions, answers and document text are never logged; logs hold status, counts, tokens,
 cost and timings.
@@ -16,7 +20,8 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -27,10 +32,13 @@ from app.chunking.tokens import ApproximateTokenCounter
 from app.core.config import Settings
 from app.core.exceptions import NotFoundError, ServiceUnavailableError
 from app.embeddings.base import EmbeddingModel
-from app.generation.answer import check_answer
-from app.generation.context import ContextSelection, select_context
+from app.generation.abstention import Abstention, after_generation, before_generation
+from app.generation.answer import CheckedAnswer, check_answer
+from app.generation.conflicts import Conflict, find_conflicts
+from app.generation.context import ContextChunk, ContextSelection, select_context
 from app.generation.cost import answer_cost
-from app.generation.prompts import NOT_FOUND_SENTENCE, PROMPT_VERSION, SYSTEM_PROMPT, build_messages
+from app.generation.evidence import EvidenceAssessment, EvidenceThresholds, assess_evidence
+from app.generation.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_messages
 from app.generation.providers import (
     CitationDelta,
     Completed,
@@ -45,16 +53,21 @@ from app.generation.providers import (
 )
 from app.models import Conversation, Message, MessageRole, User
 from app.repositories.chat import CitationRepository, ConversationRepository, MessageRepository
+from app.repositories.evidence import EvidenceRepository
 from app.retrieval.hybrid import HybridRetriever
 from app.retrieval.pipeline import RerankedRetriever, RerankSettings
 from app.retrieval.rerank import Reranker
 from app.schemas.chat import (
+    AbstentionResponse,
     ChatRequest,
     ChatResponse,
     CitationResponse,
+    ConflictResponse,
+    ConflictSideResponse,
     ConversationDetailResponse,
     ConversationListResponse,
     ConversationResponse,
+    EvidenceResponse,
     MessageListResponse,
     MessageResponse,
     SegmentResponse,
@@ -69,6 +82,8 @@ logger = logging.getLogger(__name__)
 ANSWER_UNAVAILABLE = "Answers are not available right now. Try again later."
 CONVERSATION_NOT_FOUND = "Conversation not found."
 TITLE_CHARACTERS = 120
+# stop_reason of an answer given without asking the model (abstention before generation).
+NOT_ASKED = "not_asked"
 
 
 @dataclass
@@ -80,6 +95,11 @@ class Prepared:
     request: LLMRequest
     retrieval: dict[str, Any]
     retrieval_ms: float
+    evidence: EvidenceAssessment
+    # Set when the model is not asked (TD-084).
+    abstention: Abstention | None = None
+    unknown_terms: list[str] = field(default_factory=list)
+    conflicts: list[Conflict] = field(default_factory=list)
 
 
 class ChatService:
@@ -143,10 +163,35 @@ class ChatService:
                 fusion_settings(self.settings),
                 rerank,
             )
-        retrieval_ms = round((time.perf_counter() - started) * 1000, 2)
         selection = select_context(
             retrieved.results, self.settings.chat_context_tokens, ApproximateTokenCounter()
         )
+        evidence_repository = EvidenceRepository(self.session)
+        dates = await evidence_repository.upload_dates([c.document_id for c in selection.chunks])
+        selection = replace(
+            selection,
+            chunks=[replace(c, updated_at=dates.get(c.document_id)) for c in selection.chunks],
+        )
+        scorer = self.retriever.reranker.name if retrieved.reranking is not None else None
+        evidence = assess_evidence(
+            request.question,
+            [result.score for result in retrieved.results],
+            [chunk.content for chunk in selection.chunks],
+            scorer=scorer,
+            thresholds=self._thresholds(scorer),
+        )
+        unknown_terms: list[str] = []
+        abstention = None
+        if self.settings.evidence_abstention_enabled:
+            if evidence.level == "weak" and evidence.missing_terms:
+                unknown_terms = await evidence_repository.unknown_terms(
+                    evidence.missing_terms, self.document_owner, search_filters(request.filters)
+                )
+            abstention = before_generation(evidence, unknown_terms)
+        elif evidence.level == "none":
+            abstention = before_generation(evidence)
+        await self.session.commit()
+        retrieval_ms = round((time.perf_counter() - started) * 1000, 2)
         return Prepared(
             conversation_id=conversation_id,
             question=request.question,
@@ -171,12 +216,20 @@ class ChatService:
                 "embedding_model": retrieved.model,
             },
             retrieval_ms=retrieval_ms,
+            evidence=evidence,
+            abstention=abstention,
+            unknown_terms=unknown_terms,
+            conflicts=[] if abstention else find_conflicts(selection.chunks),
         )
+
+    def _thresholds(self, scorer: str | None) -> EvidenceThresholds | None:
+        values = self.settings.evidence_thresholds.get(scorer) if scorer else None
+        return EvidenceThresholds(**values) if values else None
 
     async def answer(self, prepared: Prepared) -> ChatResponse:
         started = time.perf_counter()
-        if not prepared.selection.chunks:
-            result = _no_context_result()
+        if prepared.abstention is not None:
+            result = _not_asked_result(prepared.abstention)
         else:
             try:
                 result = None
@@ -193,17 +246,18 @@ class ChatService:
     async def stream(self, prepared: Prepared) -> AsyncIterator[str]:
         """Server-Sent Events. The client gets `sources`, then `delta` (text) and `citation`
         events as the model writes, then `done` with the checked answer, or `error`."""
+        stale = self._stale_sources(prepared.selection.chunks)
         yield _event(
             "sources",
             {
                 "conversation_id": str(prepared.conversation_id),
-                "sources": [s.model_dump(mode="json") for s in _sources(prepared, set())],
+                "sources": [s.model_dump(mode="json") for s in _sources(prepared, set(), stale)],
             },
         )
         started = time.perf_counter()
         try:
-            if not prepared.selection.chunks:
-                result = _no_context_result()
+            if prepared.abstention is not None:
+                result = _not_asked_result(prepared.abstention)
                 yield _event("delta", {"text": "".join(p.text for p in result.parts)})
             else:
                 result = None
@@ -233,9 +287,23 @@ class ChatService:
         self, session: AsyncSession, prepared: Prepared, result: LLMResult, generation_ms: float
     ) -> ChatResponse:
         checked = check_answer(result, prepared.selection.chunks)
+        abstention = prepared.abstention or after_generation(
+            checked.status, self.settings.chat_withhold_uncited
+        )
+        withheld = None
+        if abstention is not None and abstention.reason == "no_valid_citations":
+            withheld = checked.text
+            checked = CheckedAnswer(
+                text=abstention.text,
+                status="not_found",
+                segments=[],
+                citations=[],
+                uncertainty={**checked.uncertainty, "unsupported_segments": []},
+            )
+        uncertainty = self._uncertainty(prepared, checked)
         cost = (
             answer_cost(result.model, result.usage, self.settings.llm_prices)
-            if result.stop_reason != "no_context"
+            if result.stop_reason != NOT_ASKED
             else Decimal("0")
         )
         timings = {
@@ -244,12 +312,19 @@ class ChatService:
             "total": round(prepared.retrieval_ms + generation_ms, 2),
         }
         cited = {citation.chunk_id for citation in checked.citations}
-        sources = _sources(prepared, cited)
+        sources = _sources(prepared, cited, self._stale_sources(prepared.selection.chunks))
+        evidence = _evidence(prepared)
+        conflicts = [_conflict(c) for c in prepared.conflicts]
+        abstained = _abstention(abstention)
         metadata = {
             "status": checked.status,
             "prompt_version": PROMPT_VERSION,
             "segments": [_segment(s).model_dump(mode="json") for s in checked.segments],
-            "uncertainty": checked.uncertainty,
+            "uncertainty": uncertainty,
+            "evidence": evidence.model_dump(mode="json"),
+            "abstention": abstained.model_dump(mode="json") if abstained else None,
+            "conflicts": [c.model_dump(mode="json") for c in conflicts],
+            "withheld_answer": withheld,
             "sources": [s.model_dump(mode="json") for s in sources],
             "retrieval": prepared.retrieval,
             "history_turns": prepared.history_turns,
@@ -294,6 +369,7 @@ class ChatService:
                     "end_char": c.end_char,
                     "answer_start": c.answer_start,
                     "answer_end": c.answer_end,
+                    "passage": c.passage or None,
                 }
                 for c in checked.citations
             ]
@@ -308,6 +384,9 @@ class ChatService:
             "answer finished",
             extra={
                 "status": checked.status,
+                "evidence_level": prepared.evidence.level,
+                "abstention": abstention.reason if abstention else None,
+                "conflicts": len(conflicts),
                 "citations": len(checked.citations),
                 "context_chunks": len(prepared.selection.chunks),
                 "input_tokens": result.usage.input_tokens,
@@ -326,7 +405,10 @@ class ChatService:
             segments=[_segment(s) for s in checked.segments],
             citations=[_citation(c) for c in checked.citations],
             sources=sources,
-            uncertainty=checked.uncertainty,
+            uncertainty=uncertainty,
+            evidence=evidence,
+            abstention=abstained,
+            conflicts=conflicts,
             model=result.model or None,
             stop_reason=result.stop_reason,
             usage=_usage(result.usage),
@@ -334,6 +416,39 @@ class ChatService:
             prompt_version=PROMPT_VERSION,
             timings_ms=timings,
         )
+
+    def _uncertainty(self, prepared: Prepared, checked: CheckedAnswer) -> dict[str, Any]:
+        """The checked answer's uncertainty, plus what the evidence check, the conflict check
+        and the sources' ages add (TD-084)."""
+        notes = list(checked.uncertainty.get("notes", []))
+        if prepared.evidence.level == "weak" and prepared.abstention is None:
+            notes.append("The best matching passage is only weakly related to the question.")
+        for conflict in prepared.conflicts:
+            note = (
+                f"Sources {conflict.first.context_number} and {conflict.second.context_number} "
+                "may disagree"
+            )
+            if conflict.newer is not None:
+                note += f"; source {conflict.newer} is the more recent"
+            notes.append(note + ".")
+        stale = self._stale_sources(prepared.selection.chunks)
+        if stale and prepared.abstention is None:
+            listed = ", ".join(str(number) for number in stale)
+            notes.append(
+                f"Source(s) {listed} were last uploaded more than "
+                f"{self.settings.chat_stale_after_days} days ago and may be out of date."
+            )
+        return {
+            **checked.uncertainty,
+            "evidence_level": prepared.evidence.level,
+            "conflicts": len(prepared.conflicts),
+            "stale_sources": stale,
+            "notes": notes,
+        }
+
+    def _stale_sources(self, chunks: list[ContextChunk]) -> list[int]:
+        limit = datetime.now(UTC) - timedelta(days=self.settings.chat_stale_after_days)
+        return [c.number for c in chunks if c.updated_at is not None and c.updated_at < limit]
 
     # --- conversations ------------------------------------------------------------------
 
@@ -365,10 +480,14 @@ class ChatService:
         repository = MessageRepository(self.session)
         messages = await repository.list_for_conversation(conversation.id, limit, offset)
         citations: dict[uuid.UUID, list] = {}
+        cited_chunks = []
         for citation in await repository.citations_for([m.id for m in messages]):
             citations.setdefault(citation.message_id, []).append(citation)
+            if citation.chunk_id is not None:
+                cited_chunks.append(citation.chunk_id)
+        superseded = await EvidenceRepository(self.session).superseded_chunks(cited_chunks)
         return MessageListResponse(
-            items=[_message(m, citations.get(m.id, [])) for m in messages],
+            items=[_message(m, citations.get(m.id, []), superseded) for m in messages],
             total=await repository.count_for_conversation(conversation.id),
             limit=limit,
             offset=offset,
@@ -396,17 +515,44 @@ def _unavailable(exc: LLMError) -> ServiceUnavailableError:
     return ServiceUnavailableError(ANSWER_UNAVAILABLE)
 
 
-def _no_context_result() -> LLMResult:
-    """Nothing was retrieved: the model is not called (no cost, no chance to make things up)."""
+def _not_asked_result(abstention: Abstention) -> LLMResult:
+    """The evidence is too weak: the model is not called (no cost, no chance to make things
+    up), and the answer says why."""
     return LLMResult(
-        parts=[TextPart(f"{NOT_FOUND_SENTENCE} No document matched the question.")],
-        stop_reason="no_context",
-        model="",
-        usage=Usage(),
+        parts=[TextPart(abstention.text)], stop_reason=NOT_ASKED, model="", usage=Usage()
     )
 
 
-def _sources(prepared: Prepared, cited: set[uuid.UUID]) -> list[SourceResponse]:
+def _evidence(prepared: Prepared) -> EvidenceResponse:
+    values = prepared.evidence.as_dict()
+    return EvidenceResponse(**values, unknown_terms=prepared.unknown_terms)
+
+
+def _abstention(abstention: Abstention | None) -> AbstentionResponse | None:
+    if abstention is None:
+        return None
+    return AbstentionResponse(reason=abstention.reason, detail=abstention.detail)
+
+
+def _conflict(conflict: Conflict) -> ConflictResponse:
+    def side(value) -> ConflictSideResponse:
+        return ConflictSideResponse(
+            source=value.context_number,
+            document_id=uuid.UUID(value.document_id),
+            document_title=value.document_title,
+            sentence=value.sentence,
+            uploaded_at=value.updated_at,
+        )
+
+    return ConflictResponse(
+        kind=conflict.kind,
+        first=side(conflict.first),
+        second=side(conflict.second),
+        newer_source=conflict.newer,
+    )
+
+
+def _sources(prepared: Prepared, cited: set[uuid.UUID], stale: list[int]) -> list[SourceResponse]:
     return [
         SourceResponse(
             number=c.number,
@@ -420,6 +566,8 @@ def _sources(prepared: Prepared, cited: set[uuid.UUID]) -> list[SourceResponse]:
             retrieval_rank=c.retrieval_rank,
             retrieval_score=c.retrieval_score,
             cited=c.chunk_id in cited,
+            uploaded_at=c.updated_at,
+            stale=c.number in stale,
         )
         for c in prepared.selection.chunks
     ]
@@ -450,6 +598,7 @@ def _citation(citation) -> CitationResponse:
         end_char=citation.end_char,
         answer_start=citation.answer_start,
         answer_end=citation.answer_end,
+        passage=citation.passage or None,
     )
 
 
@@ -462,7 +611,7 @@ def _usage(usage: Usage) -> UsageResponse:
     )
 
 
-def _message(message: Message, citations: list) -> MessageResponse:
+def _message(message: Message, citations: list, superseded: set[uuid.UUID]) -> MessageResponse:
     if message.role == MessageRole.USER:
         return MessageResponse(
             id=message.id, role="user", content=message.content, created_at=message.created_at
@@ -483,6 +632,7 @@ def _message(message: Message, citations: list) -> MessageResponse:
             cache_write_tokens=message.cache_write_tokens or 0,
         ),
         cost_usd=float(message.cost_usd) if message.cost_usd is not None else None,
+        abstention=metadata.get("abstention"),
         citations=[
             CitationResponse(
                 rank=c.rank,
@@ -498,6 +648,8 @@ def _message(message: Message, citations: list) -> MessageResponse:
                 end_char=c.end_char,
                 answer_start=c.answer_start,
                 answer_end=c.answer_end,
+                passage=c.passage,
+                source_status=_source_status(c.chunk_id, superseded),
             )
             for c in citations
         ],
@@ -508,3 +660,10 @@ def _source(sources: dict[str, dict], citation, field: str):
     """Document details as they were when the answer was made (kept in the metadata, so
     they survive a deleted document)."""
     return sources.get(str(citation.chunk_id), {}).get(field) if citation.chunk_id else None
+
+
+def _source_status(chunk_id: uuid.UUID | None, superseded: set[uuid.UUID]) -> str:
+    """Whether a stored citation's source is still the newest version of its document."""
+    if chunk_id is None:
+        return "deleted"
+    return "superseded" if chunk_id in superseded else "current"

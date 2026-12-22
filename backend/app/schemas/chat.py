@@ -58,6 +58,11 @@ class CitationResponse(BaseModel):
     # Which part of the answer it supports.
     answer_start: int | None
     answer_end: int | None
+    # The sentence(s) around the quote in the cited chunk (Phase 13), to show it in context.
+    passage: str | None = None
+    # current: the cited version is still the document's newest. superseded: a newer version
+    # was uploaded since (the answer may be out of date). deleted: the document was deleted.
+    source_status: Literal["current", "superseded", "deleted"] = "current"
 
 
 class SourceResponse(BaseModel):
@@ -74,6 +79,58 @@ class SourceResponse(BaseModel):
     retrieval_rank: int
     retrieval_score: float
     cited: bool
+    # When this version was uploaded, and whether that is longer ago than
+    # KNOWRIX_CHAT_STALE_AFTER_DAYS (possibly out of date).
+    uploaded_at: datetime | None = None
+    stale: bool = False
+
+
+class EvidenceResponse(BaseModel):
+    """How strong the retrieved evidence was, measured before the model was asked (TD-084)."""
+
+    # none, insufficient, weak, sufficient, or unmeasured (no cut-offs for the reranker).
+    level: Literal["none", "insufficient", "weak", "sufficient", "unmeasured"]
+    # The reranking model's score of the best chunk, and the model.
+    top_score: float | None
+    scorer: str | None
+    thresholds: dict[str, float] | None
+    # Share of the question's content words found in the context, and those not found.
+    term_coverage: float
+    missing_terms: list[str]
+    # Question words that appear in none of your documents (looked up when evidence is weak).
+    unknown_terms: list[str]
+
+
+class AbstentionResponse(BaseModel):
+    """Why no answer was given."""
+
+    reason: Literal[
+        "no_results",
+        "low_relevance",
+        "unknown_terms",
+        "model_not_found",
+        "no_valid_citations",
+        "refused",
+    ]
+    detail: str
+
+
+class ConflictSideResponse(BaseModel):
+    source: int  # the source's number
+    document_id: uuid.UUID
+    document_title: str
+    sentence: str
+    uploaded_at: datetime | None
+
+
+class ConflictResponse(BaseModel):
+    """Two sources that may disagree (found by comparing their sentences, not by the model)."""
+
+    kind: Literal["different_values", "negation"]
+    first: ConflictSideResponse
+    second: ConflictSideResponse
+    # The number of the more recently uploaded source, or null if unknown or the same.
+    newer_source: int | None
 
 
 class UsageResponse(BaseModel):
@@ -93,6 +150,11 @@ class ChatResponse(BaseModel):
     citations: list[CitationResponse]
     sources: list[SourceResponse]
     uncertainty: dict[str, Any]
+    # Phase 13: the evidence check, why no answer was given (null when one was), and sources
+    # that may disagree.
+    evidence: EvidenceResponse
+    abstention: AbstentionResponse | None
+    conflicts: list[ConflictResponse]
     model: str | None
     stop_reason: str | None
     usage: UsageResponse
@@ -132,6 +194,7 @@ class MessageResponse(BaseModel):
     model: str | None = None
     usage: UsageResponse | None = None
     cost_usd: float | None = None
+    abstention: AbstentionResponse | None = None
     citations: list[CitationResponse] = Field(default_factory=list)
 
 

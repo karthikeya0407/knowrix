@@ -163,6 +163,24 @@ class Settings(BaseSettings):
     # Earlier question-answer pairs sent with a follow-up question.
     chat_history_turns: int = Field(default=3, ge=0, le=10)
 
+    # Evidence checks and abstention (Phase 13, TD-084). Cut-offs on the reranking model's
+    # score of the best chunk, per model (the scale is the model's own): below
+    # `abstain_below` the model is not asked; below `weak_below` the evidence is weak, and a
+    # question word that no document mentions also stops the answer. Measured on 70
+    # answerable and 30 unanswerable questions (EXPERIMENT_LOG EXP-J-1). A model without an
+    # entry is not used to withhold answers ("unmeasured").
+    evidence_abstention_enabled: bool = True
+    evidence_thresholds: dict[str, dict[str, float]] = Field(
+        default_factory=lambda: {
+            "knowrix/ms-marco-MiniLM-L-6-v2-int8": {"abstain_below": -4.0, "weak_below": -1.0},
+        }
+    )
+    # An answer none of whose citations could be checked is replaced by "I could not find an
+    # answer" (the draft stays in the message's metadata).
+    chat_withhold_uncited: bool = True
+    # Sources whose newest version is older than this are marked as possibly out of date.
+    chat_stale_after_days: int = Field(default=365, ge=1, le=36500)
+
     @field_validator("jwt_secret_key")
     @classmethod
     def _secret_key_is_long_enough(cls, value: SecretStr) -> SecretStr:
@@ -175,6 +193,17 @@ class Settings(BaseSettings):
     def _overlap_is_smaller_than_a_chunk(self) -> "Settings":
         if self.chunk_overlap_tokens >= self.chunk_size_tokens:
             raise ValueError("chunk_overlap_tokens must be smaller than chunk_size_tokens")
+        return self
+
+    @model_validator(mode="after")
+    def _evidence_thresholds_are_ordered(self) -> "Settings":
+        for model, values in self.evidence_thresholds.items():
+            if set(values) != {"abstain_below", "weak_below"}:
+                raise ValueError(
+                    f"evidence_thresholds[{model!r}] needs exactly abstain_below and weak_below"
+                )
+            if values["weak_below"] < values["abstain_below"]:
+                raise ValueError(f"evidence_thresholds[{model!r}]: weak_below < abstain_below")
         return self
 
     def chunking_config(self) -> ChunkingConfig:

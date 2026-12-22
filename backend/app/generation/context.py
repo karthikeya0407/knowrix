@@ -13,6 +13,7 @@ ordering and a token budget.
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from app.chunking.tokens import TokenCounter
@@ -40,6 +41,9 @@ class ContextChunk:
     retrieval_rank: int
     retrieval_score: float
     metadata: dict[str, Any] = field(default_factory=dict)
+    # When this version of the document was uploaded (filled in by the chat service; used to
+    # tell newer from older sources, TD-084).
+    updated_at: datetime | None = None
 
 
 @dataclass(frozen=True)

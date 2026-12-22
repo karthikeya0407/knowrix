@@ -9,7 +9,8 @@ streaming simply wait for the final event.
   SDK's own retries and timeouts, optional server-side refusal fallback).
 - `FakeLLMProvider`: a deterministic stand-in for tests and keyless development. It cites the
   first sentence of the first document, and reacts to trigger phrases in the question so
-  tests can reach every path ("fake:not-found", "fake:uncited", "fake:refuse").
+  tests can reach every path ("fake:not-found", "fake:uncited", "fake:bad-citation",
+  "fake:refuse").
 """
 
 import re
@@ -269,6 +270,10 @@ class FakeLLMProvider:
             stop_reason, category = "refusal", "general_harms"
         elif "fake:not-found" in question or not documents:
             parts = [TextPart(f"{NOT_FOUND_SENTENCE} The documents do not mention this.")]
+        elif "fake:bad-citation" in question:
+            # A citation that does not match its document: the answer checker rejects it.
+            wrong = RawCitation(0, 0, 10, "not in the document")
+            parts = [TextPart("Every employee receives a company car after one year.", [wrong])]
         else:
             text = documents[0]
             first = _SENTENCE_END.split(text.strip(), maxsplit=1)[0]

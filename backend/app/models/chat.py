@@ -97,3 +97,6 @@ class Citation(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     end_char: Mapped[int | None]
     answer_start: Mapped[int | None]
     answer_end: Mapped[int | None]
+    # Since Phase 13: the sentence(s) around the quote in the cited chunk, kept so the quote
+    # can be shown in context even after the document is deleted.
+    passage: Mapped[str | None] = mapped_column(Text)

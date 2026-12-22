@@ -6,6 +6,7 @@ If PostgreSQL is not reachable, these tests are skipped and the fast tests still
 """
 
 import asyncio
+import os
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
@@ -20,7 +21,10 @@ from sqlalchemy.pool import NullPool
 from app.core.config import Settings
 from app.db.postgres import build_database_url
 
-TEST_DATABASE_NAME = "knowrix_test"
+# Dropped and created again by every run. Runs at the same time each need their own:
+# KNOWRIX_TEST_DATABASE_SUFFIX=_b gives knowrix_test_b (always a knowrix_test* name, so a wrong
+# value can never drop another database).
+TEST_DATABASE_NAME = "knowrix_test" + os.environ.get("KNOWRIX_TEST_DATABASE_SUFFIX", "")
 
 
 @pytest.fixture
