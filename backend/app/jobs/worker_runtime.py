@@ -13,13 +13,16 @@ from typing import Any
 from celery import Celery
 
 from app.core.config import Settings
+from app.core.monitoring import instrument_engine
 from app.core.storage import LocalFileStorage
+from app.core.telemetry import instruments
 from app.db.postgres import PostgresDatabase
 from app.embeddings.factory import create_embedding_model
 from app.evaluation.judge import create_judge
+from app.generation.instrumented import InstrumentedProvider
 from app.generation.providers import create_llm_provider
 from app.jobs.cleanup import clean_up
-from app.jobs.dispatch import CeleryDispatcher, JobKind, task_name
+from app.jobs.dispatch import QUEUES, CeleryDispatcher, JobKind, task_name
 from app.jobs.runners import JobRunners
 from app.jobs.sweep import sweep
 from app.retrieval.rerank import create_reranker
@@ -48,6 +51,7 @@ class WorkerRuntime:
             self.loop = asyncio.SelectorEventLoop()
             threading.Thread(target=self.loop.run_forever, name="knowrix-jobs", daemon=True).start()
             self.database = PostgresDatabase(self.settings)
+            instrument_engine(self.database.engine.sync_engine)
             self.storage = LocalFileStorage(self.settings.upload_dir)
             dispatcher = CeleryDispatcher(self.celery, self.database.session_factory)
             self.runners = JobRunners(
@@ -56,7 +60,7 @@ class WorkerRuntime:
                 self.settings,
                 embedder=create_embedding_model(self.settings),
                 reranker=create_reranker(self.settings),
-                provider=create_llm_provider(self.settings),
+                provider=InstrumentedProvider(create_llm_provider(self.settings)),
                 judge=create_judge(self.settings),
                 dispatcher=dispatcher,
             )
@@ -80,6 +84,7 @@ class WorkerRuntime:
         assert self.runners is not None and self.database is not None  # noqa: S101
         last_cleanup = 0.0
         while True:
+            self._report_health()
             if self.settings.cleanup_enabled and (
                 time.monotonic() - last_cleanup >= self.settings.cleanup_seconds or not last_cleanup
             ):
@@ -98,6 +103,18 @@ class WorkerRuntime:
             except Exception as exc:
                 logger.warning("sweep failed", extra={"error_type": type(exc).__name__})
             await asyncio.sleep(self.settings.job_sweep_seconds)
+
+    def _report_health(self) -> None:
+        """The worker is up, and how many messages wait in each queue (metrics)."""
+        gauges = instruments().gauges
+        gauges.set("knowrix.worker.up", 1)
+        try:
+            with self.celery.connection_for_read() as connection:
+                client = connection.default_channel.client
+                for queue in QUEUES:
+                    gauges.set("knowrix.queue.length", int(client.llen(queue)), queue=queue)
+        except Exception as exc:
+            logger.warning("could not read queue lengths", extra={"error_type": type(exc).__name__})
 
     def stop(self) -> None:
         if self.loop is None:

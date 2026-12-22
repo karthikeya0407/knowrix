@@ -5,6 +5,7 @@ import re
 import time
 import uuid
 
+from opentelemetry import trace
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -15,6 +16,7 @@ from app.core.logging_config import request_id_var
 logger = logging.getLogger("knowrix.access")
 
 REQUEST_ID_HEADER = "X-Request-ID"
+TRACE_ID_HEADER = "X-Trace-ID"
 
 # Reuse a caller's request ID only if it is short and uses safe characters,
 # so nobody can inject fake log lines or huge values through the header.
@@ -40,6 +42,12 @@ class RequestContextMiddleware:
             request_id = uuid.uuid4().hex
         # From here on, every log line in this request carries this ID.
         request_id_var.set(request_id)
+        # The request's trace (Phase 17) records the same ID, and the client gets the trace ID.
+        span = trace.get_current_span()
+        context = span.get_span_context()
+        if span.is_recording():
+            span.set_attribute("knowrix.request_id", request_id)
+        trace_id = format(context.trace_id, "032x") if context.is_valid else None
 
         status_code = 500  # what the client gets if the app crashes before responding
         start = time.perf_counter()
@@ -48,7 +56,10 @@ class RequestContextMiddleware:
             nonlocal status_code
             if message["type"] == "http.response.start":
                 status_code = message["status"]
-                MutableHeaders(scope=message).append(REQUEST_ID_HEADER, request_id)
+                headers = MutableHeaders(scope=message)
+                headers.append(REQUEST_ID_HEADER, request_id)
+                if trace_id is not None:
+                    headers.append(TRACE_ID_HEADER, trace_id)
             await send(message)
 
         try:

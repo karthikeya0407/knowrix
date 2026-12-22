@@ -19,6 +19,8 @@ from celery.signals import worker_ready, worker_shutdown
 
 from app.core.config import get_settings
 from app.core.logging_config import configure_logging
+from app.core.monitoring import instrument_celery
+from app.core.telemetry import setup_telemetry
 from app.jobs.celery_app import create_celery
 from app.jobs.worker_runtime import WorkerRuntime, register_tasks
 
@@ -26,6 +28,9 @@ logger = logging.getLogger("knowrix.worker")
 
 settings = get_settings()
 configure_logging(settings.log_level, settings.log_format)
+# Traces and metrics (Phase 17): jobs continue the trace of the request that queued them.
+setup_telemetry(settings, "knowrix-worker")
+instrument_celery()
 celery_app = create_celery(settings)
 celery_app.conf.worker_concurrency = settings.worker_concurrency
 runtime = WorkerRuntime(settings, celery_app)

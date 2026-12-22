@@ -239,6 +239,20 @@ class Settings(BaseSettings):
     storage_quota_bytes: int = Field(default=1024**3, ge=0)
     chat_daily_spend_limit_usd: float = Field(default=5.0, ge=0, le=10000)
 
+    # Observability (Phase 17, TD-089). Traces: "otlp" sends them to an OpenTelemetry
+    # collector such as Jaeger (docker compose --profile observability), "console" prints them,
+    # "none" records nothing. Metrics are always served at /metrics; with an OTLP endpoint
+    # (Prometheus's receiver) they are also pushed every `metrics_export_seconds`.
+    tracing_exporter: Literal["otlp", "console", "none"] = "none"
+    otlp_traces_endpoint: str = "http://127.0.0.1:4318/v1/traces"
+    metrics_endpoint_enabled: bool = True
+    metrics_otlp_endpoint: str = ""
+    metrics_export_seconds: float = Field(default=15.0, ge=1, le=300)
+    # When set, GET /metrics needs `Authorization: Bearer <token>`.
+    metrics_token: SecretStr = SecretStr("")
+    # How often the API checks its dependencies, queue and dead letters for the metrics.
+    health_monitor_seconds: float = Field(default=30.0, ge=5, le=3600)
+
     # Rate limits (Phase 16, TD-088): "<count>/<second|minute|hour|day>" per group. Auth is
     # counted per client address, the others per user. Remove a group to lift its limit.
     rate_limit_enabled: bool = True

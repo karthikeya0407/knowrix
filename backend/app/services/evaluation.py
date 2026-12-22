@@ -40,6 +40,7 @@ from app.core.exceptions import (
     InvalidRequestError,
     NotFoundError,
 )
+from app.core.telemetry import instruments, step
 from app.core.version import code_version
 from app.embeddings.base import EmbeddingError, EmbeddingModel
 from app.evaluation import compare, golden
@@ -508,20 +509,19 @@ class EvaluationRunner:
                 return
             run, request, questions = prepared
             error = None
-            try:
-                async with heartbeat(
-                    self.session_factory,
-                    EvaluationRun,
-                    run_id,
-                    self.settings.job_heartbeat_seconds,
-                ):
-                    if request.mode == "retrieval":
-                        await self._retrieval(run, request, questions)
-                    else:
-                        await self._answers(run, request, questions)
-            except RunStopped as exc:
-                error = str(exc)
+            attributes = {
+                "knowrix.evaluation.run_id": str(run_id),
+                "knowrix.evaluation.mode": request.mode,
+            }
+            with step("job.evaluation", "job.evaluation", **attributes):
+                try:
+                    await self._measure(run_id, run, request, questions)
+                except RunStopped as exc:
+                    error = str(exc)
             await self.finish(run_id, error)
+            instruments().jobs.add(
+                1, {"kind": "evaluation", "outcome": "failed" if error else "succeeded"}
+            )
         except Exception as exc:
             logger.error(
                 "evaluation run crashed",
@@ -538,6 +538,15 @@ class EvaluationRunner:
             "evaluation run ended",
             extra={"run_id": str(run_id), "seconds": round(time.perf_counter() - started, 1)},
         )
+
+    async def _measure(self, run_id, run, request, questions) -> None:
+        async with heartbeat(
+            self.session_factory, EvaluationRun, run_id, self.settings.job_heartbeat_seconds
+        ):
+            if request.mode == "retrieval":
+                await self._retrieval(run, request, questions)
+            else:
+                await self._answers(run, request, questions)
 
     async def _start(self, run_id: uuid.UUID):
         async with self.session_factory() as session:

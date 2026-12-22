@@ -50,6 +50,57 @@ services:
       timeout: 3s
       retries: 10
 
+  # --- Observability (Phase 17, TD-089): started only with
+  #     docker compose --profile observability up -d
+  jaeger:
+    # Traces: receives OTLP from the API and the worker; UI at http://127.0.0.1:16686.
+    image: jaegertracing/jaeger:2.23.0
+    container_name: knowrix-jaeger
+    profiles: ["observability"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4318:4318"
+
+  prometheus:
+    # Metrics: the API and the worker push them over OTLP; alerts at /alerts.
+    image: prom/prometheus:v3.17.0
+    container_name: knowrix-prometheus
+    profiles: ["observability"]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-otlp-receiver
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observability/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    # Dashboards at http://127.0.0.1:3000 (user admin, password GRAFANA_ADMIN_PASSWORD).
+    image: grafana/grafana:13.4.1
+    container_name: knowrix-grafana
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on: [prometheus, jaeger]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in the .env file next to docker-compose.yml}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
 volumes:
   postgres-data:
   redis-data:
+  prometheus-data:
+  grafana-data:

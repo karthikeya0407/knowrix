@@ -1,0 +1,26 @@
+# Prometheus for Knowrix (Phase 17, TD-089). The API and the worker push their metrics over
+# OTLP (http://127.0.0.1:9090/api/v1/otlp/v1/metrics; started with --web.enable-otlp-receiver),
+# because the API listens on 127.0.0.1 only and a container cannot reach it to scrape.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+otlp:
+  # Resource attributes kept as labels on every series.
+  promote_resource_attributes:
+    - service.name
+    - service.version
+    - deployment.environment.name
+
+storage:
+  tsdb:
+    # Pushed samples can arrive slightly late.
+    out_of_order_time_window: 30m
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

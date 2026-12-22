@@ -23,6 +23,7 @@ from app.cache.answers import AnswerCache, answer_key
 from app.cache.retrieval import RetrievalCache
 from app.chunking.tokens import ApproximateTokenCounter
 from app.core.config import Settings
+from app.core.telemetry import step
 from app.embeddings.base import EmbeddingModel
 from app.generation.abstention import Abstention, after_generation, before_generation
 from app.generation.answer import CheckedAnswer, check_answer
@@ -148,9 +149,10 @@ class AnswerEngine:
             retrieved, retrieval_cached = await self.retrieval_cache.get_or_compute(
                 session, "retrieve", owner_id, key, compute
             )
-        selection = select_context(
-            retrieved.results, self.settings.chat_context_tokens, ApproximateTokenCounter()
-        )
+        with step("context", "answer.context"):
+            selection = select_context(
+                retrieved.results, self.settings.chat_context_tokens, ApproximateTokenCounter()
+            )
         evidence_repository = EvidenceRepository(session)
         dates = await evidence_repository.upload_dates([c.document_id for c in selection.chunks])
         selection = replace(

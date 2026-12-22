@@ -11,6 +11,12 @@ dependencies = [
     "email-validator>=2.4.0",
     "fastapi>=0.165.0",
     "fastembed>=0.10",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.2",
+    "opentelemetry-exporter-prometheus>=0.67b2",
+    "opentelemetry-instrumentation-celery>=0.67b2",
+    "opentelemetry-instrumentation-fastapi>=0.67b2",
+    "opentelemetry-instrumentation-sqlalchemy>=0.67b2",
+    "opentelemetry-sdk>=1.46.2",
     "pdfplumber>=0.11.11",
     "pgvector>=0.5",
     "psycopg[binary]>=3.3",
@@ -33,7 +39,12 @@ dev = [
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra --strict-markers --import-mode=importlib"
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # FastAPI's telemetry module imports opentelemetry._logs, deprecated in OpenTelemetry 1.46
+    # (a library compatibility warning, not ours; remove when FastAPI updates).
+    "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning",
+]
 markers = ["integration: needs the PostgreSQL database from docker-compose.yml"]
 
 [tool.ruff]

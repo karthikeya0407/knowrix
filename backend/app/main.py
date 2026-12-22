@@ -19,16 +19,20 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.middleware import (
     REQUEST_ID_HEADER,
+    TRACE_ID_HEADER,
     BodySizeLimitMiddleware,
     RequestContextMiddleware,
 )
+from app.core.monitoring import health_monitor, instrument_app
 from app.core.ratelimit import RateLimiter
 from app.core.storage import FileStorage, LocalFileStorage
+from app.core.telemetry import setup_telemetry
 from app.db.interface import Database, attach_database
 from app.db.postgres import PostgresDatabase
 from app.embeddings.base import EmbeddingModel
 from app.embeddings.factory import create_embedding_model
 from app.evaluation.judge import Judge, create_judge
+from app.generation.instrumented import InstrumentedProvider
 from app.generation.providers import LLMProvider, create_llm_provider
 from app.jobs.celery_app import create_celery
 from app.jobs.dispatch import CeleryDispatcher, InlineDispatcher, JobDispatcher
@@ -58,7 +62,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Inline jobs ran inside this process; a restart stopped them. With Celery, jobs live
         # in workers and the workers' sweep finds abandoned ones (TD-086).
         await _recover_interrupted_jobs(app)
-    yield
+    # Dependency checks, waiting jobs and dead letters as metrics (Phase 17).
+    async with health_monitor(app):
+        yield
     # Close the database connection pool so PostgreSQL is not left with open connections.
     database = getattr(app.state, "database", None)
     if database is not None:
@@ -121,6 +127,8 @@ def create_app(
     dispatcher."""
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_format)
+    # Traces and metrics (TD-089): set up once per process, before anything is recorded.
+    setup_telemetry(settings, "knowrix-api")
     if not settings.jwt_secret_key.get_secret_value():
         # Fail at startup with a clear message instead of on the first login.
         raise RuntimeError("Set KNOWRIX_JWT_SECRET_KEY (at least 32 characters) in backend/.env")
@@ -176,7 +184,8 @@ def create_app(
     app.state.reranker = reranker or create_reranker(settings)
     # The language model for answers (TD-083). It connects on the first answer, so the app
     # starts without network or credentials.
-    app.state.llm_provider = llm_provider or create_llm_provider(settings)
+    # Model calls are traced and measured (GenAI conventions, Phase 17).
+    app.state.llm_provider = InstrumentedProvider(llm_provider or create_llm_provider(settings))
     # The judge for evaluation runs (TD-085); it too connects only when first used.
     app.state.judge = judge or create_judge(settings)
     # Background jobs (TD-086): to the Redis queue for Celery workers, or inline in this
@@ -215,12 +224,14 @@ def create_app(
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER],
-        expose_headers=[REQUEST_ID_HEADER],
+        expose_headers=[REQUEST_ID_HEADER, TRACE_ID_HEADER],
     )
     app.add_middleware(RequestContextMiddleware)
 
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_v1_prefix)
+    # Last, so the request's trace wraps everything above (TD-089).
+    instrument_app(app, settings)
     return app
 
 

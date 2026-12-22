@@ -16,6 +16,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging_config import request_id_var
+from app.core.telemetry import instruments
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +109,8 @@ def error_response(
     details: list[dict[str, Any]] | None = None,
 ) -> JSONResponse:
     """Build an error response in the standard Knowrix format."""
+    # Every error response is counted by code and status (Phase 17: error monitoring).
+    instruments().errors.add(1, {"code": code, "http.response.status_code": status_code})
     body = {
         "error": {
             "code": code,

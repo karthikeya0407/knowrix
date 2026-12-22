@@ -33,6 +33,7 @@ from app.chunking.engine import SourceBlock, TextChunk, chunk_blocks
 from app.chunking.tokens import ApproximateTokenCounter, TokenCounter
 from app.core.config import Settings
 from app.core.storage import FileStorage
+from app.core.telemetry import instruments, step
 from app.embeddings.base import ChunkingEmbedder, EmbeddingError, EmbeddingModel, EmbeddingSpec
 from app.embeddings.validation import validate_vectors
 from app.ingestion.pipeline import ExtractedDocument, extract_document
@@ -134,7 +135,15 @@ class _DocumentJobRunner:
             async with heartbeat(
                 self.session_factory, ProcessingJob, job_id, self.settings.job_heartbeat_seconds
             ):
-                outcome = await self._work(job_id, claimed)
+                with step(
+                    f"job.{self.kind.value}",
+                    f"job.{self.kind.value}",
+                    **{
+                        "knowrix.job.id": str(job_id),
+                        "knowrix.document_version.id": str(claimed.version_id),
+                    },
+                ):
+                    outcome = await self._work(job_id, claimed)
             await self._finish(job_id, outcome)
         except Exception as exc:
             # Usually the database was unreachable. Try once more to record the failure; if
@@ -221,12 +230,14 @@ class _DocumentJobRunner:
                         new_job(version.id, JobType(next_kind.value))
                     )
                     follow_up = (next_kind, created.id, 0.0)
+                outcome_label = "succeeded"
             elif self._retry(outcome, job, final):
                 delay = retry_delay(self.settings, job.attempts)
                 job.status = JobStatus.QUEUED
                 job.error_code, job.error_message = outcome.code, outcome.message
                 job.next_attempt_at = now() + timedelta(seconds=delay)
                 follow_up = (self.kind, job.id, delay)
+                outcome_label = "retried"
                 logger.warning(
                     "processing job will be tried again",
                     extra={
@@ -240,9 +251,11 @@ class _DocumentJobRunner:
                 await _clear(session, version)
                 job.status = JobStatus.FAILED
                 job.error_code, job.error_message = outcome.code, outcome.message
+                outcome_label = "failed"
                 if outcome.code in TEMPORARY:
                     # Not the file's fault, and every try was used: an operator should look.
                     job.dead_lettered_at = now()
+                    outcome_label = "dead_lettered"
                 if latest:
                     document.status = DocumentStatus.FAILED
                 await AuditEventRepository(session).record(
@@ -252,6 +265,7 @@ class _DocumentJobRunner:
                     details={"version": version.version_number, "reason": outcome.code},
                 )
             await session.commit()
+        instruments().jobs.add(1, {"kind": self.kind.value, "outcome": outcome_label})
         if follow_up is not None and self.dispatcher is not None:
             kind, record_id, delay = follow_up
             await self.dispatcher.submit(kind, record_id, countdown=delay)
@@ -336,8 +350,18 @@ class EmbeddingRunner(_DocumentJobRunner):
                     .order_by(Chunk.chunk_index)
                 )
             )
+        model = getattr(self.embedder, "name", "unknown")
         try:
-            return await run_in_threadpool(_embed, self.embedder, rows)
+            with step(
+                "embedding.documents",
+                f"embeddings {model}",
+                **{
+                    "gen_ai.operation.name": "embeddings",
+                    "gen_ai.request.model": model,
+                    "knowrix.chunks": len(rows),
+                },
+            ):
+                return await run_in_threadpool(_embed, self.embedder, rows)
         except EmbeddingError as exc:
             logger.error(
                 "could not embed a document's chunks",

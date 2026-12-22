@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 
 from starlette.concurrency import run_in_threadpool
 
+from app.core.telemetry import step
 from app.retrieval.base import RetrievalResult, SearchFilters
 from app.retrieval.hybrid import FusionSettings, HybridRetriever
 from app.retrieval.rerank import Reranker
@@ -56,7 +57,12 @@ class RerankedRetriever:
         )
         reranking_started = time.perf_counter()
         texts = [item.content for item in candidates.results]
-        scores = await run_in_threadpool(self.reranker.score, query, texts)
+        with step(
+            "rerank",
+            "retrieval.rerank",
+            **{"knowrix.rerank.model": self.reranker.name, "knowrix.rerank.candidates": len(texts)},
+        ):
+            scores = await run_in_threadpool(self.reranker.score, query, texts)
         order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))[:top_k]
         results = []
         for rank, index in enumerate(order, start=1):

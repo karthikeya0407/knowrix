@@ -12,6 +12,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from app.core.telemetry import step
 from app.embeddings.base import EmbeddingModel, EmbeddingSpec
 from app.embeddings.validation import validate_vectors
 from app.repositories.embeddings import EmbeddingRepository, NearChunk
@@ -46,6 +47,19 @@ class DenseRetriever:
         filters: SearchFilters | None = None,
         min_score: float | None = None,
     ) -> RetrievalResult:
+        with step("dense", "retrieval.dense", **{"knowrix.top_k": top_k}) as span:
+            result = await self._retrieve(query, owner_id, top_k, filters, min_score)
+            span.set_attribute("knowrix.results", len(result.results))
+            return result
+
+    async def _retrieve(
+        self,
+        query: str,
+        owner_id: uuid.UUID | None,
+        top_k: int,
+        filters: SearchFilters | None = None,
+        min_score: float | None = None,
+    ) -> RetrievalResult:
         """The `top_k` chunks closest in meaning to `query`, best first.
 
         `owner_id=None` searches every owner's documents (administrators only). Results
@@ -53,7 +67,13 @@ class DenseRetriever:
         """
         filters = filters or SearchFilters()
         started = time.perf_counter()
-        spec, vector = await run_in_threadpool(self._embed_query, query)
+        model = getattr(self.embedder, "name", "unknown")
+        with step(
+            "embedding",
+            f"embeddings {model}",
+            **{"gen_ai.operation.name": "embeddings", "gen_ai.request.model": model},
+        ):
+            spec, vector = await run_in_threadpool(self._embed_query, query)
         embedded = time.perf_counter()
         near = await self.embeddings.nearest(
             spec,

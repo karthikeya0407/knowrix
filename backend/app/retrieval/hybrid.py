@@ -19,6 +19,7 @@ from typing import cast
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.telemetry import step
 from app.embeddings.base import EmbeddingModel
 from app.retrieval.base import RetrievalResult, RetrievedChunk, SearchFilters
 from app.retrieval.dense import DenseRetriever
@@ -66,6 +67,17 @@ class HybridRetriever:
         filters: SearchFilters | None = None,
         fusion: FusionSettings | None = None,
     ) -> RetrievalResult:
+        with step("hybrid", "retrieval.hybrid", **{"knowrix.top_k": top_k}):
+            return await self._retrieve(query, owner_id, top_k, filters, fusion)
+
+    async def _retrieve(
+        self,
+        query: str,
+        owner_id: uuid.UUID | None,
+        top_k: int,
+        filters: SearchFilters | None = None,
+        fusion: FusionSettings | None = None,
+    ) -> RetrievalResult:
         """The `top_k` best chunks after fusing dense and sparse results, best first.
 
         A retriever whose weight is 0 is not run (it could not change the order). Raises what
@@ -94,7 +106,8 @@ class HybridRetriever:
             for item in result.results:
                 by_id.setdefault(item.chunk_id, item)
         weights = {name: fusion.weights[name] for name in active}
-        fused = fuse(lists, method=fusion.method, k=fusion.k, weights=weights)[:top_k]
+        with step("fusion", "retrieval.fusion", **{"knowrix.fusion.method": fusion.method}):
+            fused = fuse(lists, method=fusion.method, k=fusion.k, weights=weights)[:top_k]
         results = [
             replace(
                 by_id[item.key],  # type: ignore[index]

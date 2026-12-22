@@ -15,6 +15,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.telemetry import step
 from app.repositories.text_search import MatchedChunk, TextSearchRepository
 from app.retrieval.base import RetrievalResult, RetrievedChunk, SearchFilters
 from app.retrieval.text_search import split_phrases
@@ -32,6 +33,18 @@ class SparseRetriever:
         self.b = b
 
     async def retrieve(
+        self,
+        query: str,
+        owner_id: uuid.UUID | None,
+        top_k: int,
+        filters: SearchFilters | None = None,
+    ) -> RetrievalResult:
+        with step("sparse", "retrieval.sparse", **{"knowrix.top_k": top_k}) as span:
+            result = await self._retrieve(query, owner_id, top_k, filters)
+            span.set_attribute("knowrix.results", len(result.results))
+            return result
+
+    async def _retrieve(
         self,
         query: str,
         owner_id: uuid.UUID | None,

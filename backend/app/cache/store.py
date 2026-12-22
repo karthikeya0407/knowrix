@@ -17,6 +17,8 @@ from typing import Protocol
 import redis
 import redis.asyncio
 
+from app.core.telemetry import instruments
+
 logger = logging.getLogger(__name__)
 
 BREAKER_SECONDS = 30.0
@@ -33,6 +35,7 @@ class CacheStats:
     def record(self, kind: str, hit: bool) -> None:
         counts = self.hits if hit else self.misses
         counts[kind] = counts.get(kind, 0) + 1
+        instruments().cache.add(1, {"kind": kind, "result": "hit" if hit else "miss"})
 
     def as_dict(self) -> dict:
         kinds = sorted(self.hits.keys() | self.misses.keys())

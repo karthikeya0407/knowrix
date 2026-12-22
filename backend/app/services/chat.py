@@ -35,6 +35,7 @@ from app.generation.abstention import Abstention
 from app.generation.answer import CheckedAnswer
 from app.generation.conflicts import Conflict
 from app.generation.context import ContextChunk
+from app.generation.instrumented import record_answer
 from app.generation.prompts import PROMPT_VERSION
 from app.generation.providers import (
     CitationDelta,
@@ -306,6 +307,13 @@ class ChatService:
             .values(updated_at=func.now())
         )
         await session.commit()
+        record_answer(
+            checked.status,
+            abstention.reason if abstention else None,
+            answered.answer_cached,
+            result.model or None,
+            float(cost) if cost is not None else None,
+        )
         logger.info(
             "answer finished",
             extra={

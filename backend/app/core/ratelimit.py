@@ -26,6 +26,7 @@ import redis.asyncio
 from fastapi import Depends, Request
 
 from app.core.exceptions import AppError
+from app.core.telemetry import instruments
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +87,7 @@ class RateLimiter:
         count = await self._count(key, rule.window)
         if count is not None and count > rule.limit:
             self.rejected[group] = self.rejected.get(group, 0) + 1
+            instruments().rate_limited.add(1, {"group": group})
             raise RateLimitedError(retry_after)
 
     async def _count(self, key: str, window: int) -> int | None:
