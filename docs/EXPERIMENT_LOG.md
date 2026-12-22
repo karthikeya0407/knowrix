@@ -36,6 +36,7 @@ token usage, cost, observations and conclusion, so it can be reproduced.
 | H | Reranking candidate sizes | Run: 10, 20, 30, 40 candidates (EXP-H-1, with EXP-C-1) |
 | I | Context token budgets | Waiting for the API key (KI-057): planned on both question sets, measured by cited evidence, status, tokens, cost and latency |
 | J | Abstention enabled vs disabled | Run: evidence cut-offs, held-out check, conflict check (EXP-J-1); with real answers once the key exists |
+| K | The evaluation backend against Experiments A to J (added in Phase 14) | Run: reproduction and significance (EXP-K-1) |
 
 ## Results
 
@@ -318,7 +319,8 @@ token usage, cost, observations and conclusion, so it can be reproduced.
     topic changes); on these well-structured documents headings already mark the topics.
 - **Conclusion:** keep the default (**recursive, 512 / 64, metadata-aware**, TD-066); it now
   rests on search quality, not only chunk shape. Revisit on PDFs and other files without
-  headings in Phase 14.
+  headings once such a question set exists (the evaluation backend can compare chunkings,
+  because relevance is located in the text; KNOWN_ISSUES KI-046).
 
 ## EXP-A-1: Keyword-search designs in PostgreSQL
 
@@ -657,3 +659,57 @@ seeing the misses, so 8 is slightly flattering).
 - **Limits:** 100 questions, one corpus, one author (KNOWN_ISSUES KI-062). Two of the 15
   near-domain questions that pass share all their words with the documents; only the language
   model can recognise those. Whether it does is unmeasured until the API key exists (KI-057).
+
+## EXP-K-1: The benchmark through the evaluation backend, and which differences are real
+
+- **Date:** 2026-12-22 (run by Claude)
+- **Phase:** Backend Phase 14
+- **Git commit:** code `860c5d1` (`backend/experiments/evaluation_benchmark.py`). The runs ran
+  on the working tree just before that commit and record the previous commit, `596f682`
+  (KNOWN_ISSUES KI-069); the two later changes do not touch scoring. Corpus `f0aabfe`.
+- **Dataset version:** `knowrix-docs-golden` v1, stored through `POST /evaluation/datasets`:
+  the three question sets merged (45 paraphrased + 25 keyword answerable, 30 unanswerable),
+  content hash `243422e8…56d2`. Documents: 23 files, corpus fingerprint `fddc9d2112c5…`.
+- **Question:** does the evaluation backend reproduce the earlier experiments through its
+  API, and which of the earlier differences are larger than the noise of 70 questions?
+- **Method:** six runs through `POST /evaluation/run` on the live server (real embedding model
+  and reranker; the answering model was the stand-in, so the answer runs are `simulated`), then
+  `GET /evaluation/compare` on three pairs (paired bootstrap, 5,000 draws, 95% interval).
+- **Results, retrieval (70 answerable questions):**
+
+| Retriever | Recall@5 | Recall@10 | Precision@5 | MRR | NDCG@10 | p50 / p95 ms | Run (100 questions) |
+|---|---|---|---|---|---|---|---|
+| dense | 0.605 | 0.800 | 0.174 | 0.571 | 0.585 | 23 / 30 | 5.3 s |
+| sparse | 0.686 | 0.779 | 0.197 | 0.586 | 0.607 | 21 / 30 | 5.3 s |
+| hybrid (RRF) | 0.721 | 0.888 | 0.209 | 0.629 | 0.657 | 32 / 40 | 5.3 s |
+| hybrid + reranking | **0.786** | **0.888** | **0.229** | **0.667** | **0.689** | 481 / 647 | 52.8 s |
+
+Reranked, per question set: keyword questions recall@5 0.92, MRR 0.74; paraphrased questions
+0.71 and 0.63. The same figures as EXP-B-1 and EXP-C-1 (hybrid recall@10 0.89 against 0.80
+dense; reranking MRR +0.04).
+
+- **Results, comparisons:**
+
+| Pair | Clear change (95% interval excludes 0) | No clear change |
+|---|---|---|
+| hybrid → reranking | recall@3 +0.098 (+0.012 to +0.188), precision@3 +0.048, NDCG@3 +0.071 | **MRR +0.039 (−0.022 to +0.102)**, recall@5 +0.064 (−0.014 to +0.148), NDCG@10; recall@10 identical (reranking reorders the same 10 candidates) |
+| dense → sparse | recall@3 +0.119 (+0.009 to +0.233), precision@3 +0.057 | every metric at 1, 5 and 10 (e.g. recall@10 −0.021, −0.133 to +0.090) |
+| abstention off → on | abstention accuracy +0.21 (+0.11 to +0.31) | context metrics identical (abstention does not change the context) |
+
+With 13 metrics per pair, about one may cross the line by chance.
+
+- **Results, answers (simulated; only the retrieval-based metrics are real):** abstention
+  accuracy 0.91: 26 of 30 unanswerable questions withheld and 5 of 70 answerable ones (the
+  3 of 67 of EXP-J-1 plus 2 of the 3 whose evidence retrieval misses), the same as EXP-J-1.
+  Context recall 0.843 and context precision 0.652 (paraphrased 0.77 / 0.62, keyword 0.98 /
+  0.71). Citation correctness 0.25 says nothing: the stand-in cites the first sentence of the
+  first chunk.
+- **Latency and cost:** retrieval runs 5 s (53 s reranked) for 100 questions; answer runs 42
+  and 48 s; corpus upload and processing 46 s. Cost 0 (no paid model).
+- **Observations:** reranking's MRR gain, the figure TD-082 quoted, is not distinguishable from
+  noise on 70 questions; its gain in the top 3, which decides what fits in the answer's
+  context, is. Dense and sparse search are not distinguishable at 5 or 10 results.
+- **Conclusion:** the evaluation backend reproduces Experiments B, C and J exactly through its
+  API. Reranking stays (TD-082): its clear effect is on the top 3 results. Future tuning needs
+  more questions (KNOWN_ISSUES KI-070). The dataset, the six runs and their 600 per-question
+  results are stored in the development database.

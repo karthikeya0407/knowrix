@@ -225,6 +225,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   valid citation is now `not_found` instead of `unverified`; `stop_reason` `no_context` became
   `not_asked`.
 - 2026-12-22: Test databases can be suffixed, so test groups can run side by side.
+- 2026-12-22: The answering steps of `POST /chat` moved to `AnswerEngine`
+  (`app/services/answering.py`), shared with evaluation runs; the chat service keeps
+  conversations, streaming and saving. The SDK's errors are mapped in one place
+  (`claude_errors`). Question sets may mark single questions as unanswerable.
+
+- 2026-12-22: Phase 14: the evaluation backend (TD-085): `POST /evaluation/datasets` (frozen,
+  hashed versions), `POST /evaluation/run` (retrieval or answer runs, background, one at a
+  time, spending limit), `GET /evaluation/runs`, `/runs/{id}`, `/runs/{id}/results`,
+  `GET /evaluation/compare` (paired bootstrap); metrics for context, citations, abstention and,
+  with the Claude judge (`judge-v1`), faithfulness, answer relevance and citation support;
+  table `evaluation_results` and new run columns (migration `0049f1c5171d`); error code
+  `invalid_request`; settings `KNOWRIX_EVALUATION_*` and `KNOWRIX_GIT_COMMIT`; management
+  command `python -m app.admin` (KI-016); EXP-K-1 and `experiments/evaluation_benchmark.py`;
+  32 tests.
 
 ### Fixed
 
@@ -239,6 +253,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   answered 503 after 30 s and processing runs failed (KNOWN_ISSUES, Bugs).
 
 ### Security
+
+- 2026-12-22: Evaluation is for administrators only, and only the management command on the
+  server can make an administrator (audited). Paid evaluation runs need a spending limit.
 
 - 2026-12-20: Embeddings are computed locally (no document text leaves the machine);
   Hugging Face telemetry is off; PyTorch, blocked by Smart App Control, was not installed and

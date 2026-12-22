@@ -15,7 +15,7 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 70 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 136 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `D:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
@@ -700,6 +700,31 @@ reached the real model (KNOWN_ISSUES KI-057).
 31 new tests, 373 in total. **Running groups side by side:** each group needs its own database,
 `KNOWRIX_TEST_DATABASE_SUFFIX=_a` uses `knowrix_test_a` (the name always starts with
 `knowrix_test`, so no other database can be dropped).
+
+## Backend Phase 14 results
+
+Same environment as Phase 13; no new dependency (Ragas was considered and not added, TD-085).
+Built, run and checked by Claude; no request reached a paid model.
+
+| Run | Result |
+|---|---|
+| 2026-12-22, chat and abstention tests after moving the answering steps to `AnswerEngine` | **51 passed** (unchanged behaviour) |
+| 2026-12-22, new unit tests, first run | **21 passed** |
+| 2026-12-22, new integration tests, first run | 1 failed: a keyword-only run was marked `simulated` because of the stand-in embedder it does not use. Fixed in the code |
+| 2026-12-22, second run | 2 failed: the spending limit let four questions start at once (fixed: the first question now runs alone to learn the cost), and the judge-failure test was stopped by abstention before judging (rewritten with a failing judge) |
+| 2026-12-22, full suite, first run | 1 error: two test files named `test_evaluation.py` (renamed the unit file `test_evaluation_framework.py`) |
+| 2026-12-22, full suite | **405 passed, 0 failed, 0 skipped** (136 against PostgreSQL); Ruff and format clean |
+| 2026-12-22, migration `0049f1c5171d` | upgrade, downgrade, upgrade on a temporary database; `alembic check` clean |
+| 2026-12-22, EXP-K-1 through the live API | 6 runs, 600 stored results, the same figures as Experiments B, C and J; no question words, warnings or errors in the server log |
+
+### New tests
+
+| File | Checks | Result |
+|---|---|---|
+| test_evaluation_framework.py (21) | per-question `answerable`, merged sets and their hash, same file name in two folders, request rules, context precision and recall, citation matching, metrics left out where they do not apply, the summary, bootstrap verdicts (improved, regressed, noise, too few), changed settings, judge scores, the judge's message, the stand-in judge, the Claude judge with a stub SDK (structured output, refusals, cut-off JSON, API errors), run settings, `simulated`, the code version from a Git folder | ✅ |
+| integration/test_evaluation.py (11) | dataset versions and duplicates, administrators only, a retrieval run and its results, an answer run with the judge, comparisons and their refusal for different questions, evidence that does not match, a question subset, one run at a time, interrupted runs, the spending limit, a model without credentials, a judge failure, the management command | ✅ |
+
+32 new tests, 405 in total.
 
 ## Gaps
 

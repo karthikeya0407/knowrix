@@ -61,24 +61,27 @@ backend/
 │   │                               # ChunkResponse, ChunkPreviewRequest / Response, ChunkMetricsResponse,
 │   │                               # DocumentEmbeddingsResponse, EmbeddingModelResponse
 │   │   ├── search.py               # SearchRequest (+ filters), SearchResultResponse, SearchResponse
-│   │   └── chat.py                 # ChatRequest, ChatResponse (segments, citations, sources, uncertainty, usage, cost), conversations
+│   │   ├── chat.py                 # ChatRequest, ChatResponse (segments, citations, sources, uncertainty, usage, cost), conversations
+│   │   └── evaluation.py           # datasets, run requests and settings, runs, results, comparisons
 │   ├── services/
 │   │   ├── auth.py                 # AuthService: register, login, refresh, logout
 │   │   ├── documents.py            # DocumentService: upload, add_version, get, status, process_again, get_content,
 │   │   │                           # get_chunks, preview_chunks, get_embeddings, list, delete
 │   │   ├── ingestion.py            # IngestionRunner (one background run: read, chunk, embed, save), recover_interrupted_jobs
 │   │   ├── search.py               # SearchService: visibility rule, filters, 503 on model failure, logs without the question
-│   │   └── chat.py                 # ChatService: prepare (conversation, history, retrieval, context), answer, stream (SSE), save
+│   │   ├── answering.py            # AnswerEngine: retrieval, context, evidence, model, checked answer (shared by chat and evaluation)
+│   │   ├── chat.py                 # ChatService: conversation and history, AnswerEngine, answer, stream (SSE), save
+│   │   └── evaluation.py           # EvaluationService (datasets, start, runs, results, compare), EvaluationRunner, recover_interrupted_runs
 │   ├── db/
 │   │   ├── interface.py            # Database Protocol (ping, close, session_factory) + attach_database()
 │   │   ├── postgres.py             # PostgresDatabase: async engine, pool, session factory
 │   │   └── session.py              # get_session / SessionDep: one session per request
-│   ├── models/                     # 15 tables (see DATABASE_SCHEMA.md)
+│   ├── models/                     # 16 tables (see DATABASE_SCHEMA.md)
 │   │   ├── base.py                 # Base, naming convention, ID and timestamp mixins, enum_type()
 │   │   ├── users.py                # Role, User
 │   │   ├── documents.py            # Document, DocumentVersion, ProcessingJob, DocumentBlock, Chunk, Embedding
 │   │   ├── chat.py                 # Conversation, Message, Citation
-│   │   ├── evaluation.py           # EvaluationDataset, EvaluationRun
+│   │   ├── evaluation.py           # EvaluationDataset, EvaluationRun, EvaluationResult
 │   │   ├── audit.py                # AuditEvent
 │   │   ├── tokens.py               # RefreshToken
 │   │   └── __init__.py             # imports every model so Base.metadata knows all tables
@@ -91,7 +94,8 @@ backend/
 │       ├── embeddings.py           # EmbeddingRepository (store, counts per model, backfill queries, prune, nearest), nearest_query
 │       ├── search_scope.py         # searchable() and filtered(): what a search may return (shared by dense and sparse)
 │       ├── text_search.py          # TextSearchRepository: analyse a question, BM25 over the GIN matches (bm25_query)
-│       └── chat.py                 # Conversation (owner only), Message (recent exchanges), Citation repositories
+│       ├── chat.py                 # Conversation (owner only), Message (recent exchanges), Citation repositories
+│       └── evaluation.py           # datasets, runs (start lock), results, the corpus of a run
 │   └── ingestion/                  # no database, no web framework: bytes in, blocks out
 │       ├── results.py              # Block, ParsedDocument, IngestionError and its subclasses
 │       ├── cleaning.py             # normalize_text, unwrap_lines, page numbers, repeated lines
@@ -135,6 +139,12 @@ backend/
 │       ├── abstention.py           # when to say "not found", before and after the model, with the reason
 │       ├── conflicts.py            # find_conflicts: sources that may disagree (amounts, negation)
 │       └── cost.py                 # answer_cost from KNOWRIX_LLM_PRICES
+│   └── evaluation/                 # the evaluation framework (no web framework, no database)
+│       ├── golden.py               # dataset items, content hash, merging question sets, file names
+│       ├── metrics.py              # context precision / recall, citation metrics, the run summary
+│       ├── judge.py                # Judge: AnthropicJudge (structured output, judge-v1), FakeJudge; faithfulness, citation support
+│       └── compare.py              # paired bootstrap, verdicts, changed settings
+│   ├── admin.py                    # management command: `uv run python -m app.admin grant|revoke <email>`
 ├── alembic/
 │   ├── env.py                      # URL from Settings, Base.metadata, selector loop on Windows; ignores ix_embeddings_hnsw_*
 │   ├── script.py.mako              # template for new migrations
@@ -142,7 +152,7 @@ backend/
 │                                   # 5ae1e4bc35c6 (document blocks), 72fe9ed984fc (embedding indexes),
 │                                   # 1e74b5a864ca (chunk search vectors: functions, column, GIN index),
 │                                   # 2b4cc2151ef0 (answer cost, cache tokens, metadata; citation positions),
-│                                   # 9c12ae2e48ac (citation passages)
+│                                   # 9c12ae2e48ac (citation passages), 0049f1c5171d (evaluation results)
 ├── alembic.ini                     # Alembic settings (no database URL), Ruff post-write hooks
 ├── tests/
 │   ├── conftest.py                 # settings, database (fake), app, client fixtures
@@ -163,6 +173,8 @@ backend/
 │   ├── test_fusion.py              # 9 tests (fusion worked out by hand; hybrid request rules)
 │   ├── test_rerank.py              # 8 tests (one uses the real reranker if downloaded)
 │   ├── test_generation.py          # 13 tests (context, prompt, answer checking, cost, both providers)
+│   ├── test_evidence.py            # 23 tests (evidence, abstention, conflicts, passages)
+│   ├── test_evaluation_framework.py  # 21 tests (datasets, metrics, summary, comparison, judge, run settings)
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
 │       ├── test_database.py        # 10 tests
@@ -175,7 +187,9 @@ backend/
 │       ├── test_sparse_search.py   # 9 tests
 │       ├── test_hybrid_search.py   # 5 tests
 │       ├── test_retrieve.py        # 5 tests
-│       └── test_chat.py            # 7 tests
+│       ├── test_chat.py            # 7 tests
+│       ├── test_abstention.py      # 8 tests
+│       └── test_evaluation.py      # 11 tests (datasets, runs, results, comparison, limits, access, roles)
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
@@ -183,11 +197,14 @@ backend/
 │   ├── retrieval_evaluation.py     # Experiments E/D part 2 (memory); the search service, dense and sparse (service, EXP-A-2)
 │   ├── sparse_variants.py          # Experiment A part 1: keyword-search designs in knowrix_scratch
 │   ├── fusion_variants.py          # Experiments B / G: fusion variants on the live API's rankings
-│   └── rerank_variants.py          # Experiments C / H: rerankers and candidate counts on the same rankings
+│   ├── rerank_variants.py          # Experiments C / H: rerankers and candidate counts on the same rankings
+│   ├── abstention_thresholds.py    # Experiment J: evidence cut-offs and the conflict check
+│   └── evaluation_benchmark.py     # EXP-K-1: the whole benchmark through the evaluation API
 ├── evaluation/
 │   └── datasets/                   # questions with evidence quotes in docs/ at f0aabfe
 │       ├── knowrix_docs_v1.json    # 45 paraphrased questions
-│       └── knowrix_keywords_v1.json  # 25 keyword questions (names, codes, IDs, acronyms)
+│       ├── knowrix_keywords_v1.json  # 25 keyword questions (names, codes, IDs, acronyms)
+│       └── knowrix_unanswerable_v1.json  # 30 questions the documents do not answer
 ├── .env.example                    # documented configuration template (committed)
 ├── .env                            # local configuration (ignored by Git)
 ├── scripts/
@@ -201,8 +218,8 @@ backend/
 Repository root: docker-compose.yml (PostgreSQL), .env.example (its settings), .env (ignored)
 ```
 
-Planned additions follow the modules in the master instruction, `generation/` (12–13), the evaluation engine (14),
-`workers/` (15).
+Planned additions follow the modules in the master instruction: `workers/` (15), caching (16),
+observability (17).
 
 ## Request lifecycle
 
@@ -524,6 +541,34 @@ POST /chat ─► ChatRequest ─► ChatService.prepare
 | `EvidenceRepository` | Words no document mentions (same scope as search), upload dates, superseded chunks |
 | `generation_metadata` | Everything needed to explain or reproduce an answer: status, prompt version, sources, retrieval settings, uncertainty, timings |
 
+## Evaluation (Phase 14)
+
+```
+POST /evaluation/datasets ─► frozen version (hash of the questions; same questions → same version)
+POST /evaluation/run (administrators) ─► EvaluationService.start_run
+   ├─► the caller's ready documents: text from their blocks, a fingerprint
+   ├─► every evidence quote found exactly once in them (422 otherwise)
+   ├─► paid model? max_cost_usd required, at most KNOWRIX_EVALUATION_MAX_COST_USD
+   ├─► advisory lock: one run at a time (409 otherwise)
+   └─► run row: config (settings, models, prompt and judge versions, commit), corpus
+ ─► 202, then in the background: EvaluationRunner.run, one session per question
+   retrieval: dense / sparse / hybrid / rerank ─► score_question (Recall@K, MRR, NDCG@K, …)
+   answers:   AnswerEngine (the code of POST /chat) ─► context, citation, abstention metrics
+              judge (optional) ─► faithfulness, citation support, answer relevance
+   ─► evaluation_results row per question (committed at once)
+   ─► summarise ─► run.metrics; status succeeded / failed (limit, model not configured)
+GET /evaluation/compare ─► paired bootstrap per metric, changed settings, warnings
+```
+
+| Piece | Role |
+|---|---|
+| `AnswerEngine` | Extracted from the chat service, so an evaluation measures exactly what users get |
+| Evidence spans | Relevance by located quotes, not chunk IDs: runs with different chunking stay comparable (TD-076) |
+| `evaluation_results` | Each question's metrics and what happened, so a mean can always be explained |
+| `run_config` / `corpus` | What decides the results is stored with them; `compare` lists what changed |
+| `compare.py` | A difference is called a change only when its 95% interval excludes 0 |
+| `app.admin` | The only way to make an administrator: needs the server and its database settings |
+
 ## Configuration
 
 `Settings` in `app/core/config.py` reads, in priority order: values passed in code (tests),
@@ -592,6 +637,10 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 | `KNOWRIX_EVIDENCE_THRESHOLDS` | −4 / −1 for the default reranker | JSON: reranking model → `abstain_below`, `weak_below` (checked at startup) |
 | `KNOWRIX_CHAT_WITHHOLD_UNCITED` | `true` | replace an answer without any valid citation by "not found" |
 | `KNOWRIX_CHAT_STALE_AFTER_DAYS` | `365` | 1 – 36,500: older sources are marked `stale` |
+| `KNOWRIX_EVALUATION_JUDGE_MODEL`, `..._JUDGE_EFFORT` | `claude-opus-5-5`, `medium` | the judge in answer runs (the provider's stand-in when `KNOWRIX_LLM_PROVIDER=fake`) |
+| `KNOWRIX_EVALUATION_MAX_COST_USD` | `5` | the most one run may be allowed to spend |
+| `KNOWRIX_EVALUATION_CONCURRENCY` | `4` | 1 – 16 questions at once with a real model |
+| `KNOWRIX_GIT_COMMIT` | empty | stored with each run; empty: read from the Git folder |
 
 `get_settings()` is cached (`lru_cache`), so `.env` is read once per process.
 
@@ -613,7 +662,7 @@ readiness endpoint runs all registered checks concurrently (`asyncio.gather`), e
 to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers the database's
 `ping()` (`SELECT 1`); later phases add Redis and the workers the same way.
 
-## Design principles applied in Phases 1 to 12
+## Design principles applied in Phases 1 to 14
 
 - **Fail fast:** invalid configuration, or a missing JWT secret, stops startup with a clear
   error.
@@ -638,3 +687,6 @@ to 2 seconds (`asyncio.wait_for`). `attach_database(app, database)` registers th
 - **Measure before deciding:** chunking strategies are compared with recorded numbers
   (EXPERIMENT_LOG); decisions that depend on search quality stay provisional until it is
   measured.
+- **Evaluate what users get:** evaluation runs call the same answering code as `POST /chat`,
+  store everything that decides their results, and call a difference a change only when it is
+  larger than the noise of the question set (Phase 14).

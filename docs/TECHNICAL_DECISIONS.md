@@ -1193,6 +1193,51 @@ only with a new entry that explains the reason and the migration impact.
   many answerable ones, 9% against 4%, because paraphrased questions often miss words); asking the model to rate the evidence (self-reported, costs a call); a language
   inference model for conflicts (more accurate, another model to run on this CPU; KI-063).
 
+## TD-085: An evaluation backend of our own, with Ragas's definitions and Claude as judge
+
+- **Date:** 2026-12-22 (Phase 14)
+- **Decision (datasets):** golden datasets are stored in `evaluation_datasets` as frozen
+  versions. A version is identified by a SHA-256 of its questions: sending the same questions
+  again returns the existing version, and any change makes the next version. Each question
+  says whether it is answerable; evidence is exact quotes from named files, located in the
+  documents' text, so relevance does not depend on chunking (TD-076).
+- **Decision (runs):** `POST /evaluation/run` checks that every quote occurs exactly once in
+  the caller's own ready documents, queues one run (only one at a time, a database lock), and
+  runs it in the background, one session per question. Each question's result is stored at
+  once in `evaluation_results` (metrics, what was found, answered and cited). The run stores
+  everything that decides its results: settings, models, prompt and judge versions, the code
+  commit, and the documents with a fingerprint. Answer runs go through the same code as
+  `POST /chat` (`AnswerEngine`, extracted from the chat service), so an evaluation measures
+  what users get. Runs are for administrators only: they can spend money and read any stored
+  answer.
+- **Decision (metrics):** retrieval: Recall@K, Precision@K, MRR, NDCG@K (Phase 8 code).
+  Answers, without a model: context precision and context recall (against the marked
+  evidence), citation validity, citation correctness (cited quotes that match the evidence),
+  citation coverage, abstention accuracy. With the judge (`judge: true`): faithfulness
+  (supported claims / claims), answer relevance (mean cosine similarity between the question
+  and questions generated from the answer) and citation support, from one structured-output
+  call per answer (`judge-v1`). A metric that does not apply to a question is left out of its
+  mean, never counted as 0.
+- **Decision (comparison):** `GET /evaluation/compare` compares two runs question by question:
+  mean difference, a 95% confidence interval from a paired bootstrap (5,000 draws, fixed seed)
+  and a verdict (`improved` / `regressed` only when the interval excludes 0, `too_few_questions`
+  under 10). It also lists the settings that differ and warns when the documents differ or a
+  stand-in model was used.
+- **Decision (cost):** a run that uses a paid model must state `max_cost_usd`, at most
+  `KNOWRIX_EVALUATION_MAX_COST_USD` (5). The first question runs alone to learn the cost; the
+  next ones start only while the average says they fit. Runs with stand-in models are marked
+  `simulated`.
+- **Why:** the master instruction asks for a reproducible evaluation backend and "Ragas where
+  suitable". Ragas 0.4.4 would add 57 packages (LangChain, the OpenAI client, pandas, pyarrow,
+  `datasets`), needs a LangChain wrapper to use Claude, and its context recall compares with a
+  written reference answer, which these datasets do not have: they mark the evidence itself,
+  which measures context recall exactly, without a model. Its definitions are kept, so the
+  numbers mean what the Ragas documentation says.
+- **Alternatives:** Ragas itself (above); scoring in experiment scripts only, as in Phases 8 to
+  13 (not stored, not comparable, not reachable from the API); a judge with a numeric 1–5 score
+  (less reproducible than claims checked one by one); comparing means without intervals
+  (cannot tell a change from noise on 100 questions).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |
@@ -1210,4 +1255,5 @@ and the password-hashing library (TD-034) (Phase 3); file storage for uploads (T
 (TD-055) (Phase 5); chunking strategies and defaults (TD-061, TD-066), token counting (TD-063) and
 semantic chunking against an embedder interface (TD-065) (Phase 6); embedding runtime, CPU
 (TD-070), vector storage and indexes (TD-071) and the default embedding model (TD-072)
-(Phase 7).
+(Phase 7); the evaluation framework, Ragas's definitions without the library (TD-085)
+(Phase 14).

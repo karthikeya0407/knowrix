@@ -21,7 +21,7 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 11 | Cross-Encoder Reranking | Reranking with measured quality and latency | Complete (2026-12-21, built by Claude) |
 | 12 | Context Assembly and LLM Integration | Grounded, streamed answers with token and cost tracking | Built (2026-12-21, by Claude); real-model check pending (API key) |
 | 13 | Citation and Abstention Engine | Validated citations; abstains on weak evidence | Complete (2026-12-22, built by Claude); check on real answers pending |
-| 14 | Evaluation Backend | Golden datasets, retrieval and generation metrics | Not started |
+| 14 | Evaluation Backend | Golden datasets, retrieval and generation metrics | Complete (2026-12-22, built by Claude); judged metrics pending (API key) |
 | 15 | Background Processing and Job Management | Celery + Redis jobs with retries and status | Not started |
 | 16 | Caching and Performance Engineering | Measured p50/p95 latency, throughput, cost per query | Not started |
 | 17 | Observability and Monitoring | OpenTelemetry traces, Prometheus, Grafana | Not started |
@@ -180,14 +180,27 @@ EXP-J-1; 31 new tests (373 in total); documentation. How well Claude itself reco
 unanswerable questions is measured once the API key exists (KNOWN_ISSUES KI-057).
 Report: [phase-reports/BACKEND_PHASE_13_REPORT.md](phase-reports/BACKEND_PHASE_13_REPORT.md).
 
-## Phase 14 preview
+## Phase 14 scope (delivered; judged metrics pending)
 
-- **Goal (master instruction):** an independent evaluation framework: versioned golden datasets,
-  evaluation runs with stored results, benchmark comparisons, retrieval and generation metrics.
-- **Builds on:** three question sets (100 questions), the retrieval metrics, the experiment
-  scripts, and the evaluation tables of the initial schema.
-- **Can be built now:** datasets, runs, storage, comparisons and all retrieval metrics.
-  Generation metrics can be built and tested with the stand-in; real scores need the API key.
+Versioned golden datasets (hashed, frozen), evaluation runs in the background for retrieval or
+whole answers (the code of `POST /chat`), each question's result stored, run settings and
+documents recorded, comparisons with a paired bootstrap, context, citation and abstention
+metrics, a Claude judge for faithfulness, answer relevance and citation support, spending
+limits, administrators only and a management command to make one (migration `0049f1c5171d`,
+TD-085); EXP-K-1 (the benchmark through the API); 32 new tests (405 in total); documentation.
+**Waiting for the user's API key:** the judged metrics and the real answers (KNOWN_ISSUES KI-057,
+KI-066).
+Report: [phase-reports/BACKEND_PHASE_14_REPORT.md](phase-reports/BACKEND_PHASE_14_REPORT.md).
+
+## Phase 15 preview
+
+- **Goal (master instruction):** reliable asynchronous processing: Redis, Celery, background
+  ingestion and embedding jobs, job status, retries, dead letters, idempotent processing,
+  concurrency controls, worker monitoring.
+- **Builds on:** the in-server runners (`IngestionRunner`, `EvaluationRunner`), the
+  `processing_jobs` table and its status endpoint, startup recovery of interrupted work.
+- **Needs from the user:** nothing paid; Redis runs in Docker like PostgreSQL. Celery's
+  worker on Windows needs the `solo` or `threads` pool (to be checked).
 
 ## Required experiments
 

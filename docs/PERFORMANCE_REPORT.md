@@ -258,6 +258,24 @@ Not timed on their own: the upload-date query (one per answer) and the look-up o
 words (one small query per missing word, only when the evidence is weak). Both are part of the
 answer's `retrieval` time. Each question stopped before generation saves a paid call.
 
+## Backend Phase 14
+
+From the evaluation runs of EXP-K-1 (100 questions, the server on the development laptop,
+one question at a time in retrieval runs):
+
+| Observation | Value | How |
+|---|---|---|
+| Dense / sparse / hybrid retrieval | p50 23 / 21 / 32 ms, p95 30 / 30 / 40 ms | per question, server timings |
+| Hybrid + reranking (10 candidates) | p50 481 ms, p95 647 ms | the same; slower than EXP-H-1 (about 400 ms) while the run competes with its own polling |
+| A retrieval run, 100 questions | 5.3 s (53 s reranked) | queued to finished |
+| An answer run, 100 questions (stand-in model) | 42 s; 48 s with abstention off | the same |
+| Starting a run (reading 23 documents' text, locating 140 quotes) | under 1 s | the request |
+| A comparison (13 metrics, 5,000 bootstrap draws each) | well under 1 s | the request |
+| Test suite (405 tests) | 53 s in three groups side by side | wall clock |
+
+A judged answer run costs one model call per answered question on top of the answer itself;
+not measured until the API key exists (KNOWN_ISSUES KI-066).
+
 ## Design choices that affect performance
 
 - **Connection pool:** 5 connections plus up to 10 overflow, 30 s wait, `pool_pre_ping`

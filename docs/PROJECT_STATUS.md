@@ -4,10 +4,11 @@ _Last updated: 2026-12-22_
 
 ## Current phase
 
-**Backend Phase 13: Citation and Abstention Engine**: complete (2026-12-22). Report:
-[phase-reports/BACKEND_PHASE_13_REPORT.md](phase-reports/BACKEND_PHASE_13_REPORT.md).
-**Next: Backend Phase 14 (Evaluation Backend).** Still open from Phase 12: the first real
-answers wait for the user's Anthropic API key (KNOWN_ISSUES KI-057).
+**Backend Phase 14: Evaluation Backend**: complete (2026-12-22). Report:
+[phase-reports/BACKEND_PHASE_14_REPORT.md](phase-reports/BACKEND_PHASE_14_REPORT.md).
+**Next: Backend Phase 15 (Background Processing and Job Management).** Still open from Phases
+12 to 14: the first real answers and the judged metrics wait for the user's Anthropic API key
+(KNOWN_ISSUES KI-057, KI-066).
 
 **Working mode since 2026-12-20:** the user told Claude to complete every phase itself
 ("COMPLETE ALL PHASES BY YOUR OWN … COMPLETE EVERY MINUTE STEP OF THE PROJECT BY YOUR
@@ -37,6 +38,22 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 11: Cross-Encoder Reranking | Complete (2026-12-21, built by Claude) |
 | Backend Phase 12: Context Assembly and LLM Integration | Built (2026-12-21, by Claude); real-model check pending (API key) |
 | Backend Phase 13: Citation and Abstention Engine | Complete (2026-12-22, built by Claude); check on real answers pending (API key) |
+| Backend Phase 14: Evaluation Backend | Complete (2026-12-22, built by Claude); judged metrics pending (API key) |
+
+## Backend Phase 14 checklist
+
+Started and finished 2026-12-22, built by Claude. Decision: TECHNICAL_DECISIONS TD-085.
+
+- [x] Design: Ragas's definitions without the library (57 extra packages); evidence-based
+      context recall; Claude as judge with structured output (docs read)
+- [x] `AnswerEngine` shared by chat and evaluation; chat tests unchanged (51 passed)
+- [x] Datasets, runs, results, comparisons, judge, spending limit, management command
+- [x] Migration `0049f1c5171d`; upgrade, downgrade, upgrade; `alembic check` clean
+- [x] 32 new tests; **405 passed**; Ruff clean
+- [x] EXP-K-1 through the live API: reproduces Experiments B, C and J; reranking's MRR gain is
+      within noise, its top-3 gain is not
+- [x] Code committed (`860c5d1`); documentation and the Phase 14 report
+- [ ] With the API key: judged metrics on real answers, judging cost (KI-066)
 
 ## Backend Phase 13 checklist
 
@@ -337,39 +354,28 @@ Verified 2026-11-30; backend Python re-verified 2026-12-05; disk re-checked 2026
 
 ## Resume point
 
-**Backend Phase 7 is complete (2026-12-20).** The code (`c5b29ba`) is committed and pushed;
-the documentation, with [the Phase 7 report](phase-reports/BACKEND_PHASE_7_REPORT.md),
-follows in the next commit. **Next: Phase 8 (Dense Retrieval Engine)**, built by Claude
-(BACKEND_ROADMAP "Phase 8 preview"): a search endpoint on `nearest_query`, a question set
-from the project's own documents, retrieval metrics, and Experiments E and D part 2.
+**Backend Phase 14 is complete (2026-12-22).** Code `860c5d1` and the documentation are
+committed and pushed. **Next: Phase 15 (Background Processing and Job Management)**, built by
+Claude (BACKEND_ROADMAP "Phase 15 preview").
 
-**The project lives in `D:\dev\knowrix`** (moved 2026-12-20, TD-069). Run every command
-from D: (table above). uv's download cache is `D:\uv-cache`, Docker's disk is in
-`D:\DockerDesktop`, and the embedding models are in `D:\dev\knowrix\backend\.models`
-(488 MB after Experiment E: four models). A full database backup taken before the move is
-kept on D:, outside the repository (it holds test accounts' password hashes, so it stays
-local).
+**Waiting for the user:** the Anthropic API key, saved with
+`pwsh -NoProfile -File D:\dev\knowrix\backend\scripts\set_anthropic_key.ps1` in a terminal
+(hidden prompt; never in chat). Then: one real answer and its cost, a budget the user approves,
+Experiment I, and a judged evaluation run (KI-057, KI-066). Clean-ups only the user should do:
+delete `D:\p7-sandbox` and `D:\p7-onnx` (KI-045), the unused model folders in
+`backend/.models` (keep `models--Qdrant--bge-small-en-v1.5-onnx-Q` and
+`models--Xenova--ms-marco-MiniLM-L-6-v2`), and the old `C:\dev\knowrix` and
+`C:\dev\rag-platform` (KI-006, TD-069).
 
-**Waiting for the user:** delete the folders `D:\p7-sandbox` (about 900 MB) and
-`D:\p7-onnx` (about 140 MB), the throwaway runtime tests (KNOWN_ISSUES KI-045). The old
-`C:\dev\knowrix` copy is removed once nothing uses it.
+**The project lives in `D:\dev\knowrix`** (TD-069): uv's cache is `D:\uv-cache`, Docker's disk
+is in `D:\DockerDesktop`, the models are in `backend/.models`. After a restart, start Docker
+Desktop, then `docker compose up -d --wait` in `D:\dev\knowrix`.
 
-The development database holds the Phase 4 test document (a small `.txt` file owned by the
-made-up account `tester2@example.com`); it has no processing job and stays "uploaded" until
-`POST /api/v1/documents/{id}/process` is called for it (KNOWN_ISSUES KI-028). The made-up
-test accounts `tester3@example.com` and `claude-check-…@example.com` were created for the
-Phase 5 to Phase 7 manual checks (the `claude-check` passwords were random and never kept;
-their check documents were deleted). Documents processed before Phase 7 have no vectors
-until the backfill runs (KI-044); the development database has none.
-
-Open items carried forward: KNOWN_ISSUES KI-040 to KI-045 (embeddings: index with few rows,
-truncation, model in the API process, first download, backfill, sandbox folder), KI-033 to
-KI-039 (chunking: overlap, preview CPU, small chunks), KI-025 to KI-032 (ingestion: in-server
-jobs until Phase 15, no OCR, PDF layout limits), KI-021 to KI-023 (uploads), KI-014 to KI-020
-(authentication limits), delete `C:\dev\rag-platform` (KI-006) and, once the user
-approves, the old `C:\dev\knowrix` copy (TD-069). The throwaway database
-`knowrix_scratch` (used to test the Phase 3 drafts) is kept for now at the user's request;
-it can be dropped at any time.
+**The development database** holds the Phase 4 test document (owned by the made-up account
+`tester2@example.com`, KI-028), the golden dataset `knowrix-docs-golden` v1 and the six EXP-K-1
+runs with their 600 results (their throwaway account was deleted; `created_by_id` is empty).
+Making an administrator: `uv run python -m app.admin grant <email>`. The throwaway database
+`knowrix_scratch` is kept at the user's request.
 
 `.vscode/settings.json` has an uncommitted change made by VS Code itself
 (`"python.terminal.useEnvFile": true`); it is deliberately left out of commits.

@@ -148,11 +148,12 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-016: No way to create an administrator through the app
 
-- **Status:** Open
+- **Status:** Resolved (2026-12-22, Phase 14)
 - **Detail:** Every new account gets the `user` role. The `administrator` role exists, and
-  `require_role("administrator")` works (tested), but only SQL can give it to someone.
-- **Fix:** A small management command or an admin-only endpoint when the first
-  administrator feature is built.
+  `require_role("administrator")` works (tested), but only SQL could give it to someone.
+- **Fix:** the management command `uv run python -m app.admin grant <email>` (and `revoke`),
+  written to the audit log, built with the first administrator feature (evaluation). There is
+  deliberately no endpoint for it.
 
 ### KI-017: Access tokens stay valid until they expire
 
@@ -438,7 +439,7 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-046: The retrieval question set is small and written by the builder
 
-- **Status:** Accepted, until Phase 14
+- **Status:** Open
 - **Detail:** the 45 questions (TD-076) were written by Claude, who also wrote the documents
   and the system, about one corpus: 23 English Markdown files of technical documentation.
   The questions are paraphrased, but the author knew where the answers were, so they may be
@@ -449,8 +450,10 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   Phase 9 added a second set by the same author, 25 keyword questions
   (`knowrix_keywords_v1.json`, 35 passages), each containing the exact term it asks about:
   it shows where keyword search wins, and is equally small.
-- **Fix:** Phase 14 adds versioned golden datasets with more questions, other file types
-  (PDF, Word, HTML) and, if a model is available, generated questions; compare again then.
+- **Fix:** Phase 14 built the versioned datasets and the comparison with intervals, which
+  showed how coarse 70 questions are (EXP-K-1, KI-070). More questions, other file types (PDF,
+  Word, HTML) and questions by another author are still to be written; with the API key,
+  generated questions are an option.
 
 ### KI-047: Search scores are not calibrated
 
@@ -581,7 +584,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Detail:** the model sees the last three exchanges, but retrieval uses only the new
   question, so "and who approves them?" searches for "approves" without "holidays".
 - **Fix:** rewrite follow-ups into stand-alone questions before searching (a short model call
-  or the earlier question added), measured on follow-up questions in Phase 14.
+  or the earlier question added). The evaluation backend can measure it once a set of
+  follow-up questions exists (not written in Phase 14).
 
 ### KI-059: "Not found" is recognised by a fixed sentence
 
@@ -620,8 +624,9 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   can behave differently. The four that slip through use words the documents contain ("Which
   version of Redis…"), or score high; there the model's own "not found" and the citation check
   are the remaining safeguards, not yet measured with the real model (KI-057).
-- **Fix:** more questions on other documents and real answers in Phase 14; the cut-offs are
-  settings.
+- **Fix:** more questions on other documents and real answers; the cut-offs are settings.
+  Phase 14 made re-measuring them one answer run (abstention accuracy and the withheld counts
+  per run); the new questions are not written yet (KI-070).
 
 ### KI-063: The conflict check misses some conflicts and raises some false alarms
 
@@ -631,7 +636,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   contradictions; it misses different units (2 years / 12 months), opposites ("open" /
   "closed"), names, and sentences worded very differently. Hence the wording "may disagree".
 - **Fix:** Claude is also asked to point out disagreements (unmeasured until the key exists); a
-  language inference model could replace the rules if Phase 14 shows the need.
+  language inference model could replace the rules if a measurement shows the need (the
+  evaluation backend does not score conflicts yet).
 
 ### KI-064: Streamed text can be withdrawn at the end
 
@@ -647,6 +653,56 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   English. A question in another language should score low even when a document answers it.
   Not measured.
 - **Fix:** multilingual models with their own cut-offs, if other languages are needed.
+
+### KI-066: The judge has never been run with the real model
+
+- **Status:** Open
+- **Detail:** faithfulness, answer relevance and citation support (`judge-v1`) were built and
+  tested with a stub of the SDK and a word-overlap stand-in only. How well Claude's verdicts
+  agree with a careful human reading, and what judging costs per answer, are unknown. A judge
+  can also favour answers from its own model family.
+- **Fix:** with the API key: judge a sample of answers, read the verdicts, and record the cost
+  (part of Experiment I, KI-057).
+
+### KI-067: Citation correctness undercounts
+
+- **Status:** Accepted
+- **Detail:** a citation counts as correct only if it quotes a passage marked as evidence. The
+  evidence was marked by searching for the answer's key terms, so a passage that answers in
+  other words is missing and its citation counts as wrong. The metric is a lower bound;
+  `citation_support` (the judge) checks the citation itself.
+- **Fix:** add evidence passages when result details show correct but unmarked citations.
+
+### KI-068: Evaluation runs run inside the API process, one at a time
+
+- **Status:** Accepted until Phase 15
+- **Detail:** a run is a background task of the server, like document processing (KI-025):
+  it shares the CPU with requests (a reranked retrieval run took 53 s for 100 questions), and a
+  restart ends it (it is then marked failed at startup; measured questions are kept). Only one
+  run may be queued or running, so runs cannot slow each other down.
+- **Fix:** Phase 15 moves background work to workers.
+
+### KI-069: A run's code version misses uncommitted changes, and limits can be passed
+
+- **Status:** Accepted
+- **Detail:** `config.code.commit` is the checked-out commit; changes not yet committed are
+  not noticed (EXP-K-1 ran on the working tree before its code was committed, so its runs
+  name the previous commit). The spending limit can be passed by about one question's cost:
+  the first question runs alone to learn the cost, then questions start while the average says
+  they fit.
+- **Fix:** commit before benchmark runs that are meant to be kept; set the limit with that
+  margin in mind.
+
+### KI-070: 70 answerable questions detect only large differences
+
+- **Status:** Open
+- **Detail:** with the paired bootstrap, a change in a mean must be roughly ±0.06 to ±0.12 (by
+  metric) before it is told apart from noise. EXP-K-1 found that reranking's MRR gain
+  (+0.04, the basis of TD-082) is within that noise; its gains in the top 3 are not. Earlier
+  decisions taken on smaller differences (some fusion and chunking choices) may not hold on
+  new questions.
+- **Fix:** more questions, written by someone other than the author of the documents, before
+  the next tuning decisions; the comparison endpoint now shows the interval for every claim.
 
 ## Bugs
 

@@ -4,7 +4,7 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 13 (Citation and Abstention Engine) is built: a tested
+> **Status:** Backend Phase 14 (Evaluation Backend) is built: a tested
 > FastAPI backend on PostgreSQL + pgvector with registration, login, roles, document upload
 > and versioning with ownership checks, background reading of PDF, Word, HTML, Markdown and
 > text files into clean text blocks that remember their page and section, chunking with four
@@ -13,12 +13,14 @@ questions, and get answers that are grounded in those documents, with citations,
 > BM25 over PostgreSQL full-text search) or both fused with Reciprocal Rank Fusion
 > (`POST /api/v1/search/hybrid`), then reranked by a local cross-encoder
 > (`POST /api/v1/search/retrieve`), measured on 70 evaluation questions: hybrid finds the most
-> evidence (recall@10 0.89 against 0.80) and reranking puts it higher (MRR +0.04); and answers
+> evidence (recall@10 0.89 against 0.80) and reranking puts it higher in the top 3 (recall@3
+> +0.10); and answers
 > with verified citations from Claude (`POST /api/v1/chat`, streaming available), tested with a
 > stand-in model while the API key is pending. When the evidence is too weak Knowrix says so
 > instead of answering: on held-out questions it stops 83% of unanswerable ones and wrongly
-> stops 6% of answerable ones. See
-> [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> stops 6% of answerable ones. An evaluation backend stores versioned question sets, runs them
+> through the same code users get, keeps every question's result and tells real improvements
+> from noise (`/api/v1/evaluation`). See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
 
@@ -64,7 +66,7 @@ Every major component is justified by a measured experiment. See
 | [PERFORMANCE_REPORT](docs/PERFORMANCE_REPORT.md) | Measured performance results |
 | [CHANGELOG](docs/CHANGELOG.md) | History of changes |
 | [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) | Bugs, risks and technical debt |
-| [EXPERIMENT_LOG](docs/EXPERIMENT_LOG.md) | Experiments A–J and their results |
+| [EXPERIMENT_LOG](docs/EXPERIMENT_LOG.md) | Experiments A–K and their results |
 | [EVALUATION_REPORT](docs/EVALUATION_REPORT.md) | Benchmark and evaluation results |
 
 ## Getting started (backend)

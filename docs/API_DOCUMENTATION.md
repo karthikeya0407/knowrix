@@ -1055,6 +1055,162 @@ The questions and answers in order. Query: `limit` 1–100 (50), `offset`. Each 
 `usage`, `cost_usd`, `abstention` and `citations` (as above; a citation keeps its quote and document details
 even after the document is deleted, with `chunk_id: null`). **404** if it is not yours.
 
+## Evaluation endpoints
+
+Golden datasets, evaluation runs, their per-question results, and comparisons between runs
+(Phase 14, TECHNICAL_DECISIONS TD-085). **Administrators only:** other accounts get 403
+`permission_denied`. An administrator is made with the management command on the server
+(`uv run python -m app.admin grant <email>`; the API cannot do it). Runs measure the
+administrator's **own** documents: upload the corpus with the evaluation account first.
+
+### `POST /api/v1/evaluation/datasets`: store a golden dataset
+
+```json
+{
+  "name": "knowrix-docs-golden",
+  "description": "optional",
+  "questions": [
+    {
+      "id": "q02",
+      "question": "What is the biggest file someone can upload?",
+      "answerable": true,
+      "evidence": [{"file": "docs/API_DOCUMENTATION.md", "quote": "The largest file accepted"}],
+      "tags": ["uploads"]
+    },
+    {"id": "u01", "question": "Which payment provider is used?", "answerable": false, "tags": []}
+  ]
+}
+```
+
+- `evidence`: the passages that answer the question, each an exact quote (spacing and line
+  breaks may differ) from the named file. Folders before the file name are ignored. An
+  answerable question needs at least one; an unanswerable one has none. Ids must be unique.
+- At most 1,000 questions; `question` at most 1,000 characters.
+
+**201 Created:** a new version of this name (`version` 1, 2, 3, …). **200 OK:** exactly these
+questions are already stored under this name; that version is returned and nothing changes.
+Versions are never modified.
+
+```json
+{
+  "id": "…", "name": "knowrix-docs-golden", "version": 1, "description": "…",
+  "content_hash": "64 hexadecimal characters", "questions": 100, "unanswerable": 30,
+  "created_at": "…"
+}
+```
+
+### `GET /api/v1/evaluation/datasets` and `GET /api/v1/evaluation/datasets/{dataset_id}`
+
+The list (`limit` 1–100, default 20; `offset`), by name and newest version first. One dataset
+adds its `items` (the questions as stored). Unknown id: 404.
+
+### `POST /api/v1/evaluation/run`: start an evaluation run
+
+```json
+{
+  "dataset_id": "…",
+  "mode": "answers",
+  "label": "context 2000 tokens",
+  "settings": {"context_tokens": 2000},
+  "judge": false,
+  "question_ids": null,
+  "max_cost_usd": null
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `mode` | `retrieval`: search only, scored by rank metrics; no language model. `answers`: the whole `POST /chat` pipeline |
+| `retriever` | retrieval mode: `dense`, `sparse`, `hybrid` or `rerank` (default: hybrid, reranked, as answers use) |
+| `settings` | what to change for this run; anything left out is the server's setting: `top_k`, `fusion_method`, `rrf_k`, `hybrid_candidates`, `dense_weight`, `sparse_weight`, `rerank_enabled`, `rerank_candidates`; answers mode also `context_tokens`, `abstention_enabled`, `effort` |
+| `judge` | answers mode: also score faithfulness, answer relevance and citation support with the judge model (one more paid call per answered question) |
+| `question_ids` | measure only these questions |
+| `max_cost_usd` | **required when a paid model answers**: the run stops once it has spent this much (at most `KNOWRIX_EVALUATION_MAX_COST_USD`, default 5) |
+
+**202 Accepted** with the run (as in `GET /runs/{id}`), status `queued`; it runs in the
+background. Errors:
+
+| Status | When |
+|---|---|
+| 404 `not_found` | unknown dataset |
+| 409 `conflict` | another run is queued or running (one at a time) |
+| 422 `invalid_request` | an evidence quote is not found exactly once in your ready documents (`details` lists up to 20 problems); two of your documents have the same file name; an unknown question id; a paid run without `max_cost_usd`, or above the server's limit |
+| 422 `validation_error` | e.g. `judge` or `effort` in retrieval mode, `retriever` in answers mode |
+
+### `GET /api/v1/evaluation/runs` and `GET /api/v1/evaluation/runs/{run_id}`
+
+The list (newest first; `dataset_id` to filter, `limit`, `offset`) and one run:
+
+```json
+{
+  "id": "…", "dataset_id": "…", "dataset_name": "knowrix-docs-golden", "dataset_version": 1,
+  "mode": "retrieval", "label": "…", "status": "succeeded", "simulated": false,
+  "questions": 100, "questions_done": 100,
+  "metrics": {
+    "metrics": {"recall@5": {"mean": 0.78, "questions": 70}, "mrr": {"mean": 0.7, "questions": 70}},
+    "questions": {"total": 100, "scored": 100, "failed": 0, "judge_failed": 0},
+    "by_tag": {"set:knowrix-docs-keywords": {"questions": 25, "metrics": {"…": "…"}}},
+    "abstention": {"answerable": 70, "answerable_withheld": 3, "unanswerable": 30, "unanswerable_withheld": 26},
+    "latency_ms": {"p50": 120.5, "p95": 410.2}
+  },
+  "cost_usd": 0.0, "max_cost_usd": null, "error_message": null,
+  "created_at": "…", "started_at": "…", "finished_at": "…"
+}
+```
+
+`status`: `queued`, `running`, `succeeded` or `failed` (`error_message` says why: the spending
+limit, a model that is not configured, a server restart). Every metric gives its mean **over
+the questions it applies to** and their number: unanswerable questions have no recall, an
+answer that was withheld has no citations. `abstention` appears in answer runs. `simulated`
+is true when a stand-in model took part; the numbers then only show that the code works. One
+run (`GET /runs/{id}`) adds `config` (every setting, model, prompt and judge version, the
+dataset hash and the code commit) and `corpus` (the documents: file, version, text hash,
+chunks, chunking, embedding, and a fingerprint of all of them).
+
+### `GET /api/v1/evaluation/runs/{run_id}/results`: each question's result
+
+`limit` 1–100 (default 50), `offset`; in dataset order. Each item: `question_id`, `question`,
+`answerable`, `tags`, `metrics` (only those that apply), `abstained` (null in retrieval runs),
+`latency_ms`, `cost_usd`, `error_message` (a question that could not be measured has no
+metrics), and `details`: retrieval runs list the ranked results (file, chunk, score); answer
+runs give the status, abstention reason, evidence level, the answer, a withheld draft, each
+citation with whether it quotes the evidence, the context, model, tokens and, with the judge,
+its claims and verdicts.
+
+| Metric | Meaning |
+|---|---|
+| `recall@k`, `precision@k`, `mrr`, `ndcg@k` | retrieval runs, as in EVALUATION_REPORT |
+| `context_precision` | are the chunks that hold evidence at the top of what the model read (mean precision@k at their ranks) |
+| `context_recall` | share of the evidence passages in the model's context |
+| `citation_validity` | share of the model's citations that match their source exactly |
+| `citation_correctness` | share of the shown citations that quote marked evidence (a lower bound: unmarked passages that also answer count as wrong) |
+| `citation_coverage` | share of the answer's text with a valid citation |
+| `abstention_accuracy` | 1 if answerable and answered, or unanswerable and withheld |
+| `faithfulness`, `citation_support`, `answer_relevance` | with the judge only (TD-085) |
+
+### `GET /api/v1/evaluation/compare?baseline={run_id}&candidate={run_id}`
+
+Compares two finished runs on the same questions (the same dataset content), question by
+question:
+
+```json
+{
+  "baseline": {"…": "run"}, "candidate": {"…": "run"},
+  "metrics": [
+    {"metric": "mrr", "questions": 70, "baseline": 0.70, "candidate": 0.74, "difference": 0.04,
+     "ci_low": 0.01, "ci_high": 0.07, "better": 14, "worse": 6, "same": 50, "verdict": "improved"}
+  ],
+  "changed_settings": {"retrieval.retriever": ["hybrid", "rerank"]},
+  "warnings": []
+}
+```
+
+`verdict`: `improved` or `regressed` only when the 95% confidence interval of the difference
+(paired bootstrap) excludes 0; otherwise `no_clear_change`; `too_few_questions` under 10.
+`warnings` name what makes a comparison doubtful: different documents, different modes, a
+stand-in model, questions measured in only one run. 422 if a run has not succeeded or the
+questions differ.
+
 ## Endpoints
 
 ### `GET /api/v1/health`: liveness
@@ -1141,6 +1297,7 @@ Every error response has the same shape:
 | 413 | `payload_too_large` | The uploaded file or the whole request is too large |
 | 415 | `unsupported_file_type` | The file is not an accepted type, or its content does not match its extension |
 | 422 | `invalid_file` | The file is empty, or a new version is a different type of file |
+| 422 | `invalid_request` | Well-formed, but cannot be done as asked; `details` says why (evaluation runs, Phase 14) |
 | 422 | `validation_error` | Request data failed validation |
 | 500 | `internal_error` | Unexpected server error; message is always generic |
 | 503 | `service_unavailable` | A required dependency is unavailable, e.g. the database is down or every pooled connection is busy |
@@ -1186,13 +1343,11 @@ back, because it might be a password or token.
 ## Planned endpoints
 
 From the master instruction. Each is designed and documented in the phase that builds it.
-The auth group (Phase 3), the documents group (Phases 4 to 7), `POST /search` (dense in
-Phase 8, sparse in Phase 9) and `POST /search/hybrid` (Phase 10), `POST /search/retrieve`
-(Phase 11) and the chat group (Phase 12) are built and documented above.
-
-| Group | Endpoints | Phase |
-|---|---|---|
-| Evaluation | `POST /evaluation/run`, `GET /evaluation/runs`, `GET /evaluation/runs/{run_id}` | 14 |
+Every endpoint in the master instruction's list is built and documented above: the auth group
+(Phase 3), the documents group (Phases 4 to 7), `POST /search` (dense in Phase 8, sparse in
+Phase 9), `POST /search/hybrid` (Phase 10), `POST /search/retrieve` (Phase 11), the chat group
+(Phase 12) and the evaluation group (Phase 14, which added datasets, results and comparisons to
+the three listed endpoints). Later phases may add endpoints for jobs and monitoring.
 
 ## Versioning policy
 

@@ -172,6 +172,17 @@ _Updated at the end of every backend phase. Last update: Backend Phase 6 (2026-1
 | Ownership | "Your documents never mention …" looks only at documents the caller may search, so it reveals nothing about other users' documents | `EvidenceRepository.unknown_terms` (`search_scope.searchable`) | code review; the shared scope is tested with search |
 | Privacy | Logs gained the evidence level, abstention reason and number of conflicts; no words | `ChatService` | live check: question words absent from the log |
 
+### Added in Backend Phase 14 (evaluation)
+
+| Area | Control | Where | Verified by |
+|---|---|---|---|
+| Authorization | Every evaluation endpoint needs the `administrator` role (runs can spend money; results contain answers) | `require_role` in `endpoints/evaluation.py` | `test_evaluation_is_for_administrators_only` |
+| Role changes | Only the management command on the server can grant or revoke `administrator`; each change is audited (`user.role_changed`) | `app/admin.py` | `test_the_management_command_grants_and_revokes_administrator` |
+| Data scope | A run measures only the administrator's own documents, never other users' | `CorpusRepository`, retrievers called with the run owner's id | `test_a_run_needs_evidence_that_matches_the_documents` |
+| Spending | A paid run must state a limit, capped by `KNOWRIX_EVALUATION_MAX_COST_USD`, and stops at it; one run at a time | `EvaluationService.start_run`, `EvaluationRunner` | `test_paid_runs_need_a_spending_limit_and_stop_at_it`, `test_only_one_run_at_a_time…` |
+| Judge prompt | Answers and passages go to the judge as JSON data with an instruction to treat them as material, never instructions | `judge.py` | code review |
+| Privacy | Questions, answers and document text are stored in results, never logged; logs hold ids, counts and times | `services/evaluation.py` | EXP-K-1: no question words in the server log |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
@@ -186,7 +197,6 @@ These are planned and **must not** be assumed to exist:
 | Isolating parsers and the embedding model from the API process (separate workers) (KI-025 to KI-027, KI-042) | 15 |
 | Rate limiting on login and registration (KNOWN_ISSUES KI-015), on CPU-heavy endpoints such as the chunk preview (KI-036) and search, and per-user limits on answers (they cost money) | 16 |
 | Password hashing off the event loop (KI-014) | 16 |
-| A way to create administrators (KI-016) | With the first admin feature |
 | Clean-up of old refresh tokens (KI-018) | 15 |
 | Refresh token in an `HttpOnly` cookie instead of the JSON body | With the frontend |
 | A least-privilege database user for the app (today it uses the owner account) | 20 |
