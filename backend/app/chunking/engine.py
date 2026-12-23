@@ -336,6 +336,11 @@ def _make_chunk(
         page_number=pages[0] if pages else None,
         metadata={
             "section": next((b.section for b in blocks if b.section is not None), None),
+            # Every section the chunk touches, in order (the evidence check matches questions
+            # against them: a piece can hold an empty section and the next one).
+            "sections": list(dict.fromkeys(b.section for b in blocks if b.section is not None))[
+                :10
+            ],
             "pages": pages,
             "block_kinds": sorted({block.kind for block in blocks}),
         },

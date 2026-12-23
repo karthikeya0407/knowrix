@@ -268,6 +268,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   instead of the first one, and skips fragments such as an initial. The key script saves a
   production key with `-Production`.
 
+- 2026-12-23: Evidence check: a question naming the section of its best passage is asked
+  (marked weak) instead of refused; request words such as "details" are not topic words; chunks
+  record every section they touch (KI-100).
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

@@ -15,6 +15,7 @@ from app.generation.context import ContextChunk
 from app.generation.evidence import (
     EvidenceThresholds,
     assess_evidence,
+    names_section,
     question_terms,
     term_coverage,
 )
@@ -209,3 +210,46 @@ def test_documents_tell_the_model_when_they_were_uploaded() -> None:
     block = document_block(chunk(1, "text", updated_at=uploaded))
     assert f'"uploaded": "{uploaded.date().isoformat()}"' in block["context"]
     assert "uploaded" not in document_block(chunk(1, "text"))["context"]
+
+
+@pytest.mark.parametrize(
+    ("question", "sections", "named"),
+    [
+        ("What is his education?", ["EDUCATION"], True),
+        ("what about his education details", ["EDUCATION"], True),
+        ("What projects has he built?", ["EXPERIENCE", "PROJECTS"], True),
+        ("Which project uses reranking?", ["PROJECT WORK"], True),
+        ("What is his salary?", ["EDUCATION", "PROJECTS"], False),
+        ("What is his education?", [], False),
+        ("Tell me about it", ["ABOUT"], False),  # stop words never name a section
+    ],
+)
+def test_a_question_names_a_section_by_its_title_words(question, sections, named) -> None:
+    assert names_section(question, sections) is named
+
+
+def test_a_question_naming_the_best_passages_section_is_asked_not_refused() -> None:
+    """KI-100: a low reranker score on a short résumé section is weak evidence, not none."""
+    low = [-6.8, -9.0]
+    named = assess_evidence(
+        "What is his education?",
+        low,
+        ["EDUCATION ..."],
+        scorer="model",
+        thresholds=THRESHOLDS,
+        top_sections=["EDUCATION"],
+    )
+    other = assess_evidence(
+        "What is his salary?",
+        low,
+        ["EDUCATION ..."],
+        scorer="model",
+        thresholds=THRESHOLDS,
+        top_sections=["EDUCATION"],
+    )
+    assert named.level == "weak" and named.sufficient_to_ask
+    assert other.level == "insufficient" and not other.sufficient_to_ask
+
+
+def test_request_words_are_not_topic_words() -> None:
+    assert question_terms("Tell me his education details, please") == ["education"]

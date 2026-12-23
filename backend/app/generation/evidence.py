@@ -38,6 +38,9 @@ STOP_WORDS = frozenset(
     them then there these they this those though through to too under until up upon us use
     used uses using very via was way we well were what when where whether which while who
     whom whose why will with within without would yes yet you your""".split()
+    # Words that ask for something rather than name a topic ("tell me his education details"):
+    # absent from a document, they must not make the question look unanswerable (KI-100).
+    + """tell explain describe give show list detail details information info""".split()
 )
 TERM_PATTERN = re.compile(r"[a-z0-9][a-z0-9_\-]*[a-z0-9]|[a-z0-9]")
 SUFFIXES = ("ing", "ed", "es", "s")
@@ -122,6 +125,16 @@ def term_coverage(question: str, texts: Sequence[str]) -> tuple[float, list[str]
     return round(1 - len(missing) / len(terms), 3), missing
 
 
+def names_section(question: str, sections: Sequence[str]) -> bool:
+    """Whether one of the question's content words is a word of one of the section titles
+    (by stem: "projects" names "PROJECT WORK")."""
+    titles = set(TERM_PATTERN.findall(" ".join(s for s in sections if s).lower()))
+    if not titles:
+        return False
+    stems = {stem(word) for word in titles}
+    return any(term in titles or stem(term) in stems for term in question_terms(question))
+
+
 def assess_evidence(
     question: str,
     scores: Sequence[float],
@@ -129,6 +142,7 @@ def assess_evidence(
     *,
     scorer: str | None,
     thresholds: EvidenceThresholds | None,
+    top_sections: Sequence[str] = (),
 ) -> EvidenceAssessment:
     """`scores`: the reranking model's scores of the retrieved chunks (any order), or empty
     when nothing was retrieved. `texts`: the context the model would read. `scorer`: the
@@ -140,7 +154,11 @@ def assess_evidence(
     if scorer is None or thresholds is None:
         level: EvidenceLevel = "unmeasured"
     elif top < thresholds.abstain_below:
-        level = "insufficient"
+        # A question that names the section its best passage comes from ("What is his
+        # education?" and a piece of EDUCATION) is asked, marked weak, instead of refused:
+        # the reranker scores such questions low against short, list-like sections such as a
+        # résumé's (KNOWN_ISSUES KI-100). The model can still answer "not found".
+        level = "weak" if names_section(question, top_sections) else "insufficient"
     elif top < thresholds.weak_below:
         level = "weak"
     else:
