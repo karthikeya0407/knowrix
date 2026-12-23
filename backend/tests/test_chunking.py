@@ -300,6 +300,21 @@ def test_a_heading_with_no_text_of_its_own_joins_the_next_section() -> None:
     assert [chunk.content for chunk in chunks] == [f"Guide\n\nPets\n\n{CATS[0]}"]
 
 
+def test_a_heading_at_the_very_end_joins_the_section_before() -> None:
+    """KI-099: an empty last section (a résumé ending in a bare "ACHIEVEMENTS") is not a chunk of
+    its own, which would win searches for that word with nothing to quote."""
+    blocks = make_blocks(
+        ("heading", "Pets", "Pets"),
+        ("paragraph", CATS[0], "Pets"),
+        ("heading", "ACHIEVEMENTS", "ACHIEVEMENTS"),
+    )
+    chunks = chunk_blocks(blocks, config(ChunkingStrategy.RECURSIVE, size=512, aware=True))
+    assert [chunk.content for chunk in chunks] == [f"Pets\n\n{CATS[0]}\n\nACHIEVEMENTS"]
+    only_headings = make_blocks(("heading", "Title", "Title"))
+    only = chunk_blocks(only_headings, config(ChunkingStrategy.RECURSIVE, size=512, aware=True))
+    assert [chunk.content for chunk in only] == ["Title"]
+
+
 def test_a_table_that_fits_is_never_split_when_metadata_aware() -> None:
     # Each row is 5 tokens (row, 0, |, value, 0): 30 tokens in all.
     table = "\n".join(f"row {number} | value {number}" for number in range(6))

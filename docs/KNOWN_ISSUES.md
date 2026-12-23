@@ -988,6 +988,24 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   `deploy/make_env.py` converts an existing `.env.production` and keeps its values. Checked by
   starting the stack with both development files loaded into the environment.
 
+### KI-099: Word files with hand-typed headings were one undivided section
+
+- **Status:** Resolved (2026-12-23); one part open (below)
+- **Detail:** found with the owner's résumé: its section titles were bold or capital lines in
+  the "Normal" style, not Word headings, so Knowrix saw no sections and made 2 pieces that mixed
+  several topics. Short questions scored below the abstention cut-off ("achievements" −4.93,
+  "What are my achievements?" −6.87) and were answered "not found". A heading at the very end
+  (a bare "ACHIEVEMENTS" with nothing after it) also became a piece of its own, which won
+  searches for that word with nothing to quote.
+- **Fix:** the Word reader treats a short line that is all bold or ALL CAPITALS, not a sentence
+  and not a list item, as a heading (the résumé: 0 → 9 sections, 2 → 5 pieces); a trailing
+  heading joins the section before. "achievements" now scores −3.18, "projects" −1.25, "What
+  are my technical skills?" +3.76.
+- **Still open:** some natural résumé questions remain below the cut-off ("What is my
+  education?" −6.76, "What projects have I worked on?" −5.98). The cut-off was calibrated on
+  prose documentation (KI-062); recalibrating it needs résumé-like questions, ideally with the
+  real model (KI-057).
+
 ## Bugs
 
 None open.

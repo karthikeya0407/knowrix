@@ -1051,6 +1051,14 @@ Found and fixed by the browser tests:
 | Ink on highlighter (quoted text) | 11.8:1 |
 | Paper on ink (buttons) / white on red pencil (delete) | 14.6:1 / 6.5:1 |
 
+## Fix: hand-typed headings in Word files (2026-12-23)
+
+| Run | Result |
+|---|---|
+| Parser and chunker tests | **75 passed** (2 new: headings typed by hand recognised, sentences, list items and partly bold lines not; a trailing heading joins the section before) |
+| Backend full suite | **516 passed** |
+| The owner's résumé, re-read in the production stack (scores only, no text read out) | 0 → 9 sections, 2 → 5 pieces; scores in KNOWN_ISSUES KI-099 |
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),
