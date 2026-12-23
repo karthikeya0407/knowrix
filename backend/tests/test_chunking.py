@@ -310,6 +310,8 @@ def test_a_heading_at_the_very_end_joins_the_section_before() -> None:
     )
     chunks = chunk_blocks(blocks, config(ChunkingStrategy.RECURSIVE, size=512, aware=True))
     assert [chunk.content for chunk in chunks] == [f"Pets\n\n{CATS[0]}\n\nACHIEVEMENTS"]
+    # Every section the chunk touches is recorded (the evidence check matches against them).
+    assert chunks[0].metadata["sections"] == ["Pets", "ACHIEVEMENTS"]
     only_headings = make_blocks(("heading", "Title", "Title"))
     only = chunk_blocks(only_headings, config(ChunkingStrategy.RECURSIVE, size=512, aware=True))
     assert [chunk.content for chunk in only] == ["Title"]
@@ -348,6 +350,7 @@ def test_chunks_remember_their_pages_section_and_kinds_of_blocks() -> None:
     assert chunk.page_number == 2
     assert chunk.metadata == {
         "section": "Pets",
+        "sections": ["Pets"],
         "pages": [2, 3],
         "block_kinds": ["heading", "paragraph", "table"],
     }

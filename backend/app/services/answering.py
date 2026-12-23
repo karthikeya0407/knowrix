@@ -169,12 +169,14 @@ class AnswerEngine:
             chunks=[replace(c, updated_at=dates.get(c.document_id)) for c in selection.chunks],
         )
         scorer = self.retriever.reranker.name if retrieved.reranking is not None else None
+        best = max(retrieved.results, key=lambda result: result.score, default=None)
         evidence = assess_evidence(
             question,
             [result.score for result in retrieved.results],
             [chunk.content for chunk in selection.chunks],
             scorer=scorer,
             thresholds=self._thresholds(scorer),
+            top_sections=_sections(best.metadata) if best else (),
         )
         unknown_terms: list[str] = []
         abstention = None
@@ -285,3 +287,9 @@ def not_asked_result(abstention: Abstention) -> LLMResult:
     return LLMResult(
         parts=[TextPart(abstention.text)], stop_reason=NOT_ASKED, model="", usage=Usage()
     )
+
+
+def _sections(metadata: dict) -> list[str]:
+    """The sections a chunk touches (older chunks record only the first)."""
+    sections = metadata.get("sections") or [metadata.get("section")]
+    return [section for section in sections if isinstance(section, str) and section]

@@ -1010,6 +1010,22 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   prose documentation (KI-062); recalibrating it needs résumé-like questions, ideally with the
   real model (KI-057).
 
+### KI-100: Natural résumé questions were refused before the model
+
+- **Status:** Resolved (2026-12-23)
+- **Detail:** after KI-099, "What is his education?" (−6.76) and "What projects has he built?"
+  (−5.96) still fell below the abstention cut-off (−4.0), calibrated on prose documentation
+  (KI-062): the reranker scores such questions low against short, list-like sections. And
+  request words ("details") counted as topic words absent from the documents, so "what about
+  his education details" was refused as naming unknown terms.
+- **Fix:** a question that names the section its best passage comes from ("education" and
+  EDUCATION) is weak evidence, not insufficient: the model is asked and the answer is marked
+  weakly supported. Chunks record every section they touch. Request words (tell, explain,
+  describe, give, show, list, detail(s), information, info) are not topic words. On the
+  benchmark, abstention accuracy 0.910 → 0.920 (one answerable question no longer refused; no
+  unanswerable one let through); retrieval unchanged. On the owner's résumé, all four education
+  and projects questions are answered; salary and favourite food stay "not found".
+
 ## Bugs
 
 None open.

@@ -1059,6 +1059,15 @@ Found and fixed by the browser tests:
 | Backend full suite | **516 passed** |
 | The owner's résumé, re-read in the production stack (scores only, no text read out) | 0 → 9 sections, 2 → 5 pieces; scores in KNOWN_ISSUES KI-099 |
 
+## Fix: résumé questions refused before the model (2026-12-23)
+
+| Run | Result |
+|---|---|
+| Evidence and chunking tests | **12 new** (a question names a section by its title words, stop words never do; a named section turns insufficient evidence into weak; request words are not topic words; chunks record every section) |
+| Backend full suite | **525 passed** |
+| Evaluation gate (benchmark, local) | passed: abstention accuracy 0.910 → 0.920, retrieval and context unchanged |
+| The owner's résumé (free version, answers by the stand-in) | education (3 phrasings) and projects answered; salary and favourite food not found |
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),
