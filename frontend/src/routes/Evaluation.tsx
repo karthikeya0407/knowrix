@@ -45,7 +45,7 @@ function EvaluationPage() {
       <div>
         <h1 className="text-2xl font-bold">Evaluation</h1>
         <p className="max-w-[68ch] text-graphite">
-          Measure how well Knowrix finds evidence and answers, on question sets whose right answers
+          Measure how well Nexora finds evidence and answers, on question sets whose right answers
           are known, and compare runs to tell real improvements from noise.
         </p>
       </div>

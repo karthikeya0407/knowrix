@@ -27,7 +27,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
   if (session.status === 'loading') {
     return (
       <p className="p-10 text-graphite" role="status">
-        Opening Knowrix…
+        Opening Nexora…
       </p>
     )
   }

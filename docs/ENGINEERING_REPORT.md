@@ -1,4 +1,4 @@
-# Knowrix Engineering Report
+# Nexora Engineering Report
 
 - **Date:** 2026-12-23
 - **Code:** the commit of this report's pull request (`main`)
@@ -7,7 +7,7 @@
 
 ## Summary
 
-Knowrix answers questions from a person's own documents and shows, beside every statement, the
+Nexora answers questions from a person's own documents and shows, beside every statement, the
 passage it came from, or says that the documents do not answer. Behind that sit a FastAPI
 backend on PostgreSQL with pgvector, a retrieval pipeline whose every stage was chosen by
 measurement on a 100-question benchmark, answers written by Claude with citations checked
@@ -30,7 +30,7 @@ Anthropic API key; the pipeline around the model is measured, the model's writin
 ## 1. The problem
 
 Asking a language model about your own documents fails in two ways that matter more than
-fluency: it states things the documents do not say, and it gives no way to check. Knowrix is
+fluency: it states things the documents do not say, and it gives no way to check. Nexora is
 built so that neither can happen silently:
 
 1. **Find the right passages** (retrieval), because an answer can only be as good as its evidence.

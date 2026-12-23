@@ -235,7 +235,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-23: Frontend Phase 4: the Search page (four ways of searching, one at a time with
   where the others placed each passage, or side by side with the same passage outlined in every
   column; document and file-type filters; the search kept in the address) and the home page (a
-  public page explaining Knowrix; for members, a question box, recent conversations and the
+  public page explaining Nexora; for members, a question box, recent conversations and the
   documents' status). Sign-in now opens the home page. Quotes are found in their passages
   regardless of whitespace. 9 new frontend tests.
 
@@ -272,11 +272,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (marked weak) instead of refused; request words such as "details" are not topic words; chunks
   record every section they touch (KI-100).
 
+- 2026-12-23: Renamed **Nexora** (was Knowrix) in the app, the API title, the documentation,
+  alerts and dashboards, and the screenshots; the GitHub repository becomes
+  `karthikeya0407/nexora`. Technical names keep `knowrix` (TD-095).
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
 - 2026-11-30: PROJECT_STATUS updated with verified tool versions and drive space.
-- 2026-11-30: Project renamed from `rag-platform` to **Knowrix** (TD-012).
+- 2026-11-30: Project renamed from `rag-platform` to **Nexora** (TD-012).
 - 2026-11-30: Development switched to the backend-first track (TD-013).
 - 2026-11-30: Backend interpreter moved from CPython 3.15.1 to python.org 3.12.10 (TD-014).
 - 2026-11-30: `fastapi[standard]` replaced by `fastapi` + `uvicorn[standard]` (TD-015).

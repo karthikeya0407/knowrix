@@ -7,7 +7,7 @@
 ## Goal
 
 Everything a person does with their documents: upload them and see the upload's progress,
-follow processing, read what Knowrix extracted, replace a document with a new version, and
+follow processing, read what Nexora extracted, replace a document with a new version, and
 delete it.
 
 ## What was built

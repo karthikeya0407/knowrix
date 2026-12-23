@@ -1,5 +1,5 @@
 /**
- * The sign-in page's opening: what Knowrix does, shown rather than told. An example answer
+ * The sign-in page's opening: what Nexora does, shown rather than told. An example answer
  * whose claims point to the highlighted passages they came from.
  */
 export function SpecimenAnswer({ caption = true }: { caption?: boolean }) {
@@ -35,7 +35,7 @@ export function SpecimenAnswer({ caption = true }: { caption?: boolean }) {
       </ol>
       {caption && (
       <figcaption className="max-w-[46ch] text-graphite">
-        Every answer shows the passages it came from. When your documents don’t say, Knowrix
+        Every answer shows the passages it came from. When your documents don’t say, Nexora
         tells you instead of guessing.
       </figcaption>
       )}

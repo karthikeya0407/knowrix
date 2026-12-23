@@ -95,7 +95,7 @@ function RunDetails() {
           </div>
           {summary.abstention && (
             <p className="max-w-[68ch] text-graphite">
-              Knowrix declined {summary.abstention.unanswerable_withheld} of {summary.abstention.unanswerable} questions
+              Nexora declined {summary.abstention.unanswerable_withheld} of {summary.abstention.unanswerable} questions
               that the documents do not answer, and wrongly declined {summary.abstention.answerable_withheld} of{' '}
               {summary.abstention.answerable} that they do.
             </p>

@@ -88,7 +88,7 @@ Run on 2026-12-05: Windows 11, Python 3.12.10, pytest 9.2.0.
 
 | Check | Result |
 |---|---|
-| `uv run python -m uvicorn app.main:app --reload` starts; startup log shows "Starting Knowrix" | ✅ 2026-12-02 |
+| `uv run python -m uvicorn app.main:app --reload` starts; startup log shows "Starting Nexora" | ✅ 2026-12-02 |
 | Live server: `/health` 200, `/health/ready` 200, unknown URL 404 in standard format with `X-Request-ID` | ✅ 2026-12-02 |
 | `/docs` opened in the browser; `GET /api/v1/health` executed from Swagger UI | ✅ 2026-12-02 |
 | Ctrl+C shutdown runs the lifespan shutdown | ✅ 2026-12-02 |

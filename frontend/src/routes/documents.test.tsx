@@ -150,7 +150,7 @@ describe('the document page', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Employee handbook' }))
     expect(await screen.findByRole('heading', { name: 'Employee handbook', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('handbook.pdf, PDF, 3 pages')).toBeInTheDocument()
-    expect(screen.getByText(/Knowrix can answer questions from this document/)).toBeInTheDocument()
+    expect(screen.getByText(/Nexora can answer questions from this document/)).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Holidays', level: 3 })).toBeInTheDocument()
     expect(screen.getByText('Everyone gets 25 days.')).toHaveClass('passage')
     expect(screen.getByText('Page 1')).toBeInTheDocument()
@@ -232,7 +232,7 @@ describe('the document page', () => {
     open('/documents/d1')
     await screen.findByRole('heading', { level: 1 })
     await userEvent.upload(screen.getByLabelText('Choose the new version’s file'), new File(['%PDF'], 'handbook-2027.pdf'))
-    expect(await screen.findByText('Version 2 uploaded. Knowrix is reading it.')).toBeInTheDocument()
+    expect(await screen.findByText('Version 2 uploaded. Nexora is reading it.')).toBeInTheDocument()
     expect(uploads.calls[0].url).toBe('/documents/d1/versions')
   })
 

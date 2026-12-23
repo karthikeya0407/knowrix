@@ -151,7 +151,7 @@ class Gauges:
 
 
 class Instruments:
-    """Every metric Knowrix records, created once (OpenTelemetry names; Prometheus turns the
+    """Every metric Nexora records, created once (OpenTelemetry names; Prometheus turns the
     dots into underscores and adds unit suffixes)."""
 
     def __init__(self) -> None:

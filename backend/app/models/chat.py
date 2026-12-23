@@ -33,7 +33,7 @@ class MessageRole(StrEnum):
 
 
 class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """A chat session between one user and Knowrix."""
+    """A chat session between one user and Nexora."""
 
     __tablename__ = "conversations"
 
@@ -44,7 +44,7 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 
 class Message(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
-    """One question from the user or one answer from Knowrix."""
+    """One question from the user or one answer from Nexora."""
 
     __tablename__ = "messages"
 
@@ -58,7 +58,7 @@ class Message(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     prompt_tokens: Mapped[int | None]
     completion_tokens: Mapped[int | None]
     latency_ms: Mapped[float | None]
-    # True when Knowrix declined to answer because the evidence was too weak.
+    # True when Nexora declined to answer because the evidence was too weak.
     abstained: Mapped[bool] = mapped_column(server_default=false())
     # Since Phase 12 (answers only): prompt-cache tokens, the answer's cost in US dollars
     # (from KNOWRIX_LLM_PRICES at the time), why generation stopped, and how the answer was

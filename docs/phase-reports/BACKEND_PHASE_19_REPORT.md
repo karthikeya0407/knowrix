@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Built by:** Claude (the user's instruction of 2026-12-20: build, test and commit each phase)
 - **Decision:** [TECHNICAL_DECISIONS TD-091](../TECHNICAL_DECISIONS.md)
-- **Pull request:** [karthikeya0407/knowrix#1](https://github.com/karthikeya0407/knowrix/pull/1)
+- **Pull request:** [karthikeya0407/nexora#1](https://github.com/karthikeya0407/nexora/pull/1)
 
 ## Goal (master instruction)
 

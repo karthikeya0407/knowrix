@@ -5,7 +5,7 @@ import { ApiError } from '../api/client'
 
 export function Wordmark({ className = '' }: { className?: string }) {
   return (
-    <span className={`text-lg font-bold tracking-[-0.01em] text-ink ${className}`}>Knowrix</span>
+    <span className={`text-lg font-bold tracking-[-0.01em] text-ink ${className}`}>Nexora</span>
   )
 }
 

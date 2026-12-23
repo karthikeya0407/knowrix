@@ -911,7 +911,7 @@ private: only their owner can read or continue them (administrators too).
 The question goes through the retrieval step (`POST /search/retrieve`: hybrid search and
 reranking over the newest version of your ready documents); the best chunks within a token
 budget are given to Claude, one document per chunk, with citations enabled. Claude answers
-only from them and cites the sentences it uses; Knowrix checks every citation again and marks
+only from them and cites the sentences it uses; Nexora checks every citation again and marks
 any statement without one as unsupported. When the evidence is too weak, the answer says so
 instead, and why (`abstention`, Phase 13, TD-084).
 
@@ -1346,7 +1346,7 @@ is down.
 ```json
 {
   "status": "ok",
-  "service": "Knowrix",
+  "service": "Nexora",
   "version": "0.1.0",
   "environment": "development",
   "commit": null

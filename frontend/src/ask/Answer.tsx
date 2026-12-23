@@ -169,8 +169,8 @@ const ABSTAINED: Record<Abstention['reason'], string> = {
   no_results: 'Nothing in your documents matches this question.',
   low_relevance: 'Your documents do not seem to cover this.',
   unknown_terms: 'Your documents never mention some of the words in this question.',
-  model_not_found: 'The passages Knowrix found do not answer this.',
-  no_valid_citations: 'Knowrix could not back an answer with your documents, so it is not showing one.',
+  model_not_found: 'The passages Nexora found do not answer this.',
+  no_valid_citations: 'Nexora could not back an answer with your documents, so it is not showing one.',
   refused: 'This question cannot be answered.',
 }
 
@@ -194,7 +194,7 @@ export function Notes({ view }: { view: AnswerView }) {
   if (view.status === 'partially_supported') {
     notes.push('Parts of this answer are not backed by your documents; they are underlined with dots.')
   }
-  if (view.status === 'unverified') notes.push('Knowrix could not check this answer against your documents.')
+  if (view.status === 'unverified') notes.push('Nexora could not check this answer against your documents.')
   for (const conflict of view.conflicts ?? []) {
     notes.push(
       <>

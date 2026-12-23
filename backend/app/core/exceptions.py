@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 class AppError(Exception):
-    """Base class for expected errors raised by Knowrix code."""
+    """Base class for expected errors raised by Nexora code."""
 
     status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR
     code: str = "internal_error"
@@ -109,7 +109,7 @@ def error_response(
     message: str,
     details: list[dict[str, Any]] | None = None,
 ) -> JSONResponse:
-    """Build an error response in the standard Knowrix format."""
+    """Build an error response in the standard Nexora format."""
     # Every error response is counted by code and status (Phase 17: error monitoring).
     instruments().errors.add(1, {"code": code, "http.response.status_code": status_code})
     body = {

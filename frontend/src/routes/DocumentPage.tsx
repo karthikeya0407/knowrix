@@ -136,7 +136,7 @@ export function DocumentPage() {
       >
         <p>
           Its {detail.versions.length === 1 ? 'file' : `${detail.versions.length} versions`}, text
-          and search index are removed, and Knowrix will no longer answer from it. Earlier answers
+          and search index are removed, and Nexora will no longer answer from it. Earlier answers
           that cited it will mark the source as deleted. This cannot be undone.
         </p>
       </ConfirmDialog>
@@ -163,7 +163,7 @@ function Progress({ documentId, status, progress }: { documentId: string; status
   if (status === 'ready') {
     return (
       <p className="text-proof">
-        <span className="font-bold">Ready.</span> Knowrix can answer questions from this document.{' '}
+        <span className="font-bold">Ready.</span> Nexora can answer questions from this document.{' '}
         <Link to={`/ask?document=${documentId}`} className="font-bold text-ink underline underline-offset-4">
           Ask about this document
         </Link>
@@ -192,7 +192,7 @@ function Progress({ documentId, status, progress }: { documentId: string; status
       {status === 'failed' && (
         <>
           <p className="max-w-[68ch]">
-            {progress?.processing_error ?? failedJob?.error_message ?? 'Knowrix could not read this document.'}
+            {progress?.processing_error ?? failedJob?.error_message ?? 'Nexora could not read this document.'}
           </p>
           <ErrorNote error={retry.error} />
           <Button className="self-start" onClick={() => retry.mutate()} busy={retry.isPending}>
@@ -246,7 +246,7 @@ function NewVersion({ detail }: { detail: DocumentDetail }) {
       {send.isError && <p className="max-w-xs text-right text-sm text-pencil">{(send.error as Error).message}</p>}
       {send.isSuccess && (
         <p role="status" className="text-sm text-proof">
-          Version {newest} uploaded. Knowrix is reading it.
+          Version {newest} uploaded. Nexora is reading it.
         </p>
       )}
     </div>
@@ -310,7 +310,7 @@ function TextPanel({ documentId, ready }: { documentId: string; ready: boolean }
     getNextPageParam: (last) => (last.offset + last.blocks.length < last.total ? last.offset + last.blocks.length : undefined),
     enabled: ready,
   })
-  if (!ready) return <NotYet>The text appears here once Knowrix has read the document.</NotYet>
+  if (!ready) return <NotYet>The text appears here once Nexora has read the document.</NotYet>
   if (content.isPending) return <p className="text-graphite">Loading the text…</p>
   if (content.isError) return <ErrorNote error={content.error} />
   const blocks = content.data.pages.flatMap((page) => page.blocks)
@@ -320,7 +320,7 @@ function TextPanel({ documentId, ready }: { documentId: string; ready: boolean }
   return (
     <div className="flex flex-col gap-4 bg-sheet px-6 py-6 sm:px-10">
       <p className="text-sm text-graphite">
-        The text as Knowrix read it from version {content.data.pages[0].version_number}. Answers quote these passages.
+        The text as Nexora read it from version {content.data.pages[0].version_number}. Answers quote these passages.
       </p>
       <div className="flex flex-col gap-3">
         {blocks.map((block, index) => (
@@ -359,7 +359,7 @@ function ChunksPanel({ documentId, ready }: { documentId: string; ready: boolean
     getNextPageParam: (last) => (last.offset + last.chunks.length < last.total ? last.offset + last.chunks.length : undefined),
     enabled: ready,
   })
-  if (!ready) return <NotYet>The search pieces appear here once Knowrix has read the document.</NotYet>
+  if (!ready) return <NotYet>The search pieces appear here once Nexora has read the document.</NotYet>
   if (chunks.isPending) return <p className="text-graphite">Loading the search pieces…</p>
   if (chunks.isError) return <ErrorNote error={chunks.error} />
   const items = chunks.data.pages.flatMap((page) => page.chunks)
@@ -368,7 +368,7 @@ function ChunksPanel({ documentId, ready }: { documentId: string; ready: boolean
   return (
     <div className="flex flex-col gap-4">
       <p className="max-w-[68ch] text-graphite">
-        Knowrix splits the text into {total} {total === 1 ? 'piece' : 'pieces'} and searches them
+        Nexora splits the text into {total} {total === 1 ? 'piece' : 'pieces'} and searches them
         when you ask a question; an answer cites the pieces it used.
       </p>
       <ol className="flex flex-col gap-3">

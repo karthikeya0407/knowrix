@@ -6,7 +6,7 @@
 
 ## Goal
 
-Pages for administrators: measure Knowrix on question sets with known answers, compare runs to
+Pages for administrators: measure Nexora on question sets with known answers, compare runs to
 tell real improvements from noise, and keep an eye on the background workers.
 
 ## What was built

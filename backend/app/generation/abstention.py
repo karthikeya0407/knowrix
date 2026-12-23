@@ -1,4 +1,4 @@
-"""When Knowrix says "I could not find an answer" instead of answering (TD-084).
+"""When Nexora says "I could not find an answer" instead of answering (TD-084).
 
 Before the model is asked (no cost, nothing for the model to make up):
 - `no_results`: nothing was retrieved.

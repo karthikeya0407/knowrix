@@ -153,7 +153,7 @@ def _report_pdf() -> bytes:
         if number == 1:
             items += [
                 Text("Introduction", 72, 700, size=18),
-                Text("Knowrix reads documents.", 72, 670),
+                Text("Nexora reads documents.", 72, 670),
                 Grid([["Name", "Score"], ["Ada", "91"]], y=600),
             ]
         else:
@@ -186,7 +186,7 @@ def test_pdf_is_read_into_blocks_that_remember_page_and_section(
     # The running header and the page numbers are gone.
     assert [(b["kind"], b["text"], b["page_number"]) for b in content["blocks"]] == [
         ("heading", "Introduction", 1),
-        ("paragraph", "Knowrix reads documents.", 1),
+        ("paragraph", "Nexora reads documents.", 1),
         ("table", "Name | Score\nAda | 91", 1),
         ("paragraph", "Body text on page 2.", 2),
         ("paragraph", "Body text on page 3.", 3),

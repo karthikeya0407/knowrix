@@ -1,4 +1,4 @@
-# Prometheus for Knowrix (Phase 17, TD-089). The API and the worker push their metrics over
+# Prometheus for Nexora (Phase 17, TD-089). The API and the worker push their metrics over
 # OTLP (http://127.0.0.1:9090/api/v1/otlp/v1/metrics; started with --web.enable-otlp-receiver),
 # because the API listens on 127.0.0.1 only and a container cannot reach it to scrape.
 global:

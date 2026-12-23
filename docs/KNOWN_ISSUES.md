@@ -75,7 +75,7 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 ### KI-006: Old project folder still on disk
 
 - **Status:** Open
-- **Detail:** `C:\dev\rag-platform` is the copy from before the rename to Knowrix. It could not be
+- **Detail:** `C:\dev\rag-platform` is the copy from before the rename to Nexora. It could not be
   renamed while in use, so the repository was re-cloned into `C:\dev\knowrix`.
 - **Action:** Delete `C:\dev\rag-platform` once nothing has it open. All work is in
   `C:\dev\knowrix` and on GitHub. Still present on 2026-12-07.
@@ -102,9 +102,9 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 - **Status:** Open (local only)
 - **Detail:** A container from another project on this machine publishes port 8000, so the
-  Knowrix development server runs on `--port 8001`. That container is not part of Knowrix and
+  Nexora development server runs on `--port 8001`. That container is not part of Nexora and
   is never touched.
-- **Action:** None for Knowrix. Use `--port 8001` locally.
+- **Action:** None for Nexora. Use `--port 8001` locally.
 
 ### KI-013: Smart App Control sometimes blocks psycopg's bundled OpenSSL DLL
 
@@ -644,7 +644,7 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 ### KI-062: Abstention cut-offs come from one small set of questions
 
 - **Status:** Open
-- **Detail:** −4 and −1 were chosen on 100 questions about one set of documents (Knowrix's own
+- **Detail:** −4 and −1 were chosen on 100 questions about one set of documents (Nexora's own
   docs), all written by Claude. On those questions they stop 26 of 30 unanswerable questions
   and wrongly stop 3 of 67 answerable ones; on held-out questions 83% and 6%. Other documents
   can behave differently. The four that slip through use words the documents contain ("Which
@@ -858,7 +858,7 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Status:** Accepted (not reachable)
 - **Detail:** `pip-audit` (2026-12-23) reports CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): Pillow's
   ImageMath can crash on an integer division with a crafted TIFF image. Pillow is installed only
-  as a dependency of pdfplumber and fastembed; Knowrix never calls ImageMath and refuses image
+  as a dependency of pdfplumber and fastembed; Nexora never calls ImageMath and refuses image
   uploads, so the flaw cannot be triggered through the API.
 - **Fix:** upgrade Pillow when a fixed release appears; Phase 19 runs `pip-audit` in CI.
 
@@ -901,7 +901,7 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Status:** Accepted (2026-12-23)
 - **Detail:** Docker Scout reports 2 critical and 1 high vulnerability (CVE-2026-151128,
   CVE-2026-151129, CVE-2026-148636) in Debian 13's `perl`, inherited from `python:3.12-slim`,
-  with no fixed version yet. Perl is part of Debian's essential packages; Knowrix never runs it
+  with no fixed version yet. Perl is part of Debian's essential packages; Nexora never runs it
   and passes no user input to a shell. No other package in the image has a critical or high
   vulnerability.
 - **Fix:** rebuild the image when Debian publishes fixed packages (`docker scout cves
@@ -992,7 +992,7 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 - **Status:** Resolved (2026-12-23); one part open (below)
 - **Detail:** found with the owner's résumé: its section titles were bold or capital lines in
-  the "Normal" style, not Word headings, so Knowrix saw no sections and made 2 pieces that mixed
+  the "Normal" style, not Word headings, so Nexora saw no sections and made 2 pieces that mixed
   several topics. Short questions scored below the abstention cut-off ("achievements" −4.93,
   "What are my achievements?" −6.87) and were answered "not found". A heading at the very end
   (a bare "ACHIEVEMENTS" with nothing after it) also became a piece of its own, which won

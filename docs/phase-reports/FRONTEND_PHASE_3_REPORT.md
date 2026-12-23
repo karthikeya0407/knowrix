@@ -6,7 +6,7 @@
 
 ## Goal
 
-The page Knowrix exists for: ask a question, watch the answer arrive, and check every statement
+The page Nexora exists for: ask a question, watch the answer arrive, and check every statement
 against the exact passage it came from, or be told plainly that your documents do not say.
 
 ## What was built

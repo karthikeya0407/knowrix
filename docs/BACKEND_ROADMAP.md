@@ -1,6 +1,6 @@
 # Backend Roadmap
 
-The Knowrix backend is built in 20 phases, in order. A phase is complete only after its tests
+The Nexora backend is built in 20 phases, in order. A phase is complete only after its tests
 pass, its documentation is updated, a completion report is written, and the user approves the
 gate with **"PHASE COMPLETED — START NEXT PHASE"**.
 
