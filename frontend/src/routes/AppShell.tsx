@@ -12,6 +12,11 @@ const SECTIONS = [
   { to: '/documents', label: 'Documents' },
   { to: '/search', label: 'Search' },
 ]
+// Shown to administrators only (the API refuses everyone else).
+const ADMIN_SECTIONS = [
+  { to: '/evaluation', label: 'Evaluation' },
+  { to: '/operations', label: 'Operations' },
+]
 
 /** Signed-in pages: the rail with sections and account, and the page beside it. */
 export function AppShell({ children }: { children?: ReactNode }) {
@@ -36,7 +41,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
         <Wordmark />
         <nav aria-label="Sections">
           <ul className="flex gap-6 md:flex-col md:gap-1">
-            {SECTIONS.map((section) => (
+            {[...SECTIONS, ...(session.user.role === 'administrator' ? ADMIN_SECTIONS : [])].map((section) => (
               <li key={section.to}>
                 <NavLink
                   to={section.to}

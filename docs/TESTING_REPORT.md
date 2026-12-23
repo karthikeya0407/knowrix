@@ -992,6 +992,23 @@ Found and fixed in the browser check:
 | `search.test.tsx` (5) | best match by default, where each method placed a passage, the address keeps the search, searched words highlighted; the chosen method and filters sent; four methods side by side with the same passage outlined everywhere; a refused search explained; highlighting skips short and common words | ✅ |
 | `home.test.tsx` (5) | the public page (headline, sign-up and sign-in, the example, the three steps, "not found", the privacy facts); sign-in (with a cookie session) to the signed-in home page with recent conversations and document status; a question handed to Ask and asked once; a new member pointed to uploading; quotes found across different whitespace | ✅ |
 
+## Frontend Phase 5 results
+
+| Run | Result |
+|---|---|
+| 2026-12-23, frontend tests | **51 passed** (7 new) |
+| 2026-12-23, ESLint, types, build | clean; 135 kB compressed script |
+| 2026-12-23, in the browser against the real API, as an administrator | the six EXP-K-1 runs listed with their headline results; hybrid against reranked compared, matching the Phase 14 finding (evidence in the top 3 +0.098, interval +0.012 to +0.188, "Better"; the rest "No clear change"); a run's results and its 100 questions; the operations page |
+
+Found and fixed in the browser check: the operations page printed "[object Object]" for job
+counts and showed no cache figures (both are nested one level deeper than first assumed).
+
+### New tests (`src/routes/admin.test.tsx`)
+
+| Checks | Result |
+|---|---|
+| ordinary users get an explanation and no admin links; runs listed with headline results, two compared with the older as baseline; a comparison with verdicts in words, intervals and changed settings; a run's results, abstention decisions and questions; starting a run with the chosen settings; adding a question set from JSON and refusing a broken file; workers, job counts, cache figures and retrying a dead-lettered job | ✅ |
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),
