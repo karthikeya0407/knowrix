@@ -27,7 +27,7 @@ Dependencies are added only when the phase that needs them begins (TECHNICAL_DEC
 | 17 | Observability and Monitoring | OpenTelemetry traces, Prometheus, Grafana | Complete (2026-12-22, built by Claude) |
 | 18 | Security and Reliability Testing | Security and reliability test report | Complete (2026-12-23, built by Claude) |
 | 19 | API Testing and Automated Quality Gates | GitHub Actions with required tests | Complete (2026-12-23, built by Claude); `main` protected by six required checks |
-| 20 | Production Deployment and Final Audit | Deployable, documented, reviewed backend | Not started |
+| 20 | Production Deployment and Final Audit | Deployable, documented, reviewed backend | Complete (2026-12-23, built by Claude) |
 
 ## Phase 1 scope (delivered)
 
@@ -242,14 +242,23 @@ contract snapshot; an end-to-end journey test (TD-091). Branch protection on `ma
 the six CI checks before merging.
 Report: [phase-reports/BACKEND_PHASE_19_REPORT.md](phase-reports/BACKEND_PHASE_19_REPORT.md).
 
-## Phase 20 preview
+## Phase 20 scope (delivered)
 
-- **Goal (master instruction):** production deployment and a final audit: production Docker
-  images, Compose services, environment separation, secure configuration, migrations, health
-  checks, logging, monitoring, and a final review of the whole backend.
-- **Builds on:** everything so far: the CI gates, the observability stack, the security report.
-- **Needs from the user:** a hosting choice if the backend is to run anywhere but this computer
-  (a paid decision); the production configuration can be built and tested locally without one.
+A production image with the models inside (checksums verified), a hardened Compose stack
+(internal data network, read-only non-root containers, migrations before start), a production
+settings check, a least-privilege database role, checked backups with a tested restore, rollback
+by image tag (tested), a job time limit, HSTS, database TLS settings, a smoke test run in CI, the
+deployment guide and the final architecture and security review (TD-092).
+Report: [phase-reports/BACKEND_PHASE_20_REPORT.md](phase-reports/BACKEND_PHASE_20_REPORT.md);
+guide: [DEPLOYMENT.md](DEPLOYMENT.md); review: [FINAL_AUDIT.md](FINAL_AUDIT.md).
+
+## After the backend
+
+- **Real-model evaluation** (needs the user's Anthropic API key and a budget approval): real
+  answers, the judged metrics, Experiment I, prompt-injection checks (KI-057, KI-066).
+- **Hosting** (a paid choice for the user): any Linux server with Docker runs the stack as
+  DEPLOYMENT.md describes.
+- **The frontend** (React), which will also move the refresh token into an `HttpOnly` cookie.
 
 ## Required experiments
 

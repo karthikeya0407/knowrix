@@ -134,6 +134,10 @@ def create_app(
         # Fail at startup with a clear message instead of on the first login.
         raise RuntimeError("Set KNOWRIX_JWT_SECRET_KEY (at least 32 characters) in backend/.env")
 
+    if settings.llm_provider == "anthropic" and not settings.anthropic_api_key.get_secret_value():
+        # Everything else works; answers fail with 503 until the key is set.
+        logger.warning("KNOWRIX_ANTHROPIC_API_KEY is not set: answers are unavailable")
+
     # Interactive docs are useful while developing but reveal the API's layout,
     # so they are switched off in production.
     show_docs = settings.environment != "production"
@@ -229,7 +233,7 @@ def create_app(
     )
     app.add_middleware(RequestContextMiddleware)
     # Outermost of ours: every response, errors included, gets the security headers.
-    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.environment == "production")
 
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_v1_prefix)

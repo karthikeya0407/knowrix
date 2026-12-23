@@ -12,6 +12,9 @@ class HealthResponse(BaseModel):
     service: str
     version: str
     environment: str
+    # The Git commit of the running image (KNOWRIX_GIT_COMMIT, set when the image is built), so
+    # a deployment or a rollback can be confirmed. None when it is not set.
+    commit: str | None = None
 
 
 class CheckResult(BaseModel):

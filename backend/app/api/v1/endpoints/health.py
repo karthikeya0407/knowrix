@@ -32,6 +32,7 @@ async def liveness(
         service=settings.app_name,
         version=settings.app_version,
         environment=settings.environment,
+        commit=settings.git_commit[:12] or None,
     )
 
 

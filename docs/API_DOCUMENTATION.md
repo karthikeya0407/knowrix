@@ -1342,9 +1342,14 @@ is down.
   "status": "ok",
   "service": "Knowrix",
   "version": "0.1.0",
-  "environment": "development"
+  "environment": "development",
+  "commit": null
 }
 ```
+
+`commit` (added in Phase 20) is the Git commit the running image was built from
+(`KNOWRIX_GIT_COMMIT`, first 12 characters), or `null` when it is not set. It confirms which
+release is running after a deployment or a rollback.
 
 ### `GET /api/v1/health/ready`: readiness
 

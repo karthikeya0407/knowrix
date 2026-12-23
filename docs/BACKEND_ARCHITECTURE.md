@@ -76,6 +76,7 @@ backend/
 │   ├── db/
 │   │   ├── interface.py            # Database Protocol (ping, close, session_factory) + attach_database()
 │   │   ├── postgres.py             # PostgresDatabase: async engine, pool, session factory
+│   │   ├── app_role.py             # the least-privilege database role (rows only), run by `migrate`
 │   │   └── session.py              # get_session / SessionDep: one session per request
 │   ├── models/                     # 16 tables (see DATABASE_SCHEMA.md)
 │   │   ├── base.py                 # Base, naming convention, ID and timestamp mixins, enum_type()
@@ -151,6 +152,7 @@ backend/
 │   ├── generation/instrumented.py  # InstrumentedProvider: GenAI spans and metrics; record_answer
 │   ├── admin.py                    # management command: `uv run python -m app.admin grant|revoke <email>`
 │   ├── worker.py                   # the Celery worker: `uv run python -m celery -A app.worker worker --pool threads`
+│   ├── prefetch.py                 # downloads the models and checks their pinned checksums (image build)
 │   ├── cache/                      # caching (Phase 16, TD-087)
 │   │   ├── store.py                # Cache: RedisCache (breaker), MemoryCache, NullCache; store_later
 │   │   ├── embeddings.py           # CachingEmbedder: question vectors by model version
@@ -200,6 +202,8 @@ backend/
 │   ├── test_cache.py               # 9 tests (stores, breaker, question vectors, results, answers, rate limits, hashing)
 │   ├── test_telemetry.py           # 4 tests (step spans, GenAI span, trace IDs in logs, gauges)
 │   ├── test_hardening.py           # 4 tests (streaming deadline, JSON-only jobs, database timeouts)
+│   ├── test_production_settings.py # 20 tests (unsafe production settings refused, HSTS, database TLS)
+│   ├── test_prefetch.py            # 3 tests (model files against pinned checksums)
 │   ├── test_api_contract.py        # 2 tests (OpenAPI snapshot, logins and responses documented); contract/openapi.json
 │   └── integration/                # need PostgreSQL; use the knowrix_test database
 │       ├── conftest.py             # migrated_database, session, anyio_backend fixtures
@@ -221,8 +225,9 @@ backend/
 │       ├── test_limits.py          # 2 tests (storage quota, daily spending limit)
 │       ├── test_observability.py   # 5 tests (one trace per request, jobs in the upload trace, no private text, metrics, token)
 │       ├── test_security_audit.py  # 9 tests (tokens, roles, other users' documents, injection, malformed input, uploads, limits, headers)
-│       ├── test_reliability.py     # 8 tests (database and Redis down, model timeouts and hangs, concurrent processing, crash while saving)
-│       └── test_end_to_end.py      # 1 test (one user's whole journey through the API)
+│       ├── test_reliability.py     # 9 tests (database and Redis down, model timeouts and hangs, concurrent processing, crash while saving, job time limit)
+│       ├── test_end_to_end.py      # 1 test (one user's whole journey through the API)
+│       └── test_app_role.py        # 9 tests (the app's database role: rows yes, schema no)
 ├── experiments/
 │   ├── chunking_comparison.py      # Experiment D part 1: `uv run python -m experiments.chunking_comparison <folder>`
 │   ├── embedding_comparison.py     # Experiment E part 1: `uv run python -m experiments.embedding_comparison <folder>`
@@ -251,12 +256,16 @@ backend/
 ├── pyproject.toml                  # dependencies, pytest and Ruff settings
 └── uv.lock                         # exact dependency versions
 
-Repository root: .github/workflows (ci.yml, evaluation.yml), docker-compose.yml (PostgreSQL, Redis; profile `observability`: Jaeger, Prometheus,
-Grafana), observability/ (Prometheus config and alert rules, Grafana provisioning and dashboard,
-make_dashboard.py), .env.example (its settings), .env (ignored)
+Repository root: .github/workflows (ci.yml, evaluation.yml), docker-compose.yml (development:
+PostgreSQL, Redis; profile `observability`: Jaeger, Prometheus, Grafana), docker-compose.prod.yml
+(production: PostgreSQL, Redis, migrate, api, worker; optional monitoring), deploy/ (make_env.py,
+smoke_test.py, backup.sh, restore.sh), observability/ (Prometheus config and alert rules, Grafana
+provisioning and dashboard, make_dashboard.py), .env.example, .env.production.example,
+.env and .env.production (ignored). backend/Dockerfile and backend/.dockerignore: the production
+image.
 ```
 
-Planned additions follow the master instruction: deployment (20).
+Every backend phase of the master instruction is built; deployment is described in DEPLOYMENT.md.
 
 ## Request lifecycle
 

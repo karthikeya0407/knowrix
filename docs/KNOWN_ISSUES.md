@@ -308,7 +308,9 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-032: A processing job has no time limit
 
-- **Status:** Open
+- **Status:** Mitigated (2026-12-23, Phase 20): a document job is stopped after
+  `KNOWRIX_JOB_TIME_LIMIT_SECONDS` (15 minutes) and fails with a clear message. Python cannot
+  kill the parsing thread, so it keeps running until it finishes and its result is discarded
 - **Detail:** the page limit, the 25 MB upload limit and the DOCX size check bound the work,
   but nothing stops a single parse that runs unusually long (for example a PDF crafted to be
   slow to analyse). It would keep one worker thread busy until it finishes.
@@ -431,7 +433,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-043: The model is downloaded on first use
 
-- **Status:** Accepted
+- **Status:** Resolved for production (2026-12-23, Phase 20): the image contains the models,
+  checked against pinned checksums. Development still downloads on first use
 - **Detail:** the first document processed after installing needs the model from Hugging
   Face (67 MB for bge-small, into `backend/.models`). Without network access that document
   fails with `embedding_failed`; process it again once online. Tests never download (they use
@@ -826,7 +829,9 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 ### KI-081: Metrics and OTLP endpoints are unauthenticated locally
 
-- **Status:** Accepted
+- **Status:** Accepted (development). In production `/metrics` is off unless
+  `KNOWRIX_METRICS_TOKEN` is set (the settings refuse it otherwise), the OTLP receivers are on
+  the internal network, and the monitoring interfaces listen on 127.0.0.1 only
 - **Detail:** `GET /metrics` is open unless `KNOWRIX_METRICS_TOKEN` is set; Jaeger's and
   Prometheus's receivers accept data from anyone who can reach 127.0.0.1. Metrics hold counts
   and timings, never content. Fine on one machine, not on a network.
@@ -889,6 +894,40 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Fix:** GitHub → Settings → Branches → a rule for `main` requiring the CI checks (Lint and
   format, Unit tests, Integration tests (1) and (2), Coverage, Dependency audit), or let Claude
   set it through the GitHub API with the user's approval.
+
+### KI-088: The base image has unfixed `perl` vulnerabilities
+
+- **Status:** Accepted (2026-12-23)
+- **Detail:** Docker Scout reports 2 critical and 1 high vulnerability (CVE-2026-151128,
+  CVE-2026-151129, CVE-2026-148636) in Debian 13's `perl`, inherited from `python:3.12-slim`,
+  with no fixed version yet. Perl is part of Debian's essential packages; Knowrix never runs it
+  and passes no user input to a shell. No other package in the image has a critical or high
+  vulnerability.
+- **Fix:** rebuild the image when Debian publishes fixed packages (`docker scout cves
+  knowrix-backend:latest --only-severity critical,high`).
+
+### KI-089: One API container and one database: no failover
+
+- **Status:** Accepted (sized for one server)
+- **Detail:** a deployment replaces the API container, so the API is unavailable for a few
+  seconds; a failed server takes everything down until it is restored from backup.
+- **Fix when needed:** several API containers behind the proxy (the API keeps no state in its
+  process: sessions are tokens, counters are in Redis), a managed PostgreSQL with failover.
+
+### KI-090: Rate limits behind a proxy depend on the proxy's header
+
+- **Status:** Accepted (documented in DEPLOYMENT.md)
+- **Detail:** the API trusts `X-Forwarded-For` from the Docker network's gateway only. A proxy
+  that does not send it makes all clients share one limit; binding the API port to anything
+  but 127.0.0.1 would let clients forge the header.
+- **Fix:** keep the proxy configuration from DEPLOYMENT.md and the port on 127.0.0.1.
+
+### KI-091: Evaluation runs have no time limit
+
+- **Status:** Accepted
+- **Detail:** the job time limit covers document jobs; evaluation runs are bounded by their
+  number of questions, a cost limit and each answer's deadline instead, and only administrators
+  start them.
 
 ## Bugs
 

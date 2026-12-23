@@ -209,6 +209,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   gate with a committed baseline); the API contract snapshot; an end-to-end journey test;
   pytest-cov; `KNOWRIX_REQUIRE_DATABASE` for CI.
 
+- 2026-12-23: Phase 20 (TD-092): production image (`backend/Dockerfile`, models inside and
+  checksum-verified), production stack (`docker-compose.prod.yml`), `deploy/` (settings
+  generator, smoke test, backup, restore), least-privilege database role
+  (`app/db/app_role.py`), production settings check, job time limit, HSTS, database TLS
+  settings, `commit` on `/health`, a CI job for the image and stack;
+  [DEPLOYMENT.md](DEPLOYMENT.md) and [FINAL_AUDIT.md](FINAL_AUDIT.md).
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

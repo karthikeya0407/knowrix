@@ -32,7 +32,7 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 178 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 188 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `D:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
@@ -883,6 +883,34 @@ Smart App Control).
 | integration/test_end_to_end.py (1) | register, log in, upload Markdown and PDF, both jobs, list, content, chunks, four searches, an answer with a citation, a streamed follow-up, the conversation, a new version found, a deletion, token rotation, reuse refused, logout | ✅ |
 
 3 new tests, 476 in total.
+
+## Backend Phase 20 results
+
+| Run | Result |
+|---|---|
+| 2026-12-23, full suite (local) | **509 passed, 0 failed, 0 skipped** (321 unit, 188 integration); Ruff and format clean |
+| 2026-12-23, production image build | 2 min the first time; 941 MB; every model file matches its pinned SHA-256 |
+| 2026-12-23, production stack (Docker Desktop) | all services healthy in 24 s (cached image); smoke test **13 of 13** checks passed |
+| 2026-12-23, restore drill | a document deleted after the backup came back and was searchable, a later account was gone, the app role kept row rights only; 16 to 20 s |
+| 2026-12-23, rollback drill | v1 → v2 → v1; rollback in 14 s, `/health` showed the old commit |
+| 2026-12-23, migration downgrade in the image | `da1f4036589e` down and up again |
+| 2026-12-23, client-address probe | before: one shared login limit (F-20-1); after: one per client behind the proxy, forged headers from elsewhere ignored |
+| 2026-12-23, Docker Scout | 0 fixable critical or high; 2 critical and 1 high in Debian's `perl`, unfixed upstream (KI-088) |
+| 2026-12-23, memory at rest | API 428 MB, worker 434 MB, PostgreSQL 56 MB, Redis 5 MB |
+| 2026-12-23, CI on pull request #3 (commit 44cc6b1) | **all 8 jobs passed**, including the new production image and smoke test job and the evaluation gate; coverage 91% |
+
+### New tests
+
+| File | Checks | Result |
+|---|---|---|
+| test_production_settings.py (20) | safe production settings accepted; each of 14 unsafe settings stops startup and is named; metrics allowed with a token; the same settings fine outside production; no secret in the error; HSTS only in production; the TLS mode in the database address | ✅ |
+| test_prefetch.py (3) | matching model files pass; a changed file, an unpinned file or a missing file fails | ✅ |
+| integration/test_app_role.py (9) | the app role reads and changes rows; creating, altering, dropping or truncating tables, changing the migration history and creating roles are refused; tables from later migrations are granted; short passwords refused | ✅ |
+| integration/test_reliability.py (+1) | a document whose parsing outlasts the time limit fails with `time_limit` in time | ✅ |
+| test_health.py (changed) | liveness reports `commit` | ✅ |
+
+CI gains a job that builds the production image, starts the stack, runs the smoke test and takes
+a backup on every change ("Production image and smoke test").
 
 ## Gaps
 

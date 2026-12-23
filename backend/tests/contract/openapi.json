@@ -1881,6 +1881,17 @@
    "HealthResponse": {
     "description": "Liveness: the process is running and able to answer requests.",
     "properties": {
+     "commit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Commit"
+     },
      "environment": {
       "title": "Environment",
       "type": "string"

@@ -34,9 +34,9 @@ jobs:
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --locked
       - name: Ruff (style, bugs and security rules)
-        run: uv run ruff check . ../observability
+        run: uv run ruff check . ../observability ../deploy
       - name: Formatting
-        run: uv run ruff format --check . ../observability
+        run: uv run ruff format --check . ../observability ../deploy
 
   unit:
     name: Unit tests
@@ -135,6 +135,32 @@ jobs:
           uv run python -m coverage combine .coverage.unit .coverage.integration-1 .coverage.integration-2
           uv run python -m coverage report --format=markdown --skip-covered --sort=cover >> "$GITHUB_STEP_SUMMARY"
           uv run python -m coverage report --fail-under=88
+
+  docker:
+    name: Production image and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    env:
+      COMPOSE: docker compose -f docker-compose.prod.yml --env-file .env.production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Production settings with new random secrets (never printed)
+        run: python3 deploy/make_env.py
+      - name: Build the image and start the production stack
+        run: GIT_COMMIT=${{ github.sha }} $COMPOSE up -d --build --wait --wait-timeout 300
+      - name: Smoke test (health, accounts, upload through the worker, search, logout)
+        run: python3 deploy/smoke_test.py http://127.0.0.1:8080
+      - name: Backup (database dump and uploads, both checked)
+        run: sh deploy/backup.sh "$RUNNER_TEMP/backups"
+      - name: Container logs
+        if: failure()
+        run: $COMPOSE logs --tail 80
+      - name: Stop and remove the stack
+        if: always()
+        run: $COMPOSE down -v
 
   security:
     name: Dependency audit

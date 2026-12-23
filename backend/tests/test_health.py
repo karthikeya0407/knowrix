@@ -19,6 +19,7 @@ def test_liveness_returns_service_details(client: TestClient) -> None:
         "service": "Knowrix",
         "version": "0.1.0",
         "environment": "test",
+        "commit": None,
     }
 
 

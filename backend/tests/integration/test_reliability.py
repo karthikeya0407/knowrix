@@ -272,3 +272,29 @@ def test_a_crash_while_saving_leaves_nothing_half_done(
     assert status["status"] == "failed"
     assert status["jobs"][0]["error_code"] == "unexpected"
     assert chunks == 0
+
+
+def test_a_document_that_takes_too_long_is_stopped_at_the_time_limit(
+    migrated_database: None, test_settings: Settings, tmp_path: Path, monkeypatch
+) -> None:
+    """Phase 20 (KI-032): a file whose parsing never ends does not keep its job running."""
+    from app.services import ingestion
+
+    slow_read = ingestion._read_and_chunk
+
+    def endless_read(*args, **kwargs):
+        time.sleep(3)  # stands in for a pathological PDF
+        return slow_read(*args, **kwargs)
+
+    monkeypatch.setattr(ingestion, "_read_and_chunk", endless_read)
+    settings = test_settings.model_copy(update={"job_time_limit_seconds": 1.0})
+    with _client(settings, tmp_path) as client:
+        headers = _login(client)
+        started = time.monotonic()
+        document_id = _upload(client, headers)
+        status = client.get(f"{API}/documents/{document_id}/status", headers=headers).json()
+        elapsed = time.monotonic() - started
+    assert status["status"] == "failed"
+    assert status["jobs"][0]["error_code"] == "time_limit"
+    assert "took too long" in status["jobs"][0]["error_message"]
+    assert elapsed < 3

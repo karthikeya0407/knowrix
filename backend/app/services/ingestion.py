@@ -18,6 +18,7 @@ Locks are always taken in the same order (document, then job), so a job and a us
 can never wait for each other forever.
 """
 
+import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
@@ -70,7 +71,12 @@ INTERRUPTED = "Processing stopped because the server restarted. Start it again."
 EMBEDDING_FAILED = (
     "The document's text was read, but it could not be prepared for search. Try again later."
 )
-# Failure codes worth another try: the file itself is fine.
+TIME_LIMIT = (
+    "Processing took too long and was stopped. Split the document into smaller files or "
+    "upload a simpler version."
+)
+# Failure codes worth another try: the file itself is fine. A time limit is not: the same
+# file would take as long again.
 TEMPORARY = frozenset({"embedding_failed", "unexpected", "interrupted"})
 
 
@@ -143,7 +149,7 @@ class _DocumentJobRunner:
                         "knowrix.document_version.id": str(claimed.version_id),
                     },
                 ):
-                    outcome = await self._work(job_id, claimed)
+                    outcome = await self._work_within_limit(job_id, claimed)
             await self._finish(job_id, outcome)
         except Exception as exc:
             # Usually the database was unreachable. Try once more to record the failure; if
@@ -159,6 +165,18 @@ class _DocumentJobRunner:
                     "could not record the processing job's failure",
                     extra={"job_id": str(job_id), "error_type": type(again).__name__},
                 )
+
+    async def _work_within_limit(self, job_id: uuid.UUID, claimed: _Claimed) -> Any:
+        try:
+            return await asyncio.wait_for(
+                self._work(job_id, claimed), timeout=self.settings.job_time_limit_seconds
+            )
+        except TimeoutError:
+            logger.error(
+                "processing job reached its time limit",
+                extra={"job_id": str(job_id), "seconds": self.settings.job_time_limit_seconds},
+            )
+            return Failure("time_limit", TIME_LIMIT)
 
     async def _claim(self, job_id: uuid.UUID) -> _Claimed | None:
         """Mark the job running and the document processing. None if there is nothing to do:

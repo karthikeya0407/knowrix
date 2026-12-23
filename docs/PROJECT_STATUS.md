@@ -4,11 +4,12 @@ _Last updated: 2026-12-22_
 
 ## Current phase
 
-**Backend Phase 19: API Testing and Automated Quality Gates**: complete (2026-12-23).
-Report: [phase-reports/BACKEND_PHASE_19_REPORT.md](phase-reports/BACKEND_PHASE_19_REPORT.md).
-**Next: Backend Phase 20 (Production Deployment and Final Audit).** `main` is protected:
-changes go through pull requests with six required checks. Still waiting for the user: the
-Anthropic API key (KI-057). Still open from Phases
+**Backend Phase 20: Production Deployment and Final Audit**: complete (2026-12-23). **All 20
+backend phases are built.** Report:
+[phase-reports/BACKEND_PHASE_20_REPORT.md](phase-reports/BACKEND_PHASE_20_REPORT.md); deployment:
+[DEPLOYMENT.md](DEPLOYMENT.md); review: [FINAL_AUDIT.md](FINAL_AUDIT.md).
+**Next:** the real-model evaluation once the user provides the Anthropic API key (KI-057), a
+hosting choice if the backend should run on a server (a paid decision), and the frontend. Still open from Phases
 12 to 14: the first real answers and the judged metrics wait for the user's Anthropic API key
 (KNOWN_ISSUES KI-057, KI-066).
 
@@ -46,6 +47,21 @@ complete; the frontend and the remaining concept lessons follow after the backen
 | Backend Phase 17: Observability and Monitoring | Complete (2026-12-22, built by Claude) |
 | Backend Phase 18: Security and Reliability Testing | Complete (2026-12-23, built by Claude) |
 | Backend Phase 19: API Testing and Automated Quality Gates | Complete (2026-12-23, built by Claude); `main` protected by six required checks |
+| Backend Phase 20: Production Deployment and Final Audit | Complete (2026-12-23, built by Claude) |
+
+## Backend Phase 20 checklist
+
+Built 2026-12-23 by Claude. Decision: TECHNICAL_DECISIONS TD-092.
+
+- [x] Production image: exact lock file, models inside with pinned checksums, non-root
+- [x] Production Compose stack: internal data network, hardened containers, migrations first
+- [x] Environment separation and a production settings check; secrets generated, never printed
+- [x] Least-privilege database role; database TLS settings; HSTS; job time limit
+- [x] Health checks on every service; JSON logs rotated; monitoring profile
+- [x] Backup and restore scripts, restore drill passed; rollback drill passed
+- [x] Smoke test (13 checks) passed, and runs in CI
+- [x] Deployment guide and final architecture and security review
+- [x] **509 tests passed** locally
 
 ## Backend Phase 19 checklist
 
