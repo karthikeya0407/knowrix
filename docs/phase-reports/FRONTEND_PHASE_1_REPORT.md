@@ -54,6 +54,11 @@ Ready (now the status column speaks); the phone header stacked too tall (now one
 - Testing Library's automatic cleanup needs Vitest globals — cleanup registered in the setup
   file.
 
+## Required checks
+
+With the user's approval, `main` now requires eight checks before merging: the six backend
+checks plus "Frontend" and "Production image and smoke test".
+
 ## Next
 
 Frontend Phase 2: Documents (upload progress, document detail with versions, text and chunks,

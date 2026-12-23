@@ -1437,7 +1437,8 @@ only with a new entry that explains the reason and the migration impact.
   own baseline and fails with reranking switched off (recall@3 −0.083).
 - **Decision (merging):** pull requests, with the CI checks required before merging: branch
   protection on `main` (enabled 2026-12-23 with the user's approval) requires Lint and format,
-  Unit tests, Integration tests (1) and (2), Coverage and Dependency audit; it applies to
+  Unit tests, Integration tests (1) and (2), Coverage and Dependency audit, and since Frontend
+  Phase 1 also Frontend and Production image and smoke test (approved 2026-12-23); it applies to
   administrators, forbids force pushes and deletion, and needs no approving review (one
   developer cannot approve their own pull request). The
   evaluation gate is not a required check: it runs only for some changes, and a required check
