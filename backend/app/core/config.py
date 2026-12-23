@@ -269,12 +269,16 @@ class Settings(BaseSettings):
     # How often the API checks its dependencies, queue and dead letters for the metrics.
     health_monitor_seconds: float = Field(default=30.0, ge=5, le=3600)
 
-    # Rate limits (Phase 16, TD-088): "<count>/<second|minute|hour|day>" per group. Auth is
-    # counted per client address, the others per user. Remove a group to lift its limit.
+    # Rate limits (Phase 16, TD-088): "<count>/<second|minute|hour|day>" per group. Auth
+    # (registration, login) and session (refreshing a session) are counted per client address,
+    # the others per user. Remove a group to lift its limit. Refreshing has its own, looser
+    # limit (Frontend Phase 6): the browser app refreshes on every page load and in every tab,
+    # and a refresh token (43 random characters) cannot be guessed.
     rate_limit_enabled: bool = True
     rate_limits: dict[str, str] = Field(
         default_factory=lambda: {
             "auth": "10/minute",
+            "session": "60/minute",
             "upload": "30/minute",
             "search": "120/minute",
             "chat": "20/minute",

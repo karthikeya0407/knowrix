@@ -918,9 +918,10 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 ### KI-090: Rate limits behind a proxy depend on the proxy's header
 
 - **Status:** Accepted (documented in DEPLOYMENT.md)
-- **Detail:** the API trusts `X-Forwarded-For` from the Docker network's gateway only. A proxy
-  that does not send it makes all clients share one limit; binding the API port to anything
-  but 127.0.0.1 would let clients forge the header.
+- **Detail:** since Frontend Phase 6 the web server takes `X-Forwarded-For` from private
+  networks only and the API trusts only the web server. A proxy that does not send it makes all
+  clients share one limit; binding the port to anything but 127.0.0.1 would let clients forge the
+  header.
 - **Fix:** keep the proxy configuration from DEPLOYMENT.md and the port on 127.0.0.1.
 
 ### KI-091: Evaluation runs have no time limit
@@ -968,6 +969,13 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Status:** Accepted
 - **Detail:** "Stop answering" closes the connection; the server may already have finished and
   saved the answer, which then appears when the conversation is opened again.
+
+### KI-097: Browser tests need Docker locally
+
+- **Status:** Accepted
+- **Detail:** Playwright's own Chromium is an unsigned program that Smart App Control may block,
+  so the browser tests run locally in Microsoft's Playwright image (about 2 GB) sharing the web
+  container's network; in CI they run directly on Linux.
 
 ## Bugs
 

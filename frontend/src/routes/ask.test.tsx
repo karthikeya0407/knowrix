@@ -101,11 +101,14 @@ describe('asking', () => {
       { id: 'm2', role: 'assistant', content: ANSWER, citations: [citation], status: 'answered', abstention: null, created_at: '', model: null, cost_usd: null, usage: null },
     ]
     await askQuestion('Who approves business class?')
-    const sources = await screen.findByRole('list', { name: 'Sources' })
-    expect(within(sources).getByText('Travel policy, page 2')).toBeInTheDocument()
-    expect(sources.querySelector('mark')).toHaveTextContent('Business class tickets need written approval from a director.')
-    expect(screen.getByRole('link', { name: 'source 1' })).toHaveAttribute('href', '#source-1')
     await waitFor(() => expect(router.state.location.pathname).toBe('/ask/c1'))
+    // The streamed answer is replaced by the saved one moment later: query afresh each time.
+    await waitFor(() => {
+      const sources = screen.getByRole('list', { name: 'Sources' })
+      expect(within(sources).getByText('Travel policy, page 2')).toBeInTheDocument()
+      expect(sources.querySelector('mark')).toHaveTextContent('Business class tickets need written approval from a director.')
+    })
+    expect(screen.getByRole('link', { name: 'source 1' })).toHaveAttribute('href', '#source-1')
     const sent = api.calls.find((c) => c.path === '/chat')
     expect(sent?.body).toMatchObject({ question: 'Who approves business class?', stream: true, conversation_id: null })
     expect(sent?.headers.get('Accept')).toBe('text/event-stream')
@@ -247,5 +250,30 @@ describe('splitting an answer at its citations', () => {
       ['One.', [1]],
       [' Two.', [2]],
     ])
+  })
+})
+
+describe('a new conversation', () => {
+  it('keeps a failed first answer on screen when the address moves to the conversation', async () => {
+    fakeApi({
+      ...signedIn,
+      ...noConversations,
+      'POST /chat': () => ({
+        status: 200,
+        // A server without a model sends the error at once, in the same render as the address.
+        instant: true,
+        events: [
+          ['sources', { conversation_id: 'c1', sources: [] }],
+          ['error', { code: 'service_unavailable', message: 'Answers are unavailable right now.' }],
+        ],
+      }),
+      // The server saved the question only: history alone would show no answer.
+      'GET /chat/conversations/c1/messages?limit=100&offset=0': () => ({ status: 200, json: { items: [], total: 0, limit: 100, offset: 0 } }),
+    })
+    const router = open('/ask')
+    await askQuestion('Anything?')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/ask/c1'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Answers are unavailable right now.')
+    expect(screen.getAllByText('Anything?').length).toBeGreaterThan(0)
   })
 })

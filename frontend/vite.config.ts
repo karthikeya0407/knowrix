@@ -18,6 +18,8 @@ export default defineConfig({
   build: { sourcemap: false },
   test: {
     environment: 'jsdom',
+    // Browser tests (e2e/) run with Playwright against a running stack, not here.
+    include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     restoreMocks: true,

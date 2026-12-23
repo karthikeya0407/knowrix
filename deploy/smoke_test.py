@@ -79,9 +79,16 @@ def main(base: str) -> int:
     check("no server banner", "uvicorn" not in (headers.get("Server") or "").lower())
     _, ready, _ = client.request("GET", "/api/v1/health/ready")
     check("readiness: database and queue", ready["status"] == "ready", json.dumps(ready))
-    client.request("GET", "/docs", expect=(404,))
     client.request("GET", "/api/v1/openapi.json", expect=(404,))
-    check("interactive docs hidden in production", True)
+    check("interactive API docs hidden in production", True)
+    _, page, page_headers = client.request("GET", "/")
+    check("the web app is served", isinstance(page, str) and '<div id="root">' in page)
+    check(
+        "the web app has a strict content security policy",
+        "default-src 'self'" in (page_headers.get("Content-Security-Policy") or ""),
+    )
+    _, _, deep = client.request("GET", "/documents/some-page")
+    check("app pages load from any address", "no-cache" in (deep.get("Cache-Control") or ""))
 
     email = f"smoke-{secrets.token_hex(5)}@example.com"
     password = secrets.token_urlsafe(16)

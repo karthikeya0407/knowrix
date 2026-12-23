@@ -1009,6 +1009,48 @@ counts and showed no cache figures (both are nested one level deeper than first 
 |---|---|
 | ordinary users get an explanation and no admin links; runs listed with headline results, two compared with the older as baseline; a comparison with verdicts in words, intervals and changed settings; a run's results, abstention decisions and questions; starting a run with the chosen settings; adding a question set from JSON and refusing a broken file; workers, job counts, cache figures and retrying a dead-lettered job | ✅ |
 
+## Frontend Phase 6 results
+
+| Run | Result |
+|---|---|
+| 2026-12-23, frontend unit tests | **52 passed** (1 new) |
+| 2026-12-23, backend full suite | **514 passed** (1 new) |
+| 2026-12-23, production stack with the web server | every service healthy; smoke test **16 of 16** (3 new web checks) |
+| 2026-12-23, browser tests against the production stack (Playwright, Chromium) | **3 passed**, then 5 of 5 consecutive runs passed after the fixes below |
+| 2026-12-23, accessibility scan (axe, WCAG 2.1 A and AA) on 8 pages | **no serious or critical problems** (public home, registration, documents empty and with a document, document page, search, Ask, signed-in home) |
+| 2026-12-23, client-address probe through nginx | one limit per client behind the proxy; forged headers from elsewhere ignored |
+
+Found and fixed by the browser tests:
+- **The first answer of a new conversation could vanish.** `/ask` and `/ask/<id>` were two routes,
+  so moving to the new conversation's address rebuilt the page and lost the answer in progress
+  (hidden when the saved answer came back from history; visible when the answer failed). One
+  route with an optional part now keeps the page.
+- **The same answer could be cleared** when an error arrived in the same render as the new
+  address: an answer now remembers its conversation and is dropped only when the address moves to
+  a different one.
+- **Page loads used up login attempts:** refreshing a session shared the login rate limit (10 a
+  minute per address), so reloads and tabs could lock a person out. It has its own limit now.
+- Signing out after a failed logout request no longer leaves an unhandled error.
+
+### New tests
+
+| File | Checks | Result |
+|---|---|---|
+| `frontend/e2e/journey.spec.ts` (3) | the whole journey through the production stack with an accessibility scan of each page; keyboard order and visible focus; security headers of the app and the API | ✅ |
+| `src/routes/ask.test.tsx` (+1) | a failed first answer stays on screen when the address moves to the new conversation (events sent at once) | ✅ |
+| backend `integration/test_cache.py` (+1) | refreshing a session has its own limit, apart from logins | ✅ |
+
+### Colour contrast (WCAG 2.1: 4.5:1 for text)
+
+| Pair | Ratio |
+|---|---|
+| Ink on paper / on sheet | 14.6:1 / 15.9:1 |
+| Graphite (secondary text) on paper / on sheet | 5.3:1 / 5.8:1 |
+| Proof (evidence states) on paper / on sheet | 5.8:1 / 6.4:1 |
+| Red pencil (errors) on sheet / on paper | 6.5:1 / 6.0:1 |
+| Ink on highlighter (quoted text) | 11.8:1 |
+| Paper on ink (buttons) / white on red pencil (delete) | 14.6:1 / 6.5:1 |
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),

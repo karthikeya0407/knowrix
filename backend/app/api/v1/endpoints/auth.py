@@ -85,7 +85,7 @@ async def login(
     return tokens
 
 
-@router.post("/refresh", response_model=TokenResponse, dependencies=[limited("auth", per="ip")])
+@router.post("/refresh", response_model=TokenResponse, dependencies=[limited("session", per="ip")])
 async def refresh(
     response: Response,
     session: SessionDep,

@@ -207,6 +207,23 @@ def test_rate_limits_refuse_with_429_and_retry_after(
         assert client.get(f"{API}/documents", headers=headers).status_code == 200
 
 
+def test_refreshing_a_session_has_its_own_limit_apart_from_logins(
+    migrated_database: None, test_settings: Settings, tmp_path: Path
+) -> None:
+    """Frontend Phase 6: the browser refreshes on every page load, so reloading must not use up
+    the login attempts (or lock out the session after a few reloads)."""
+    rules = {"auth": "2/minute", "session": "4/minute"}
+    with _client(test_settings, tmp_path, rate_limit_enabled=True, rate_limits=rules) as client:
+        for _ in range(4):  # no cookie: refused as unauthenticated, but counted as sessions
+            assert client.post(f"{API}/auth/refresh").status_code == 401
+        assert client.post(f"{API}/auth/refresh").status_code == 429
+        # The login attempts are untouched by all those refreshes.
+        bad = {"email": "nobody@example.com", "password": "wrong password here"}
+        assert client.post(f"{API}/auth/login", json=bad).status_code == 401
+        assert client.post(f"{API}/auth/login", json=bad).status_code == 401
+        assert client.post(f"{API}/auth/login", json=bad).status_code == 429
+
+
 def test_the_statistics_endpoint_counts_hits_for_administrators(client: TestClient) -> None:
     admin = _login(client, admin=True)
     user = _login(client)
