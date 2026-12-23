@@ -275,12 +275,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-23: Renamed **Nexora** (was Knowrix) in the app, the API title, the documentation,
   alerts and dashboards, and the screenshots; the GitHub repository becomes
   `karthikeya0407/nexora`. Technical names keep `knowrix` (TD-095).
+- 2026-12-23: A public showcase site in `site/` (static, published to GitHub Pages by
+  `.github/workflows/pages.yml`): a replay of Nexora answering with highlighted sources, the
+  pipeline, the benchmark results, screenshots and the stack.
 
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
 - 2026-11-30: PROJECT_STATUS updated with verified tool versions and drive space.
-- 2026-11-30: Project renamed from `rag-platform` to **Nexora** (TD-012).
+- 2026-11-30: Project renamed from `rag-platform` to **Knowrix** (TD-012).
 - 2026-11-30: Development switched to the backend-first track (TD-013).
 - 2026-11-30: Backend interpreter moved from CPython 3.15.1 to python.org 3.12.10 (TD-014).
 - 2026-11-30: `fastapi[standard]` replaced by `fastapi` + `uvicorn[standard]` (TD-015).

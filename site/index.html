@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nexora: answers you can check</title>
+  <meta name="description" content="Nexora answers questions from your own documents, shows the passage behind every statement, and says so when the documents don't answer. An open-source RAG platform.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Nexora: answers you can check">
+  <meta property="og:description" content="Ask your documents a question. Every statement in the answer comes with its source passage, highlighted, or Nexora tells you the documents don't say.">
+  <meta property="og:url" content="https://karthikeya0407.github.io/nexora/">
+  <meta property="og:image" content="https://karthikeya0407.github.io/nexora/images/home-public.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#F3F5F7">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2318232F'/%3E%3Crect x='6' y='18' width='20' height='7' fill='%23F4E04D'/%3E%3Ctext x='16' y='23' font-family='Arial' font-weight='700' font-size='20' text-anchor='middle' fill='%23FFFFFF'%3EK%3C/text%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap top__inner">
+      <a class="wordmark" href="#">Nexora</a>
+      <nav aria-label="Sections">
+        <ul class="nav">
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#results">Results</a></li>
+          <li><a href="#app">The app</a></li>
+          <li><a href="#stack">Stack</a></li>
+        </ul>
+      </nav>
+      <a class="button button--small" href="https://github.com/karthikeya0407/nexora">GitHub</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero: the claim on the left, the proof on the right. -->
+    <section class="hero">
+      <div class="wrap hero__grid">
+        <div class="hero__copy">
+          <h1>Answers you<br>can check.</h1>
+          <p class="lede">Nexora answers questions from your own documents. Every statement comes with the passage behind it, highlighted. When the documents don't say, it tells you so instead of guessing.</p>
+          <div class="actions">
+            <a class="button" href="https://github.com/karthikeya0407/nexora">View the code on GitHub</a>
+            <a class="link" href="https://github.com/karthikeya0407/nexora/blob/main/docs/ENGINEERING_REPORT.md">Read the engineering report</a>
+          </div>
+          <p class="byline">An open-source project by Karthikeya, built with Python, FastAPI, PostgreSQL and React.</p>
+        </div>
+
+        <div class="demo" aria-label="A replay of Nexora answering from sample documents">
+          <div class="demo__questions" role="group" aria-label="Pick a question">
+            <button type="button" class="chip" data-q="holiday" aria-pressed="true">Paid holiday</button>
+            <button type="button" class="chip" data-q="travel" aria-pressed="false">Business class</button>
+            <button type="button" class="chip" data-q="parental" aria-pressed="false">Parental leave</button>
+          </div>
+          <div class="demo__sheet" aria-live="polite">
+            <p class="demo__question" id="demo-question"></p>
+            <div id="demo-answer"></div>
+          </div>
+          <p class="demo__note">A replay with sample company documents. The real app answers from yours.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- The pipeline is a real sequence, so it is numbered. -->
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <h2 id="how-title">What happens when you ask</h2>
+        <p class="section__lede">Five steps between your question and an answer you can trust, or an honest "not found".</p>
+        <ol class="steps">
+          <li class="step">
+            <h3>Read</h3>
+            <p>PDF, Word, Markdown, HTML and text are split into sections that keep their headings, tables and page numbers.</p>
+          </li>
+          <li class="step">
+            <h3>Search two ways</h3>
+            <p>By meaning, with embeddings in pgvector, and by exact words, with BM25 in PostgreSQL. Both lists are merged by Reciprocal Rank Fusion.</p>
+          </li>
+          <li class="step">
+            <h3>Rerank</h3>
+            <p>A cross-encoder reads the best ten passages against your question and puts the real evidence first.</p>
+          </li>
+          <li class="step">
+            <h3>Check the evidence</h3>
+            <p>If even the best passage is a weak match, Nexora says "not found" before any language model is asked.</p>
+          </li>
+          <li class="step">
+            <h3>Answer and cite</h3>
+            <p>Claude writes from those passages only. Each citation is checked against its source before you see it.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section section--sheet" id="results" aria-labelledby="results-title">
+      <div class="wrap">
+        <h2 id="results-title">Every stage was chosen by measurement</h2>
+        <p class="section__lede">On a 100-question benchmark: 70 questions whose evidence is located in the documents, and 30 that the documents don't answer.</p>
+
+        <div class="results">
+          <figure class="chart">
+            <figcaption>
+              <span class="chart__title">Evidence found in the top 5 passages</span>
+              <span class="chart__sub">Share of the 70 answerable questions</span>
+            </figcaption>
+            <ul class="bars">
+              <li class="bar" style="--v: 60.5"><span class="bar__label">By meaning</span><span class="bar__track"><span class="bar__fill"></span></span><span class="bar__value">60.5%</span></li>
+              <li class="bar" style="--v: 68.6"><span class="bar__label">By exact words</span><span class="bar__track"><span class="bar__fill"></span></span><span class="bar__value">68.6%</span></li>
+              <li class="bar" style="--v: 72.1"><span class="bar__label">Both, merged</span><span class="bar__track"><span class="bar__fill"></span></span><span class="bar__value">72.1%</span></li>
+              <li class="bar bar--final" style="--v: 78.6"><span class="bar__label">Merged and reranked</span><span class="bar__track"><span class="bar__fill"></span></span><span class="bar__value">78.6%</span></li>
+            </ul>
+            <p class="chart__note">The last row is what answers use. In the top 10, it finds the evidence for 88.8%.</p>
+          </figure>
+
+          <dl class="figures">
+            <div class="figure">
+              <dt>Unanswerable questions declined</dt>
+              <dd><span class="figure__num">83%</span> <span class="figure__aside">while wrongly declining only 6% of answerable ones, on held-out questions</span></dd>
+            </div>
+            <div class="figure">
+              <dt>Time per search</dt>
+              <dd><span class="figure__num">25–33 ms</span> <span class="figure__aside">on a laptop CPU; repeated searches about 12 ms from the cache</span></dd>
+            </div>
+            <div class="figure">
+              <dt>Errors under load</dt>
+              <dd><span class="figure__num">0</span> <span class="figure__aside">across every load-test scenario on the production stack</span></dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="app" aria-labelledby="app-title">
+      <div class="wrap">
+        <h2 id="app-title">The app</h2>
+        <p class="section__lede">Shown with sample documents. The interface speaks in one typeface; your documents speak in another, with the quoted words highlighted.</p>
+        <div class="shots">
+          <figure class="shot shot--wide">
+            <img src="images/search-compare.png" width="1440" height="900" loading="lazy" alt="The Search page comparing ways of searching side by side, with matching words highlighted in each result.">
+            <figcaption>Search shows how each way of searching ranks the same passages, side by side.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="images/ask-not-found.png" width="1440" height="900" loading="lazy" alt="An answer card reading Not found in your documents, listing the words with no match: weeks, parental.">
+            <figcaption>When the documents don't say, Nexora says so and names the words it couldn't find.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="images/document.png" width="1440" height="900" loading="lazy" alt="A document page showing a travel policy as Nexora read it, with its sections.">
+            <figcaption>Every document can be read exactly as Nexora read it, section by section.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--sheet" aria-labelledby="built-title">
+      <div class="wrap">
+        <h2 id="built-title">Built like production software</h2>
+        <ul class="checks">
+          <li><strong>570+ automated tests</strong>, covering 91% of the backend, including integration tests on a real PostgreSQL.</li>
+          <li><strong>Eight required checks</strong> before anything merges, including a real-browser journey with an accessibility scan.</li>
+          <li><strong>An evaluation gate</strong> re-measures retrieval on every change to it and blocks any change that clearly makes it worse.</li>
+          <li><strong>Hardened Docker deployment</strong>: non-root, read-only containers and a least-privilege database role.</li>
+          <li><strong>Backups, restore and rollback</strong>, each tested, not just written down.</li>
+          <li><strong>Security tested on every route</strong>: forged tokens, other users' data, injection, malicious uploads and outages.</li>
+        </ul>
+        <aside class="honest">
+          <h3>Not measured yet</h3>
+          <p>The language model's own writing. Faithfulness and citation accuracy need paid API use; the evaluation for them is built and ready. Everything around the model is measured.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section" id="stack" aria-labelledby="stack-title">
+      <div class="wrap">
+        <h2 id="stack-title">Stack</h2>
+        <dl class="stack">
+          <div><dt>Backend</dt><dd>Python, FastAPI, async SQLAlchemy 2.0, Pydantic, Celery</dd></div>
+          <div><dt>Data</dt><dd>PostgreSQL 18 with pgvector, full-text search with BM25, Redis</dd></div>
+          <div><dt>Models</dt><dd>bge-small-en-v1.5 embeddings and a MiniLM reranker on ONNX Runtime, run locally; Claude for answers</dd></div>
+          <div><dt>Frontend</dt><dd>React 19, TypeScript, Tailwind CSS 4, TanStack Query, Vite</dd></div>
+          <div><dt>Operations</dt><dd>Docker Compose, nginx, GitHub Actions, OpenTelemetry, Prometheus, Grafana</dd></div>
+          <div><dt>Testing</dt><dd>pytest, Vitest, Testing Library, Playwright with axe accessibility checks</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="closing">
+      <div class="wrap closing__inner">
+        <h2>Read the code, run it, check the numbers.</h2>
+        <p>Everything here is in the repository: the code, the benchmark, every experiment and the decisions behind them.</p>
+        <div class="actions">
+          <a class="button button--light" href="https://github.com/karthikeya0407/nexora">View the code on GitHub</a>
+          <a class="link link--light" href="https://github.com/karthikeya0407/nexora/blob/main/docs/ENGINEERING_REPORT.md">Read the engineering report</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot__inner">
+      <p>Nexora, by Karthikeya.</p>
+      <ul class="foot__links">
+        <li><a href="https://github.com/karthikeya0407">GitHub</a></li>
+        <li><a href="https://www.linkedin.com/in/kousika-karthikeya/">LinkedIn</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script src="demo.js"></script>
+</body>
+</html>
