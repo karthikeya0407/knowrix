@@ -977,6 +977,17 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   so the browser tests run locally in Microsoft's Playwright image (about 2 GB) sharing the web
   container's network; in CI they run directly on Linux.
 
+### KI-098: A development .env in the terminal broke the production start
+
+- **Status:** Resolved (2026-12-23)
+- **Detail:** VS Code's terminal (`python.terminal.useEnvFile`) loads the development `.env`, and
+  Docker Compose prefers a terminal's variables over `--env-file`, so the development
+  `POSTGRES_PASSWORD` replaced the production one: `migrate` failed with "password authentication
+  failed for user knowrix" and nothing else started. Found by the user on the first try.
+- **Fix:** every production setting has a `PROD_` name no development file uses;
+  `deploy/make_env.py` converts an existing `.env.production` and keeps its values. Checked by
+  starting the stack with both development files loaded into the environment.
+
 ## Bugs
 
 None open.

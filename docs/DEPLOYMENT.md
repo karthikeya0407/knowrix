@@ -75,8 +75,8 @@ Docker Desktop), from the repository root:
    It writes `.env.production` (never committed; `.gitignore` covers it) with new random values
    for the database owner, the app's database role, Redis, the token-signing key and Grafana.
    It never prints them. Then edit two lines in `.env.production`:
-   - `KNOWRIX_CORS_ORIGINS`: the frontend's address, for example `["https://knowrix.example.com"]`.
-   - `KNOWRIX_ANTHROPIC_API_KEY`: your key, typed into the file yourself. Without it everything
+   - `PROD_CORS_ORIGINS`: the frontend's address, for example `["https://knowrix.example.com"]`.
+   - `PROD_ANTHROPIC_API_KEY`: your key, typed into the file yourself. Without it everything
      works except answers, which return 503 `service_unavailable`.
 2. **Build and start** (about 2 minutes the first time):
    ```
@@ -129,7 +129,7 @@ passes it on; the API trusts `X-Forwarded-For` only from the web server's fixed 
 (`172.29.57.10`, `FORWARDED_ALLOW_IPS`). So login rate limits count each real client separately,
 and a forged header from anywhere else is ignored. This is safe only while the port is bound to
 `127.0.0.1`: **never change it to `0.0.0.0`**. If `172.29.57.0/24` is already used on the server,
-set `KNOWRIX_OUTSIDE_SUBNET`, `KNOWRIX_OUTSIDE_GATEWAY` and `KNOWRIX_WEB_ADDRESS` (an address in
+set `PROD_OUTSIDE_SUBNET`, `PROD_OUTSIDE_GATEWAY` and `PROD_WEB_ADDRESS` (an address in
 that range) in `.env.production`.
 
 In production every response carries `Strict-Transport-Security` (one year), so browsers that
@@ -139,9 +139,17 @@ reached the API over HTTPS will not use plain HTTP again.
 
 | Where | What |
 |---|---|
-| `.env.production` | Secrets and the settings `docker-compose.prod.yml` passes on. Readable by its owner only (`chmod 600`, done by `make_env.py` on Linux). |
+| `.env.production` | Secrets and the settings `docker-compose.prod.yml` passes on, each with a `PROD_` name (below). Readable by its owner only (`chmod 600`, done by `make_env.py` on Linux). |
 | `.env.production.backend` (optional) | Any other `KNOWRIX_*` setting from `backend/.env.example`, for the API, worker and migrations only |
 | `backend/Dockerfile` | Production defaults: `KNOWRIX_ENVIRONMENT=production`, upload folder, model folder, `/metrics` off |
+
+**Why `PROD_` names.** Docker Compose prefers a terminal's own variables over `--env-file`, and
+some terminals load the development `.env` by themselves (VS Code with
+`python.terminal.useEnvFile`). With the development names, its `POSTGRES_PASSWORD` would
+replace the production one and the migration would fail with "password authentication failed".
+No development file uses a `PROD_` name; the Compose file hands each value to the containers
+under the name they expect (`PROD_JWT_SECRET_KEY` becomes `KNOWRIX_JWT_SECRET_KEY`). A file made
+before this change is converted by running `python3 deploy/make_env.py` again (values kept).
 
 Each container gets only what it needs: the API and worker receive the app role's database
 password, not the owner's; the Grafana password reaches only Grafana. A newer release that adds
@@ -150,12 +158,12 @@ every existing value.
 
 **Rotating a secret:** change it in `.env.production`, then `up -d` again (Compose recreates
 the containers that use it).
-- `KNOWRIX_JWT_SECRET_KEY`: every signed-in user must sign in again.
-- `APP_DATABASE_PASSWORD`: `migrate` sets the new password on its next run.
-- `POSTGRES_PASSWORD`: the database keeps its first password. Change it inside the database
+- `PROD_JWT_SECRET_KEY`: every signed-in user must sign in again.
+- `PROD_APP_DATABASE_PASSWORD`: `migrate` sets the new password on its next run.
+- `PROD_POSTGRES_PASSWORD`: the database keeps its first password. Change it inside the database
   first (`ALTER ROLE knowrix PASSWORD '...'` through `docker compose exec postgres psql`), then
   in the file.
-- `REDIS_PASSWORD`: takes effect when Redis restarts.
+- `PROD_REDIS_PASSWORD`: takes effect when Redis restarts.
 
 **Hosted database** (instead of the `postgres` container): set `KNOWRIX_DATABASE_SSL_MODE=
 verify-full` and `KNOWRIX_DATABASE_SSL_ROOT_CERT` (the provider's CA file, mounted into the
@@ -208,9 +216,9 @@ carries a request ID that finds the matching log line.
 docker compose -f docker-compose.prod.yml --env-file .env.production --profile observability up -d
 ```
 
-In `.env.production` set `KNOWRIX_TRACING_EXPORTER=otlp` and
-`KNOWRIX_METRICS_OTLP_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics`. Then on the
-server: Grafana `http://127.0.0.1:3001` (user `admin`, password `GRAFANA_ADMIN_PASSWORD`, the
+In `.env.production` set `PROD_TRACING_EXPORTER=otlp` and
+`PROD_METRICS_OTLP_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics`. Then on the
+server: Grafana `http://127.0.0.1:3001` (user `admin`, password `PROD_GRAFANA_ADMIN_PASSWORD`, the
 "Knowrix overview" dashboard), Prometheus and its alerts `http://127.0.0.1:9091/alerts`, Jaeger
 traces `http://127.0.0.1:16687`. All three listen only on the server itself; reach them through
 an SSH tunnel (`ssh -L 3001:127.0.0.1:3001 server`). Alerts (observability/prometheus/alerts.yml): API down, error rate, slow
@@ -250,10 +258,10 @@ Practise a restore regularly; a backup that has never been restored is not a bac
 1. `sh deploy/backup.sh /srv/knowrix-backups`
 2. `git pull` (or check out the release), then build it under a new tag:
    ```
-   export KNOWRIX_IMAGE_TAG=$(git rev-parse --short=12 HEAD)
-   GIT_COMMIT=$KNOWRIX_IMAGE_TAG docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build --wait
+   export PROD_IMAGE_TAG=$(git rev-parse --short=12 HEAD)
+   GIT_COMMIT=$PROD_IMAGE_TAG docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build --wait
    ```
-   and set the same `KNOWRIX_IMAGE_TAG` in `.env.production`, so a later `up` keeps this version.
+   and set the same `PROD_IMAGE_TAG` in `.env.production`, so a later `up` keeps this version.
 3. `python3 deploy/smoke_test.py http://127.0.0.1:8080`, and `curl -s
    http://127.0.0.1:8080/api/v1/health` shows the new `commit`.
 
@@ -264,7 +272,7 @@ KNOWN_ISSUES KI-089). Jobs in progress are retried by the new worker.
 
 Every release keeps its image under its own tag, so the previous version is one command away:
 
-1. Set `KNOWRIX_IMAGE_TAG` in `.env.production` back to the previous tag (`docker images
+1. Set `PROD_IMAGE_TAG` in `.env.production` back to the previous tag (`docker images
    knowrix-backend` and `docker images knowrix-web` list them; both images share the tag).
 2. `docker compose -f docker-compose.prod.yml --env-file .env.production up -d --wait`
 3. Check `/api/v1/health` shows the previous `commit`, and run the smoke test.
@@ -287,7 +295,7 @@ migrations). If it does not:
 - [ ] The host and Docker get security updates; rebuild the image monthly (and when CI's weekly
       dependency audit or `docker scout cves` reports a fixable problem) to pick up fixed
       packages.
-- [ ] `KNOWRIX_CORS_ORIGINS` names only the real frontend.
+- [ ] `PROD_CORS_ORIGINS` names only the real frontend.
 - [ ] Monitoring is reachable only through SSH tunnels.
 
 ## Troubleshooting
@@ -298,5 +306,5 @@ migrations). If it does not:
 | `unsafe for production: ...` | the listed settings in `.env.production` |
 | Readiness 503 | `logs postgres redis`; the response names the failing check |
 | Uploads stay `processing` | `logs worker`; `GET /api/v1/jobs` (administrator) shows retries and dead letters |
-| Answers 503 `service_unavailable` | `KNOWRIX_ANTHROPIC_API_KEY` in `.env.production`, then `up -d` |
+| Answers 503 `service_unavailable` | `PROD_ANTHROPIC_API_KEY` in `.env.production`, then `up -d` |
 | 429 for everyone behind the proxy | the proxy must send `X-Forwarded-For`; the API port must be reached through the gateway |

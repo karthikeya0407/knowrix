@@ -88,7 +88,7 @@ python3 deploy/smoke_test.py http://127.0.0.1:8080
 ```
 
 Open http://localhost:8080. Put a TLS proxy in front on a server; backups, updates and rollback
-are in the [deployment guide](docs/DEPLOYMENT.md). Answers need `KNOWRIX_ANTHROPIC_API_KEY` in
+are in the [deployment guide](docs/DEPLOYMENT.md). Answers need `PROD_ANTHROPIC_API_KEY` in
 `.env.production`; everything else works without it.
 
 ### Development
