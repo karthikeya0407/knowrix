@@ -897,6 +897,7 @@ Smart App Control).
 | 2026-12-23, client-address probe | before: one shared login limit (F-20-1); after: one per client behind the proxy, forged headers from elsewhere ignored |
 | 2026-12-23, Docker Scout | 0 fixable critical or high; 2 critical and 1 high in Debian's `perl`, unfixed upstream (KI-088) |
 | 2026-12-23, memory at rest | API 428 MB, worker 434 MB, PostgreSQL 56 MB, Redis 5 MB |
+| 2026-12-23, CI on pull request #3 (commit 44cc6b1) | **all 8 jobs passed**, including the new production image and smoke test job and the evaluation gate; coverage 91% |
 
 ### New tests
 

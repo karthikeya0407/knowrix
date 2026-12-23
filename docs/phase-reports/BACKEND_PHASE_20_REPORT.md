@@ -70,8 +70,17 @@ replaced the API's whole environment and dropped the database settings (caught b
 | Image scan | 0 fixable critical or high; 3 unfixed in Debian's `perl` (KI-088) |
 | Memory at rest | API 428 MB, worker 434 MB, PostgreSQL 56 MB, Redis 5 MB |
 
-CI results on the pull request: see the pull request's checks (all required checks must pass
-before it can merge).
+### On GitHub (pull request #3, commit 44cc6b1)
+
+| Job | Result | Time |
+|---|---|---|
+| Lint and format | ✅ | 8 s |
+| Unit tests | ✅ | 39 s |
+| Integration tests (1) and (2) | ✅ | 1 min 27 s, 1 min 24 s |
+| Coverage | ✅ **91%** (7,456 statements) | 12 s |
+| Dependency audit | ✅ | 27 s |
+| Production image and smoke test (new) | ✅ image built on Linux, stack healthy, smoke test passed, backup checked | 1 min 6 s |
+| Evaluation gate | ✅ (retrieval settings changed, so it ran) | 2 min 9 s |
 
 ## Not done (waiting for the user)
 
