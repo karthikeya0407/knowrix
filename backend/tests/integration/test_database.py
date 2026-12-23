@@ -159,12 +159,23 @@ def test_failed_request_rolls_back_its_changes(
 
 
 def test_a_request_returns_its_connection_before_background_work_starts(
-    migrated_database: None, test_settings: Settings
+    migrated_database: None, test_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Background work (document processing) runs after the response, with sessions of its
     own. The request's connection must be back in the pool by then: otherwise every upload
     keeps one connection for the whole processing run, and a burst of uploads exhausts the
     pool until requests fail with a timeout (found in the Phase 8 service evaluation)."""
+    # The health monitor (Phase 17) queries the database at startup and could hold a
+    # connection at the moment this test counts them; it is not what this test is about.
+    import contextlib
+
+    import app.main as main_module
+
+    @contextlib.asynccontextmanager
+    async def no_monitor(_app):
+        yield
+
+    monkeypatch.setattr(main_module, "health_monitor", no_monitor)
     app = create_app(test_settings)
     seen: list[int] = []
 

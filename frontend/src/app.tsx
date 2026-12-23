@@ -5,6 +5,7 @@ import type { RouteObject } from 'react-router'
 import { ApiError } from './api/client'
 import { SessionProvider } from './auth/session'
 import { AppShell } from './routes/AppShell'
+import { Ask } from './routes/Ask'
 import { DocumentPage } from './routes/DocumentPage'
 import { Documents } from './routes/Documents'
 import { Register } from './routes/Register'
@@ -55,7 +56,9 @@ export function routes(client: QueryClient): RouteObject[] {
         {
           element: <AppShell />,
           children: [
-            { path: '/', element: <Navigate to="/documents" replace /> },
+            { path: '/', element: <Navigate to="/ask" replace /> },
+            { path: '/ask', element: <Ask /> },
+            { path: '/ask/:conversationId', element: <Ask /> },
             { path: '/documents', element: <Documents /> },
             { path: '/documents/:documentId', element: <DocumentPage /> },
           ],

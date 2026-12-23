@@ -163,7 +163,10 @@ function Progress({ documentId, status, progress }: { documentId: string; status
   if (status === 'ready') {
     return (
       <p className="text-proof">
-        <span className="font-bold">Ready.</span> Knowrix can answer questions from this document.
+        <span className="font-bold">Ready.</span> Knowrix can answer questions from this document.{' '}
+        <Link to={`/ask?document=${documentId}`} className="font-bold text-ink underline underline-offset-4">
+          Ask about this document
+        </Link>
       </p>
     )
   }

@@ -955,6 +955,20 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Fix:** keep fenced code blocks as their own block kind with their line breaks (a backend
   change with a migration of the block kinds, and re-processing of Markdown documents).
 
+### KI-095: The Ask page has only been seen with the stand-in model
+
+- **Status:** Open (waiting for the user's API key, like KI-057)
+- **Detail:** the stand-in model answers with the first sentence of the best passage, so the Ask
+  page's handling of long answers, several citations per sentence, partly supported answers and
+  conflicts is checked by tests with recorded answers, not yet with real Claude answers.
+- **Fix:** look at real answers on the Ask page once the key is set.
+
+### KI-096: A stopped answer may still be saved
+
+- **Status:** Accepted
+- **Detail:** "Stop answering" closes the connection; the server may already have finished and
+  saved the answer, which then appears when the conversation is opened again.
+
 ## Bugs
 
 None open.

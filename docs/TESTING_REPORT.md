@@ -950,6 +950,24 @@ sentences (now shown as paragraphs); 2 KB was written "2.0 KB" (found by a test)
 | several files uploaded one after another with progress; an unsupported file refused at once; a file over 25 MB refused before sending; the API's reason shown for a refused upload; an upload with an expired token refreshes once and retries | ✅ |
 | the document page opens from the list; text with headings, serif passages and page markers; tabs with arrow keys; search pieces and versions; processing followed step by step until the text appears; a failure explained and read again; a new version uploaded; deletion asks first, can be cancelled, returns to the list; a missing document explained | ✅ |
 
+## Frontend Phase 3 results
+
+| Run | Result |
+|---|---|
+| 2026-12-23, frontend tests | **35 passed** (10 new) |
+| 2026-12-23, ESLint, types, build | clean |
+| 2026-12-23, in the browser against the real API (stand-in model) | a question streamed into a new conversation (the address followed), the answer with citation 1 and its passage highlighted in the margin; two unanswerable questions drawn as "Not found in your documents"; a reload rebuilt the conversation from history; pointing at the citation lit up its passage |
+
+Found and fixed in the browser check: the question appeared twice (as the page title and in the
+thread; the title is now for screen readers only), and a new answer could stay hidden behind the
+pinned question box (the page now follows the newest answer, with room for the box).
+
+### New tests (`src/routes/ask.test.tsx`)
+
+| Checks | Result |
+|---|---|
+| an event block parsed; an answer streamed, then shown with its passage highlighted in the margin and a citation link, the address moving to the new conversation, `Accept: text/event-stream` sent; pointing at a citation lights up its passage; "not found" drawn as an absence with the reason and the unmatched words, no error; an answer that cannot be written shows the API message; a document-scoped question sends the filter; with no documents the page points to uploading and the box is disabled; empty questions are not sent; answers split at citations from segments (unsupported parts marked) and from stored positions | ✅ |
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),

@@ -1,6 +1,7 @@
 /** Typed calls to the API. Shapes come from the generated contract types (schema.ts). */
 
-import { request, setAccessToken, upload } from './client'
+import { request, setAccessToken, streamEvents, upload } from './client'
+import type { StreamEvent } from './client'
 import type { components } from './schema'
 
 type Schemas = components['schemas']
@@ -17,6 +18,16 @@ export type DocumentBlock = Schemas['DocumentBlockResponse']
 export type DocumentChunks = Schemas['DocumentChunksResponse']
 export type Chunk = Schemas['ChunkResponse']
 type Tokens = Schemas['TokenResponse']
+export type ChatResponse = Schemas['ChatResponse']
+export type Citation = Schemas['CitationResponse']
+export type Segment = Schemas['SegmentResponse']
+export type Source = Schemas['app__schemas__chat__SourceResponse']
+export type Conflict = Schemas['ConflictResponse']
+export type Abstention = Schemas['AbstentionResponse']
+export type Message = Schemas['MessageResponse']
+export type Conversation = Schemas['ConversationResponse']
+export type ConversationList = Schemas['ConversationListResponse']
+export type MessageList = Schemas['MessageListResponse']
 
 export async function signIn(email: string, password: string): Promise<void> {
   // "cookie": the refresh token goes into an HttpOnly cookie and never reaches this code.
@@ -94,4 +105,47 @@ export function getChunks(id: string, limit: number, offset = 0): Promise<Docume
 
 export function deleteDocument(id: string): Promise<void> {
   return request<void>(`/documents/${id}`, { method: 'DELETE' })
+}
+
+export function listConversations(limit = 50): Promise<ConversationList> {
+  return request<ConversationList>(`/chat/conversations?limit=${limit}&offset=0`)
+}
+
+export function listMessages(conversationId: string, limit = 100): Promise<MessageList> {
+  return request<MessageList>(`/chat/conversations/${conversationId}/messages?limit=${limit}&offset=0`)
+}
+
+export type AskEvents = {
+  sources: (conversationId: string, sources: Source[]) => void
+  delta: (text: string) => void
+  citation: () => void
+  done: (response: ChatResponse) => void
+  error: (message: string) => void
+}
+
+/** Ask a question; the answer streams in through the handlers. */
+export function ask(
+  question: string,
+  options: { conversationId?: string; documentId?: string; signal?: AbortSignal },
+  on: AskEvents,
+): Promise<void> {
+  const body = {
+    question,
+    stream: true,
+    conversation_id: options.conversationId ?? null,
+    filters: options.documentId ? { document_ids: [options.documentId] } : null,
+  }
+  return streamEvents(
+    '/chat',
+    body,
+    ({ event, data }: StreamEvent) => {
+      const payload = data as Record<string, unknown>
+      if (event === 'sources') on.sources(String(payload.conversation_id), payload.sources as Source[])
+      else if (event === 'delta') on.delta(String(payload.text ?? ''))
+      else if (event === 'citation') on.citation()
+      else if (event === 'done') on.done(data as ChatResponse)
+      else if (event === 'error') on.error(String(payload.message ?? 'The answer could not be written.'))
+    },
+    options.signal,
+  )
 }
