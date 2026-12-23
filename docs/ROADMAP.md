@@ -30,7 +30,7 @@ documentation is updated, a completion report is written, and the phase gate is 
 | 17 | Frontend | React + TypeScript + Tailwind application | Complete (2026-12-23, frontend phases F1 to F6, see [FRONTEND_ROADMAP.md](FRONTEND_ROADMAP.md)) |
 | 18 | Automated Testing & CI/CD | GitHub Actions with evaluation gates | Complete (backend Phase 19, browser tests in Frontend Phase 6) |
 | 19 | Production Deployment | Deployed, monitored application | Ready to deploy (backend Phase 20, Frontend Phase 6); not hosted yet (the user's choice) |
-| 20 | Final Benchmarking & Documentation | Engineering report and portfolio-ready repository | Not started |
+| 20 | Final Benchmarking & Documentation | Engineering report and portfolio-ready repository | Complete (2026-12-23): [ENGINEERING_REPORT.md](ENGINEERING_REPORT.md) |
 
 ## Required experiments
 

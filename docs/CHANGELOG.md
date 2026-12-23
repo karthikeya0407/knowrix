@@ -251,6 +251,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   accessibility scan in the required production CI job; refreshing a session has its own rate
   limit; two Ask page bugs found by the browser tests fixed.
 
+- 2026-12-23: Final phase: the final benchmark on the production stack (EXPERIMENT_LOG EXP-L-2),
+  [ENGINEERING_REPORT.md](ENGINEERING_REPORT.md), README rewritten for readers new to the
+  project with screenshots (`docs/images`, made by `frontend/scripts/screenshots.spec.ts`).
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
