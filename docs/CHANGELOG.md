@@ -239,6 +239,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   documents' status). Sign-in now opens the home page. Quotes are found in their passages
   regardless of whitespace. 9 new frontend tests.
 
+- 2026-12-23: Frontend Phase 5: administrator pages. Evaluation (runs with headline results,
+  starting a run, question sets added from JSON files, each run's results question by question,
+  two runs compared with verdicts in words and 95% intervals) and Operations (workers, job
+  counts, jobs that failed for good with "Retry", cache, rate limits and database connections).
+  Metric names in plain words. 7 new frontend tests.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

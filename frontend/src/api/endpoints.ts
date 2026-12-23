@@ -175,3 +175,52 @@ export function search(
     signal,
   })
 }
+
+// ----- Administration (Frontend Phase 5) -----
+export type Dataset = Schemas['DatasetResponse']
+export type DatasetList = Schemas['DatasetListResponse']
+export type Run = Schemas['RunResponse']
+export type RunDetail = Schemas['RunDetailResponse']
+export type RunList = Schemas['RunListResponse']
+export type RunResult = Schemas['ResultResponse']
+export type ResultList = Schemas['ResultListResponse']
+export type Comparison = Schemas['ComparisonResponse']
+export type MetricComparison = Schemas['MetricComparisonResponse']
+export type RunCreate = Schemas['RunCreateRequest']
+export type DatasetCreate = Schemas['DatasetCreateRequest']
+export type Job = Schemas['JobResponse']
+export type JobList = Schemas['JobListResponse']
+export type WorkerStatus = Schemas['WorkerStatusResponse']
+
+/** The run summary the API stores in `metrics` (app/evaluation/metrics.py `summarise`). */
+export type RunSummary = {
+  metrics?: Record<string, { mean: number; questions: number }>
+  questions?: { total: number; scored: number; failed: number; judge_failed: number }
+  by_tag?: Record<string, { questions: number; metrics: Record<string, { mean: number; questions: number }> }>
+  abstention?: { answerable: number; answerable_withheld: number; unanswerable: number; unanswerable_withheld: number }
+  latency_ms?: { p50: number; p95: number }
+}
+
+export type SystemStats = {
+  cache?: { backend: string; [counter: string]: unknown }
+  rate_limits?: { enabled: boolean; rules: Record<string, string>; rejected: Record<string, number>; errors: number }
+  database_pool?: { size: number; checked_out: number; overflow: number; max_overflow: number }
+}
+
+export const listDatasets = () => request<DatasetList>('/evaluation/datasets?limit=100&offset=0')
+export const createDataset = (body: DatasetCreate) => request<Dataset>('/evaluation/datasets', { json: body })
+export const listRuns = (datasetId?: string) =>
+  request<RunList>(`/evaluation/runs?limit=100&offset=0${datasetId ? `&dataset_id=${datasetId}` : ''}`)
+export const startRun = (body: RunCreate) => request<RunDetail>('/evaluation/run', { json: body })
+export const getRun = (id: string) => request<RunDetail>(`/evaluation/runs/${id}`)
+export const listResults = (id: string, limit: number, offset: number) =>
+  request<ResultList>(`/evaluation/runs/${id}/results?limit=${limit}&offset=${offset}`)
+export const compareRuns = (baseline: string, candidate: string) =>
+  request<Comparison>(`/evaluation/compare?baseline=${baseline}&candidate=${candidate}`)
+export const listJobs = (filter: { deadLetters?: boolean; status?: string }) =>
+  request<JobList>(
+    `/jobs?limit=50&offset=0${filter.deadLetters ? '&dead_letters=true' : ''}${filter.status ? `&status=${filter.status}` : ''}`,
+  )
+export const retryJob = (id: string) => request<Job>(`/jobs/${id}/retry`, { method: 'POST' })
+export const getWorkers = () => request<WorkerStatus>('/jobs/workers')
+export const getSystemStats = () => request<SystemStats>('/system/stats')

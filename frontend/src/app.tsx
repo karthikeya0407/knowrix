@@ -5,12 +5,16 @@ import type { RouteObject } from 'react-router'
 import { ApiError } from './api/client'
 import { SessionProvider, useSession } from './auth/session'
 import { AppShell } from './routes/AppShell'
+import { ComparePage } from './routes/ComparePage'
 import { Ask } from './routes/Ask'
 import { DocumentPage } from './routes/DocumentPage'
+import { Evaluation } from './routes/Evaluation'
 import { Home } from './routes/Home'
 import { Landing } from './routes/Landing'
+import { Operations } from './routes/Operations'
 import { Documents } from './routes/Documents'
 import { Register } from './routes/Register'
+import { RunPage } from './routes/RunPage'
 import { Search } from './routes/Search'
 import { SignIn } from './routes/SignIn'
 
@@ -83,6 +87,10 @@ export function routes(client: QueryClient): RouteObject[] {
             { path: '/documents', element: <Documents /> },
             { path: '/documents/:documentId', element: <DocumentPage /> },
             { path: '/search', element: <Search /> },
+            { path: '/evaluation', element: <Evaluation /> },
+            { path: '/evaluation/runs/:runId', element: <RunPage /> },
+            { path: '/evaluation/compare', element: <ComparePage /> },
+            { path: '/operations', element: <Operations /> },
           ],
         },
         { path: '*', element: <NotFound /> },

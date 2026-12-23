@@ -13,7 +13,7 @@ passes. Decision: TECHNICAL_DECISIONS TD-093.
 | F2 | Documents | Upload with progress, processing status, document detail (versions, text, chunks), new versions, deletion | Complete (2026-12-23) |
 | F3 | Ask | Conversations, streamed answers, the evidence margin (every cited passage beside the answer), "not found" answers, history | Complete (2026-12-23) |
 | F4 | Search and home | The four retrievers side by side, scores and filters; the home page (public, and signed in), asked for by the user | Complete (2026-12-23) |
-| F5 | Evaluation and administration | Question sets, runs, comparisons, jobs and dead letters (administrators) | Not started |
+| F5 | Evaluation and administration | Question sets, runs, comparisons, jobs and dead letters (administrators) | Complete (2026-12-23) |
 | F6 | Production | The app in the production stack (static files behind the same address as the API), content security policy, browser tests, accessibility review | Not started |
 
 ## The product, for design
