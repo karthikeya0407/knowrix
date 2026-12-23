@@ -1487,6 +1487,31 @@ only with a new entry that explains the reason and the migration impact.
   API and worker (two builds that can drift); distroless or Alpine bases (no shell for the
   operator's backup and restore commands; musl wheels for ONNX Runtime are not published).
 
+## TD-093: The frontend: Vite, React, TypeScript, Tailwind; cookie sessions; types from the contract
+
+- **Date:** 2026-12-23 (Frontend Phase 1)
+- **Decision (toolchain):** Vite 8 with React 19 and TypeScript 5.9 (`frontend/`), Tailwind CSS 4
+  with the design tokens in `src/index.css`, React Router 8, TanStack Query 5 for server data
+  (caching, polling a document's status), Vitest with Testing Library and jsdom, ESLint with
+  typescript-eslint. Fonts (Atkinson Hyperlegible Next, Newsreader) installed from npm and
+  served with the app.
+- **Decision (sessions):** login with `"session": "cookie"` puts the refresh token in an
+  `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/v1/auth` (`Secure` in production) and
+  leaves it out of the response; `/auth/refresh` and `/auth/logout` read it when the body has no
+  token. The access token lives in the app's memory only. The old JSON mode is unchanged for
+  other clients (the API contract change is additive).
+- **Decision (one origin):** the app calls `/api/v1` on its own address; Vite's proxy forwards
+  it in development (the production proxy follows in F6), so no CORS and the strict cookie works.
+- **Decision (types):** `src/api/schema.ts` is generated from the committed OpenAPI contract
+  (`npm run api:types`); CI fails when it is out of date (`npm run api:check`).
+- **Why:** the architecture named React, TypeScript and Tailwind (Phase 0); SECURITY.md planned
+  the cookie "with the frontend"; generated types keep both halves of the API honest.
+- **Alternatives:** oxlint (the template's linter: its native module is blocked by Smart App
+  Control, KI-092); TypeScript 7 (the template's choice: openapi-typescript and typescript-eslint
+  do not support it yet); Next.js (server rendering is not needed for a signed-in app, and the
+  API is already a separate service); keeping tokens in `localStorage` (readable by any injected
+  script); a CSS component library (the design system is small and specific).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |

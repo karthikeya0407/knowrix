@@ -1,0 +1,90 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+@import '@fontsource-variable/newsreader';
+
+/* Design tokens (docs/FRONTEND_ROADMAP.md "Design system"). Two voices: the interface in
+   Atkinson Hyperlegible Next, document text in Newsreader with a highlighter mark. */
+@theme {
+  --color-paper: #f3f5f7;
+  --color-sheet: #ffffff;
+  --color-ink: #18232f;
+  --color-graphite: #5b6773;
+  --color-rule: #d5dbe1;
+  --color-highlighter: #f4e04d;
+  --color-proof: #1d6b57;
+  --color-pencil: #b3261e;
+
+  --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --font-serif: 'Newsreader Variable', Georgia, serif;
+
+  /* A 1.25 scale on a 15 px body. */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 1.875rem;
+  --text-2xl--line-height: 1.15;
+
+  --radius-control: 4px;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+
+  body {
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Document text: the documents' own voice. */
+  .passage {
+    font-family: var(--font-serif);
+    font-size: 1.0625rem;
+    line-height: 1.7;
+    max-width: 68ch;
+  }
+
+  /* The highlighter: the one bold element, used only on quoted document text. The stroke
+     sits a little below the cap height, like a real marker, and wraps with the line. */
+  .passage mark {
+    color: inherit;
+    background: linear-gradient(
+      to bottom,
+      transparent 0.18em,
+      var(--color-highlighter) 0.18em,
+      var(--color-highlighter) calc(100% - 0.08em),
+      transparent calc(100% - 0.08em)
+    );
+    padding: 0 0.12em;
+    margin: 0 -0.04em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+}

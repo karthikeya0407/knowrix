@@ -235,3 +235,79 @@ def test_logins_are_recorded_in_the_audit_log(client: TestClient) -> None:
     assert "auth.registered" in actions
     assert "auth.login_failed" in actions
     assert "auth.login_succeeded" in actions
+
+
+def test_a_cookie_session_never_shows_the_refresh_token_to_page_scripts(
+    client: TestClient,
+) -> None:
+    """Frontend Phase 1: browsers keep the refresh token in an HttpOnly cookie only."""
+    email = _email()
+    _register(client, email)
+    response = client.post(
+        "/api/v1/auth/login", json={"email": email, "password": PASSWORD, "session": "cookie"}
+    )
+    assert response.status_code == 200
+    assert response.json()["refresh_token"] is None
+    cookie = response.headers["set-cookie"]
+    for attribute in ("knowrix_refresh=", "HttpOnly", "SameSite=strict", "Path=/api/v1/auth"):
+        assert attribute in cookie
+    assert "Secure" not in cookie  # only in production (HTTPS)
+    first = client.cookies.get("knowrix_refresh")
+
+    refreshed = client.post("/api/v1/auth/refresh")  # no body: the cookie is used
+    assert refreshed.status_code == 200
+    assert refreshed.json()["refresh_token"] is None
+    assert (
+        client.get("/api/v1/auth/me", headers=_bearer(refreshed.json()["access_token"])).status_code
+        == 200
+    )
+    rotated = client.cookies.get("knowrix_refresh")
+    assert rotated and rotated != first
+
+    # The old cookie value was rotated away: replaying it is refused.
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": first}).status_code == 401
+
+    # The replay revoked the whole session (Phase 3 reuse detection), so start a new one.
+    client.cookies.clear()
+    client.post(
+        "/api/v1/auth/login", json={"email": email, "password": PASSWORD, "session": "cookie"}
+    )
+    logout = client.post("/api/v1/auth/logout")
+    assert logout.status_code == 204
+    assert (
+        'knowrix_refresh=""' in logout.headers["set-cookie"]
+        or "Max-Age=0" in logout.headers["set-cookie"]
+    )
+    assert client.post("/api/v1/auth/refresh").status_code == 401
+
+
+def test_refresh_without_any_token_is_refused(client: TestClient) -> None:
+    client.cookies.clear()
+    response = client.post("/api/v1/auth/refresh")
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "authentication_failed"
+
+
+def test_the_body_session_still_works_unchanged(client: TestClient) -> None:
+    email = _email()
+    _register(client, email)
+    tokens = _login(client, email).json()
+    assert tokens["refresh_token"]
+    assert (
+        "set-cookie"
+        not in client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
+        ).headers
+    )
+
+
+def test_the_refresh_cookie_is_secure_in_production(test_settings: Settings) -> None:
+    from starlette.responses import Response
+
+    from app.api.v1.endpoints.auth import _set_refresh_cookie
+
+    response = Response()
+    _set_refresh_cookie(
+        response, test_settings.model_copy(update={"environment": "production"}), "t"
+    )
+    assert "Secure" in response.headers["set-cookie"]

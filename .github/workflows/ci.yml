@@ -136,6 +136,33 @@ jobs:
           uv run python -m coverage report --format=markdown --skip-covered --sort=cover >> "$GITHUB_STEP_SUMMARY"
           uv run python -m coverage report --fail-under=88
 
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-fund --no-audit
+      - name: API types match the backend's committed contract
+        run: npm run api:check
+      - name: ESLint
+        run: npm run lint
+      - name: Types
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Production build
+        run: npx vite build
+      - name: Known vulnerabilities in npm packages
+        run: npm audit --omit=dev --audit-level=high
+
   docker:
     name: Production image and smoke test
     runs-on: ubuntu-latest

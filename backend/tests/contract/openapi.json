@@ -2176,6 +2176,15 @@
       "minLength": 1,
       "title": "Password",
       "type": "string"
+     },
+     "session": {
+      "default": "body",
+      "enum": [
+       "body",
+       "cookie"
+      ],
+      "title": "Session",
+      "type": "string"
      }
     },
     "required": [
@@ -2512,15 +2521,19 @@
    "RefreshRequest": {
     "properties": {
      "refresh_token": {
-      "maxLength": 200,
-      "minLength": 1,
-      "title": "Refresh Token",
-      "type": "string"
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Refresh Token"
      }
     },
-    "required": [
-     "refresh_token"
-    ],
     "title": "RefreshRequest",
     "type": "object"
    },
@@ -3719,8 +3732,15 @@
       "type": "integer"
      },
      "refresh_token": {
-      "title": "Refresh Token",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Refresh Token"
      },
      "token_type": {
       "const": "bearer",
@@ -4106,7 +4126,7 @@
  "paths": {
   "/api/v1/auth/login": {
    "post": {
-    "description": "Exchange email and password for an access token and a refresh token.",
+    "description": "Exchange email and password for an access token and a refresh token (in the response,\nor with `\"session\": \"cookie\"` in an HttpOnly cookie).",
     "operationId": "login_api_v1_auth_login_post",
     "requestBody": {
      "content": {
@@ -4148,17 +4168,42 @@
   },
   "/api/v1/auth/logout": {
    "post": {
-    "description": "End the session this refresh token belongs to.",
+    "description": "End the session this refresh token (body or cookie) belongs to, and clear the cookie.",
     "operationId": "logout_api_v1_auth_logout_post",
+    "parameters": [
+     {
+      "in": "cookie",
+      "name": "knowrix_refresh",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Knowrix Refresh"
+      }
+     }
+    ],
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/RefreshRequest"
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/RefreshRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
        }
       }
-     },
-     "required": true
+     }
     },
     "responses": {
      "204": {
@@ -4210,17 +4255,42 @@
   },
   "/api/v1/auth/refresh": {
    "post": {
-    "description": "Exchange a refresh token for a new pair. The old refresh token stops working.",
+    "description": "Exchange a refresh token (from the body, or the cookie of a \"cookie\" session) for a new\npair. The old refresh token stops working.",
     "operationId": "refresh_api_v1_auth_refresh_post",
+    "parameters": [
+     {
+      "in": "cookie",
+      "name": "knowrix_refresh",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Knowrix Refresh"
+      }
+     }
+    ],
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/RefreshRequest"
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/RefreshRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
        }
       }
-     },
-     "required": true
+     }
     },
     "responses": {
      "200": {

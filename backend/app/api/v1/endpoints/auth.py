@@ -1,8 +1,12 @@
 """Authentication endpoints: register, login, refresh, logout, and who am I."""
 
-from fastapi import APIRouter, status
+from typing import Annotated
+
+from fastapi import APIRouter, Cookie, Response, status
 
 from app.api.dependencies import CurrentUser, SettingsDep
+from app.core.config import Settings
+from app.core.exceptions import AuthenticationError
 from app.core.ratelimit import limited
 from app.db.session import SessionDep
 from app.schemas.auth import (
@@ -31,24 +35,86 @@ async def register(
     return UserResponse.from_user(user)
 
 
+# The refresh cookie of "cookie" sessions (Frontend Phase 1): unreadable by page scripts
+# (HttpOnly), never sent from other sites (SameSite=Strict), only to the auth endpoints (Path),
+# and only over HTTPS in production (Secure).
+REFRESH_COOKIE = "knowrix_refresh"
+
+
+def _set_refresh_cookie(response: Response, settings: Settings, token: str) -> None:
+    response.set_cookie(
+        REFRESH_COOKIE,
+        token,
+        max_age=settings.refresh_token_expire_days * 24 * 3600,
+        path=f"{settings.api_v1_prefix}/auth",
+        httponly=True,
+        samesite="strict",
+        secure=settings.environment == "production",
+    )
+
+
+def _clear_refresh_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        REFRESH_COOKIE,
+        path=f"{settings.api_v1_prefix}/auth",
+        httponly=True,
+        samesite="strict",
+        secure=settings.environment == "production",
+    )
+
+
+def _refresh_token(data: RefreshRequest | None, cookie: str | None) -> tuple[str, bool]:
+    """The token from the body, else from the cookie (and whether the cookie was used)."""
+    if data is not None and data.refresh_token:
+        return data.refresh_token, False
+    if cookie:
+        return cookie, True
+    raise AuthenticationError("Missing refresh token.")
+
+
 @router.post("/login", response_model=TokenResponse, dependencies=[limited("auth", per="ip")])
-async def login(data: LoginRequest, session: SessionDep, settings: SettingsDep) -> TokenResponse:
-    """Exchange email and password for an access token and a refresh token."""
-    return await AuthService(session, settings).login(data)
+async def login(
+    data: LoginRequest, response: Response, session: SessionDep, settings: SettingsDep
+) -> TokenResponse:
+    """Exchange email and password for an access token and a refresh token (in the response,
+    or with `"session": "cookie"` in an HttpOnly cookie)."""
+    tokens = await AuthService(session, settings).login(data)
+    if data.session == "cookie":
+        _set_refresh_cookie(response, settings, tokens.refresh_token or "")
+        tokens.refresh_token = None
+    return tokens
 
 
 @router.post("/refresh", response_model=TokenResponse, dependencies=[limited("auth", per="ip")])
 async def refresh(
-    data: RefreshRequest, session: SessionDep, settings: SettingsDep
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+    data: RefreshRequest | None = None,
+    cookie: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
 ) -> TokenResponse:
-    """Exchange a refresh token for a new pair. The old refresh token stops working."""
-    return await AuthService(session, settings).refresh(data.refresh_token)
+    """Exchange a refresh token (from the body, or the cookie of a "cookie" session) for a new
+    pair. The old refresh token stops working."""
+    token, from_cookie = _refresh_token(data, cookie)
+    tokens = await AuthService(session, settings).refresh(token)
+    if from_cookie:
+        _set_refresh_cookie(response, settings, tokens.refresh_token or "")
+        tokens.refresh_token = None
+    return tokens
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(data: RefreshRequest, session: SessionDep, settings: SettingsDep) -> None:
-    """End the session this refresh token belongs to."""
-    await AuthService(session, settings).logout(data.refresh_token)
+async def logout(
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+    data: RefreshRequest | None = None,
+    cookie: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
+) -> None:
+    """End the session this refresh token (body or cookie) belongs to, and clear the cookie."""
+    token, _ = _refresh_token(data, cookie)
+    await AuthService(session, settings).logout(token)
+    _clear_refresh_cookie(response, settings)
 
 
 @router.get("/me", response_model=UserResponse)

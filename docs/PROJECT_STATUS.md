@@ -8,8 +8,10 @@ _Last updated: 2026-12-22_
 backend phases are built.** Report:
 [phase-reports/BACKEND_PHASE_20_REPORT.md](phase-reports/BACKEND_PHASE_20_REPORT.md); deployment:
 [DEPLOYMENT.md](DEPLOYMENT.md); review: [FINAL_AUDIT.md](FINAL_AUDIT.md).
-**Next:** the real-model evaluation once the user provides the Anthropic API key (KI-057), a
-hosting choice if the backend should run on a server (a paid decision), and the frontend. Still open from Phases
+**Frontend Phase 1 (Foundation)**: complete (2026-12-23). Report:
+[phase-reports/FRONTEND_PHASE_1_REPORT.md](phase-reports/FRONTEND_PHASE_1_REPORT.md); plan:
+[FRONTEND_ROADMAP.md](FRONTEND_ROADMAP.md). **Next: Frontend Phase 2 (Documents).** Waiting for
+the user: the Anthropic API key (KI-057) and, optionally, a hosting choice (a paid decision). Still open from Phases
 12 to 14: the first real answers and the judged metrics wait for the user's Anthropic API key
 (KNOWN_ISSUES KI-057, KI-066).
 

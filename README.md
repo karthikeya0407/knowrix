@@ -140,8 +140,20 @@ PowerShell.
    uploads wait in the queue; `KNOWRIX_TASK_BACKEND=inline` runs them inside the server instead
    (no retries).
 
-3. Run the tests and checks (the 188 integration tests need the database; without it they are
-   skipped):
+3. Start the browser app (Node.js 22 or newer), in a third terminal from the repository root:
+
+   ```powershell
+   cd frontend
+   npm ci
+   npm run dev
+   ```
+
+   Open http://localhost:5173. The app forwards `/api` to the backend on port 8001 (start it
+   with `--port 8001`, or set `KNOWRIX_API_URL`). Frontend checks: `npm test`, `npm run lint`,
+   `npm run typecheck`; after an API change, `npm run api:types`.
+
+4. Run the backend tests and checks (the 192 integration tests need the database; without it
+   they are skipped):
 
    ```powershell
    uv run python -m pytest -v
