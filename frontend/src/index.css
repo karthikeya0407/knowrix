@@ -69,6 +69,8 @@
     font-size: 1.0625rem;
     line-height: 1.7;
     max-width: 68ch;
+    /* Long unbroken strings (paths, settings, URLs) wrap instead of widening the page. */
+    overflow-wrap: anywhere;
   }
 
   /* The highlighter: the one bold element, used only on quoted document text. The stroke

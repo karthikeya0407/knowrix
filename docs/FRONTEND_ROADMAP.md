@@ -10,7 +10,7 @@ passes. Decision: TECHNICAL_DECISIONS TD-093.
 | # | Phase | Deliverable | Status |
 |---|---|---|---|
 | F1 | Foundation | Toolchain, design system, typed API client, sign-in with an HttpOnly refresh cookie, app shell, documents list, tests and CI | Complete (2026-12-23) |
-| F2 | Documents | Upload with progress, processing status, document detail (versions, text, chunks), new versions, deletion | Not started |
+| F2 | Documents | Upload with progress, processing status, document detail (versions, text, chunks), new versions, deletion | Complete (2026-12-23) |
 | F3 | Ask | Conversations, streamed answers, the evidence margin (every cited passage beside the answer), "not found" answers, history | Not started |
 | F4 | Search | The four retrievers side by side, scores and filters | Not started |
 | F5 | Evaluation and administration | Question sets, runs, comparisons, jobs and dead letters (administrators) | Not started |

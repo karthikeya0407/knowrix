@@ -27,7 +27,7 @@ documentation is updated, a completion report is written, and the phase gate is 
 | 14 | Performance Optimization | Before/after performance report | Not started |
 | 15 | Background Processing & Scalability | Celery-based ingestion and job tracking | Complete (backend Phase 15, 2026-12-22) |
 | 16 | Security & Access Control | Auth, roles, cross-user isolation tests | Partly: auth and roles (backend Phase 3), limits (backend Phase 16); isolation tests in backend Phase 18 |
-| 17 | Frontend | React + TypeScript + Tailwind application | In progress: F1 of 6 complete (2026-12-23), see [FRONTEND_ROADMAP.md](FRONTEND_ROADMAP.md) |
+| 17 | Frontend | React + TypeScript + Tailwind application | In progress: F1 and F2 of 6 complete (2026-12-23), see [FRONTEND_ROADMAP.md](FRONTEND_ROADMAP.md) |
 | 18 | Automated Testing & CI/CD | GitHub Actions with evaluation gates | Not started |
 | 19 | Production Deployment | Deployed, monitored application | Not started |
 | 20 | Final Benchmarking & Documentation | Engineering report and portfolio-ready repository | Not started |

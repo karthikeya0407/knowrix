@@ -45,3 +45,45 @@ export const apiError = (status: number, code: string, message: string, details:
   status,
   json: { error: { code, message, request_id: 'req-123', details } },
 })
+
+type XhrHandler = (request: { url: string; headers: Record<string, string>; body: unknown }) => { status: number; json?: unknown }
+
+/** Replace XMLHttpRequest (used for uploads with progress) with handlers keyed by path. */
+export function fakeUploads(handlers: Record<string, XhrHandler>) {
+  const calls: { url: string; headers: Record<string, string>; body: unknown }[] = []
+  class FakeXhr {
+    status = 0
+    responseText = ''
+    url = ''
+    headers: Record<string, string> = {}
+    upload: { onprogress: ((event: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null }
+    onload: (() => void) | null = null
+    onerror: (() => void) | null = null
+    onabort: (() => void) | null = null
+    open(_method: string, url: string) {
+      this.url = url
+    }
+    setRequestHeader(name: string, value: string) {
+      this.headers[name] = value
+    }
+    abort() {
+      this.onabort?.()
+    }
+    send(body: unknown) {
+      const path = this.url.replace(/^\/api\/v1/, '')
+      calls.push({ url: path, headers: this.headers, body })
+      setTimeout(() => {
+        this.upload.onprogress?.({ lengthComputable: true, loaded: 50, total: 100 })
+        setTimeout(() => {
+          const handler = handlers[path]
+          const result = handler ? handler({ url: path, headers: this.headers, body }) : { status: 404 }
+          this.status = result.status
+          this.responseText = result.json === undefined ? '' : JSON.stringify(result.json)
+          this.onload?.()
+        }, 5)
+      }, 5)
+    }
+  }
+  vi.stubGlobal('XMLHttpRequest', FakeXhr)
+  return { calls }
+}

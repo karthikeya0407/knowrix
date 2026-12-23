@@ -222,6 +222,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   shell, the documents list with upload; 15 frontend tests; a frontend CI job;
   [FRONTEND_ROADMAP.md](FRONTEND_ROADMAP.md).
 
+- 2026-12-23: Frontend Phase 2: uploads with progress (several files, drag and drop, checked
+  before sending), the document page (processing steps, text, search pieces, versions, new
+  versions, "read it again", deletion with confirmation), paging of the documents list; 10 new
+  frontend tests.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

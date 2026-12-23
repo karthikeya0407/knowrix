@@ -49,7 +49,7 @@ describe('signing in', () => {
         return tokens()
       },
       'GET /auth/me': () => (signedInNow ? { status: 200, json: user } : apiError(401, 'authentication_failed', 'No.')),
-      'GET /documents?limit=50&offset=0': () => ({ status: 200, json: { items: [document], total: 1, limit: 50, offset: 0 } }),
+      'GET /documents?limit=25&offset=0': () => ({ status: 200, json: { items: [document], total: 1, limit: 50, offset: 0 } }),
     })
     open('/sign-in')
     await userEvent.type(await screen.findByLabelText('Email'), 'ada@example.com')
@@ -89,16 +89,16 @@ describe('registering', () => {
 
 describe('the documents page', () => {
   it('invites the first upload when there are no documents', async () => {
-    fakeApi({ ...signedIn, 'GET /documents?limit=50&offset=0': () => ({ status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } }) })
+    fakeApi({ ...signedIn, 'GET /documents?limit=25&offset=0': () => ({ status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } }) })
     open('/documents')
     expect(await screen.findByText('Upload your first document')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Upload document' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload documents' })).toBeInTheDocument()
   })
 
   it('lists documents with a status in words, not only colour', async () => {
     fakeApi({
       ...signedIn,
-      'GET /documents?limit=50&offset=0': () => ({
+      'GET /documents?limit=25&offset=0': () => ({
         status: 200,
         json: { items: [document, { ...document, id: 'd2', title: 'Scan', status: 'failed' }], total: 2, limit: 50, offset: 0 },
       }),
@@ -109,24 +109,10 @@ describe('the documents page', () => {
     expect(screen.getByText('2 documents Knowrix can answer from')).toBeInTheDocument()
   })
 
-  it('uploads a chosen file and says it is being read', async () => {
-    const api = fakeApi({
-      ...signedIn,
-      'GET /documents?limit=50&offset=0': () => ({ status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } }),
-      'POST /documents/upload': () => ({ status: 201, json: { ...document, status: 'uploaded', versions: [] } }),
-    })
-    open('/documents')
-    await screen.findByText('Upload your first document')
-    const file = new File(['# Handbook'], 'handbook.md', { type: 'text/markdown' })
-    await userEvent.upload(screen.getByLabelText('Choose a document to upload'), file)
-    expect(await screen.findByRole('status')).toHaveTextContent('Uploaded handbook.pdf.')
-    expect(api.calls.find((c) => c.path === '/documents/upload')?.body).toBeInstanceOf(FormData)
-  })
-
   it('signs out and returns to the sign-in page', async () => {
     const api = fakeApi({
       ...signedIn,
-      'GET /documents?limit=50&offset=0': () => ({ status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } }),
+      'GET /documents?limit=25&offset=0': () => ({ status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } }),
       'POST /auth/logout': () => ({ status: 204 }),
     })
     open('/documents')

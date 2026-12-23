@@ -930,6 +930,26 @@ a backup on every change ("Production image and smoke test").
 | frontend `src/routes/pages.test.tsx` (8) | signed-out visitors sent to sign-in with the example answer; cookie sign-in opens documents; API error message and request ID shown; short password refused before sending; empty documents invite an upload; statuses in words; upload; sign-out | ✅ |
 | backend `integration/test_auth.py` (+4) | cookie session: no token in the body, cookie attributes, rotation, replay refused, logout clears; refresh without any token refused; body sessions unchanged; `Secure` in production | ✅ |
 
+## Frontend Phase 2 results
+
+| Run | Result |
+|---|---|
+| 2026-12-23, frontend tests | **25 passed** (10 new) |
+| 2026-12-23, ESLint, types, build | clean; 119 kB compressed script |
+| 2026-12-23, in the browser against the real API | a 16 KB Markdown document uploaded with progress, followed from "Reading…" to "Ready", its text (headings, serif passages) and 16 search pieces shown, deleted through the confirmation dialog, back on the list with "Deleted" |
+
+Found and fixed in the browser check: long unbroken strings in document text (paths, setting
+names) widened the page beyond the window, and opening the dialog then scrolled it sideways
+(passages now wrap long words); search pieces kept the source file's line breaks inside
+sentences (now shown as paragraphs); 2 KB was written "2.0 KB" (found by a test).
+
+### New tests (`src/routes/documents.test.tsx`)
+
+| Checks | Result |
+|---|---|
+| several files uploaded one after another with progress; an unsupported file refused at once; a file over 25 MB refused before sending; the API's reason shown for a refused upload; an upload with an expired token refreshes once and retries | ✅ |
+| the document page opens from the list; text with headings, serif passages and page markers; tabs with arrow keys; search pieces and versions; processing followed step by step until the text appears; a failure explained and read again; a new version uploaded; deletion asks first, can be cancelled, returns to the list; a missing document explained | ✅ |
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),
