@@ -80,7 +80,7 @@ preview), CHANGELOG, README, PROJECT_STATUS, this report.
 
 - **Citations and structured output cannot be combined** (the API refuses it). Answers use the
   Citations API, whose citations are structured and guaranteed to point into the documents, and
-  Knowrix validates them again; the response itself is a validated model.
+  Nexora validates them again; the response itself is a validated model.
 - **A streamed response outlives the request's database session** (TD-078). The streaming path
   saves with a session of its own.
 - **Missing credentials surfaced as a plain `TypeError`** from the SDK, which would have been a

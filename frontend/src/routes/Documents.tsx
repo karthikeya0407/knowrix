@@ -67,7 +67,7 @@ export function Documents() {
           </h1>
           {documents.isSuccess && total > 0 && (
             <p className="text-graphite">
-              {total === 1 ? 'One document' : `${total} documents`} Knowrix can answer from
+              {total === 1 ? 'One document' : `${total} documents`} Nexora can answer from
             </p>
           )}
         </div>
@@ -110,7 +110,7 @@ export function Documents() {
           <p className="text-lg font-bold">Upload your first document</p>
           <p className="mt-1 max-w-[60ch] text-graphite">
             PDF, Word, Markdown, HTML or plain text, up to 25 MB each. Drop them here or use the
-            button. Once Knowrix has read a document, you can ask questions and every answer will
+            button. Once Nexora has read a document, you can ask questions and every answer will
             show the passage it came from.
           </p>
         </div>

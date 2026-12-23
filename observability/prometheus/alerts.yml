@@ -3,20 +3,20 @@
 groups:
   - name: knowrix
     rules:
-      - alert: KnowrixApiSilent
+      - alert: NexoraApiSilent
         expr: absent_over_time(knowrix_dependency_up{service_name="knowrix-api"}[2m])
         labels: {severity: critical}
         annotations:
           summary: No metrics from the API for 2 minutes (stopped, or not exporting).
 
-      - alert: KnowrixDependencyDown
+      - alert: NexoraDependencyDown
         expr: knowrix_dependency_up == 0
         for: 1m
         labels: {severity: critical}
         annotations:
           summary: "{{ $labels.dependency }} fails its health check."
 
-      - alert: KnowrixHighErrorRate
+      - alert: NexoraHighErrorRate
         expr: |
           sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
             / sum(rate(http_server_request_duration_seconds_count[5m])) > 0.05
@@ -25,7 +25,7 @@ groups:
         annotations:
           summary: More than 5% of requests fail with a server error.
 
-      - alert: KnowrixSlowRequests
+      - alert: NexoraSlowRequests
         expr: |
           histogram_quantile(0.95,
             sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket[5m]))) > 5
@@ -34,27 +34,27 @@ groups:
         annotations:
           summary: "p95 latency of {{ $labels.http_route }} is above 5 s."
 
-      - alert: KnowrixDeadLetters
+      - alert: NexoraDeadLetters
         expr: max(knowrix_jobs_dead_letters) > 0
         for: 1m
         labels: {severity: warning}
         annotations:
           summary: Jobs were given up on after their last try (GET /api/v1/jobs?dead_letters=true).
 
-      - alert: KnowrixWorkerSilent
+      - alert: NexoraWorkerSilent
         expr: absent_over_time(knowrix_worker_up[3m]) and on() (max(knowrix_jobs_waiting) > 0)
         labels: {severity: critical}
         annotations:
           summary: Jobs are waiting but no worker has reported for 3 minutes.
 
-      - alert: KnowrixQueueBacklog
+      - alert: NexoraQueueBacklog
         expr: sum(knowrix_queue_length) > 50
         for: 10m
         labels: {severity: warning}
         annotations:
           summary: More than 50 messages have been waiting in the queues for 10 minutes.
 
-      - alert: KnowrixSpendingHigh
+      - alert: NexoraSpendingHigh
         expr: sum(increase(knowrix_llm_cost_usd_total[1h])) > 5
         labels: {severity: warning}
         annotations:

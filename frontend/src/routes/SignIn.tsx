@@ -67,7 +67,7 @@ export function SignIn() {
         </Button>
       </form>
       <p className="text-graphite">
-        New to Knowrix?{' '}
+        New to Nexora?{' '}
         <Link to="/register" className="font-bold text-ink underline underline-offset-4">
           Create an account
         </Link>

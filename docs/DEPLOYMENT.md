@@ -1,6 +1,6 @@
 # Deployment Guide
 
-How to run the Knowrix backend in production, keep it backed up, update it and roll it back
+How to run the Nexora backend in production, keep it backed up, update it and roll it back
 (Backend Phase 20, TD-092). Everything here was run and checked on 2026-12-23; the results are
 in [phase-reports/BACKEND_PHASE_20_REPORT.md](phase-reports/BACKEND_PHASE_20_REPORT.md).
 
@@ -221,7 +221,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.production --profile o
 In `.env.production` set `PROD_TRACING_EXPORTER=otlp` and
 `PROD_METRICS_OTLP_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics`. Then on the
 server: Grafana `http://127.0.0.1:3001` (user `admin`, password `PROD_GRAFANA_ADMIN_PASSWORD`, the
-"Knowrix overview" dashboard), Prometheus and its alerts `http://127.0.0.1:9091/alerts`, Jaeger
+"Nexora overview" dashboard), Prometheus and its alerts `http://127.0.0.1:9091/alerts`, Jaeger
 traces `http://127.0.0.1:16687`. All three listen only on the server itself; reach them through
 an SSH tunnel (`ssh -L 3001:127.0.0.1:3001 server`). Alerts (observability/prometheus/alerts.yml): API down, error rate, slow
 answers, a dependency down, dead-lettered jobs, the queue backing up, spending.

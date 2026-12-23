@@ -82,4 +82,4 @@ uv run python -m experiments.evaluation_benchmark <folder>/docs evaluation/datas
 ## Not measured yet
 
 Real answers, their citations and the judged metrics (with the API key, KI-057 and KI-066);
-documents other than Knowrix's own, and questions written by someone else (KI-062, KI-070).
+documents other than Nexora's own, and questions written by someone else (KI-062, KI-070).

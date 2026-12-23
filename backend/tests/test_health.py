@@ -16,7 +16,7 @@ def test_liveness_returns_service_details(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
-        "service": "Knowrix",
+        "service": "Nexora",
         "version": "0.1.0",
         "environment": "test",
         "commit": None,

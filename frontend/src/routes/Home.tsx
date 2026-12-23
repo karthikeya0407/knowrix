@@ -42,7 +42,7 @@ export function Home() {
         </h1>
         {documents.isSuccess && items.length === 0 ? (
           <p className="text-graphite">
-            Knowrix answers from your documents.{' '}
+            Nexora answers from your documents.{' '}
             <Link to="/documents" className="font-bold text-ink underline underline-offset-4">
               Upload your first document
             </Link>{' '}

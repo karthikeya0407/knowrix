@@ -8,7 +8,7 @@ export const MAX_BYTES = 25 * 1024 * 1024
 export function fileProblem(file: File): string | null {
   const name = file.name.toLowerCase()
   if (!EXTENSIONS.some((extension) => name.endsWith(extension))) {
-    return 'Knowrix reads PDF, Word (.docx), Markdown, HTML and plain text files.'
+    return 'Nexora reads PDF, Word (.docx), Markdown, HTML and plain text files.'
   }
   if (file.size > MAX_BYTES) return `The file is ${formatBytes(file.size)}; the limit is 25 MB.`
   if (file.size === 0) return 'The file is empty.'

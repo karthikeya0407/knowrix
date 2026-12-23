@@ -151,7 +151,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     }
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
-    throw new ApiError(0, 'network_error', 'Knowrix cannot be reached. Check your connection.')
+    throw new ApiError(0, 'network_error', 'Nexora cannot be reached. Check your connection.')
   }
   if (!response.ok) throw await toError(response)
   if (response.status === 204) return undefined as T
@@ -179,7 +179,7 @@ export async function upload<T>(
       }
       xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText })
       xhr.onerror = () =>
-        reject(new ApiError(0, 'network_error', 'Knowrix cannot be reached. Check your connection.'))
+        reject(new ApiError(0, 'network_error', 'Nexora cannot be reached. Check your connection.'))
       xhr.onabort = () => reject(new DOMException('The upload was cancelled.', 'AbortError'))
       signal?.addEventListener('abort', () => xhr.abort(), { once: true })
       xhr.send(form)
@@ -233,7 +233,7 @@ export async function streamEvents(
     }
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
-    throw new ApiError(0, 'network_error', 'Knowrix cannot be reached. Check your connection.')
+    throw new ApiError(0, 'network_error', 'Nexora cannot be reached. Check your connection.')
   }
   if (!response.ok) throw await toError(response)
   if (!response.body) throw new ApiError(0, 'unexpected_response', 'The answer could not be read.')

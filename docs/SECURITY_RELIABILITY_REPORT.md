@@ -47,7 +47,7 @@
 | F3 | 500 responses had no `X-Request-ID` (KI-007) | Low | the 500 handler adds the request and trace IDs |
 | F4 | No security headers | Low (an API; matters once a browser frontend exists) | `nosniff`, `X-Frame-Options: DENY`, `no-referrer`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`, and `Content-Security-Policy: default-src 'none'` except on `/docs`; on 500s too |
 | F5 | Celery's message format was JSON by default only | Informational | `task_serializer` and `accept_content` pinned to JSON |
-| F6 | `pip-audit`: Pillow 13.0.0, CVE-2026-137940 (ImageMath integer division crash with a crafted TIFF); no fixed release yet | Low here | not reachable: Knowrix never calls ImageMath and refuses image uploads; Pillow is only a dependency of pdfplumber and fastembed. Upgrade when a fix is released (KI-084) |
+| F6 | `pip-audit`: Pillow 13.0.0, CVE-2026-137940 (ImageMath integer division crash with a crafted TIFF); no fixed release yet | Low here | not reachable: Nexora never calls ImageMath and refuses image uploads; Pillow is only a dependency of pdfplumber and fastembed. Upgrade when a fix is released (KI-084) |
 
 Ruff's security rules report nothing; the secret scan has found no secret in any commit.
 

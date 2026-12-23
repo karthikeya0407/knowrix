@@ -1,4 +1,4 @@
-# Local development services for Knowrix.
+# Local development services for Nexora.
 # Start:  docker compose up -d      Stop:  docker compose down
 # Values like ${POSTGRES_PASSWORD} come from the .env file next to this file (never committed).
 name: knowrix

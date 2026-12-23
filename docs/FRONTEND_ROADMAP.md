@@ -1,6 +1,6 @@
 # Frontend Roadmap
 
-The browser app for Knowrix (ROADMAP.md Phase 17: React, TypeScript, Tailwind; chat, documents
+The browser app for Nexora (ROADMAP.md Phase 17: React, TypeScript, Tailwind; chat, documents
 and evaluation views). Built after the 20 backend phases, by Claude, phase by phase like the
 backend: each phase is tested, documented, reviewed in a pull request and merged only when CI
 passes. Decision: TECHNICAL_DECISIONS TD-093.
@@ -30,7 +30,7 @@ passes. Decision: TECHNICAL_DECISIONS TD-093.
 
 The interface speaks in a clear sans-serif; **your documents speak in a serif**, and every
 passage quoted from a document is marked like a highlighter on paper. Whatever is on screen,
-you can tell at a glance what Knowrix says and what your documents say. The highlighter mark
+you can tell at a glance what Nexora says and what your documents say. The highlighter mark
 is the one bold element; everything around it stays quiet.
 
 ### Colour
@@ -64,7 +64,7 @@ Both fonts are installed as packages and served with the app: no request goes to
 
 ```
 ┌──────────┬──────────────────────────────────────────────┐
-│ Knowrix  │  Documents                                   │
+│ Nexora  │  Documents                                   │
 │          │                                              │
 │ Ask      │  page content, left-aligned, max 72rem       │
 │ Documents│                                              │
@@ -80,7 +80,7 @@ its phase is built. Content is left-aligned. Areas are separated by background (
 and hairlines, not by shadows or rounded cards. Radius: 4 px on controls, none on sheets of
 document text.
 
-Sign-in opens with the most characteristic thing in Knowrix: a real-looking answer with its
+Sign-in opens with the most characteristic thing in Nexora: a real-looking answer with its
 highlighted source passage beside it, next to the form.
 
 ### Checked against generic defaults

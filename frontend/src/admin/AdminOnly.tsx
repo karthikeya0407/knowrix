@@ -10,7 +10,7 @@ export function AdminOnly({ children }: { children: ReactNode }) {
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold">This page is for administrators</h1>
         <p className="max-w-[60ch] text-graphite">
-          Ask an administrator of this Knowrix to give your account the administrator role if you
+          Ask an administrator of this Nexora to give your account the administrator role if you
           need it.
         </p>
       </div>

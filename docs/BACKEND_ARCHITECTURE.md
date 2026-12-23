@@ -298,7 +298,7 @@ Every log line written during the request carries the same `request_id`, because
 - **Connections are lazy:** creating the engine does not connect. The first query opens a
   pooled connection, so the app starts even while the database is down (readiness then
   reports 503 until it is back).
-- **`lifespan` startup:** logs "Starting Knowrix" with version and environment, then marks
+- **`lifespan` startup:** logs "Starting Nexora" with version and environment, then marks
   ingestion jobs interrupted by the last stop as failed (at most 10 s; skipped for a fake
   database; a database error only logs a warning, TD-056).
 - **`lifespan` shutdown:** closes the database's connection pool and logs "Shutting down".
@@ -781,7 +781,7 @@ environment variables, `.env`, then defaults. Invalid values stop the app at sta
 
 | Format | Use | Example |
 |---|---|---|
-| `console` | Local development | `2026-12-02 14:24:28,729 INFO [-] knowrix: Starting Knowrix` |
+| `console` | Local development | `2026-12-02 14:24:28,729 INFO [-] knowrix: Starting Nexora` |
 | `json` | Production; one JSON object per line | `{"timestamp": "...", "level": "INFO", "logger": "knowrix.access", "message": "GET /api/v1/health 200", "request_id": "...", "status_code": 200, "duration_ms": 0.3}` |
 
 - Since Phase 17 every line also has `trace_id` and `span_id` (or `-` outside a trace), so a

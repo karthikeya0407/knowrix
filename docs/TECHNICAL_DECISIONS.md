@@ -97,6 +97,7 @@ only with a new entry that explains the reason and the migration impact.
 - **Previous name:** `rag-platform`. GitHub redirects the old repository URL to the new one.
 - **Reason:** A distinct product name for the portfolio, chosen while the project was small,
   so the rename touched only a few files.
+- **Superseded by:** TD-095 (renamed Nexora).
 
 ## TD-013: Backend-first development track
 
@@ -1367,7 +1368,7 @@ only with a new entry that explains the reason and the migration impact.
   (`KNOWRIX_TRACING_EXPORTER`, default `none`).
 - **Decision (metrics):** OpenTelemetry metrics, with the stable HTTP conventions
   (`http.server.request.duration`), GenAI metrics (`gen_ai.client.operation.duration`,
-  `gen_ai.client.token.usage`) and Knowrix's own (`knowrix.step.duration`,
+  `gen_ai.client.token.usage`) and Nexora's own (`knowrix.step.duration`,
   `knowrix.llm.cost_usd`, `knowrix.answers`, `knowrix.cache.requests`,
   `knowrix.rate_limit.rejections`, `knowrix.jobs`, `knowrix.errors`, and gauges for dependency
   health, waiting jobs, dead letters, queue lengths and workers). Served at `GET /metrics`
@@ -1541,6 +1542,21 @@ only with a new entry that explains the reason and the migration impact.
   through Python); a separate domain for the app (CORS, and the session cookie could not be
   `SameSite=Strict`); Cypress (Playwright has an official image and runs headless Chromium in CI
   with one command).
+
+## TD-095: Renamed Nexora; technical names keep "knowrix"
+
+- **Date:** 2026-12-23
+- **Decision:** The product is named **Nexora**: in the app, its page titles, the API title,
+  the documentation, the alerts and the dashboards. The GitHub repository becomes
+  `karthikeya0407/nexora` (GitHub redirects the old address). Technical names keep `knowrix`:
+  settings (`KNOWRIX_…`), databases and roles (`knowrix`, `knowrix_app`), Docker images,
+  containers and the Compose project, the session cookie (`knowrix_refresh`), the reranker's
+  model folder, and the benchmark's datasets and experiment log.
+- **Reason:** The owner's choice of name. Renaming what people see costs one change; renaming
+  the technical names would also need every `.env` file and database converted and every
+  signed-in user signed out, for no visible difference. The benchmark keeps its records as
+  they were measured.
+- **Alternatives:** renaming everything (above); keeping Knowrix.
 
 ## Pending decisions
 

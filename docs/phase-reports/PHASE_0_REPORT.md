@@ -18,7 +18,7 @@ project-management documents, and a documented architecture overview.
 | PowerShell 7 default shell | `$PSVersionTable.PSVersion` = 7.7.0; execution policy RemoteSigned |
 | Python 3.12 pinned | `.python-version` = 3.12; `uv run python --version` = 3.12.10 |
 | Git configured | Default branch `main`; commits use the GitHub noreply address |
-| Repository on GitHub | Public: https://github.com/karthikeya0407/knowrix (renamed from `rag-platform` after Phase 0); local `main` in sync |
+| Repository on GitHub | Public: https://github.com/karthikeya0407/nexora (renamed from `rag-platform` after Phase 0); local `main` in sync |
 | Repository hygiene | `.gitignore` (secrets, caches), `.gitattributes` (LF in repo, verified `i/lf`) |
 | Editor configuration | `.vscode/settings.json` (LF, Ruff format on save); workspace trusted |
 | Documentation | README + 8 documents in `docs/` |

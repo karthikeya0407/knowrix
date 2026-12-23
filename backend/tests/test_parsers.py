@@ -34,7 +34,7 @@ def _report_pdf() -> bytes:
         if number == 1:
             items += [
                 Text("Introduction", 72, 700, size=18),
-                Text("Knowrix reads docu-", 72, 670),
+                Text("Nexora reads docu-", 72, 670),
                 Text("ments and answers questions.", 72, 654),
                 Text("A second paragraph starts here.", 72, 620),
                 Grid([["Name", "Score"], ["Ada", "91"], ["Alan", "87"]], y=560),
@@ -57,7 +57,7 @@ def _kinds_and_texts(data: bytes, content_type: str) -> list[tuple[str, str]]:
 def test_pdf_text_is_read_in_order_with_headings_paragraphs_and_tables() -> None:
     assert _kinds_and_texts(_report_pdf(), PDF) == [
         ("heading", "Introduction"),
-        ("paragraph", "Knowrix reads documents and answers questions."),
+        ("paragraph", "Nexora reads documents and answers questions."),
         ("paragraph", "A second paragraph starts here."),
         ("table", "Name | Score\nAda | 91\nAlan | 87"),
         ("paragraph", "Text below the table."),

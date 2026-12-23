@@ -31,7 +31,7 @@ RUN /app/.venv/bin/python -m app.prefetch --verify
 FROM ${PYTHON_IMAGE} AS runtime
 ARG GIT_COMMIT=""
 LABEL org.opencontainers.image.title="knowrix-backend" \
-      org.opencontainers.image.source="https://github.com/karthikeya0407/knowrix" \
+      org.opencontainers.image.source="https://github.com/karthikeya0407/nexora" \
       org.opencontainers.image.revision="${GIT_COMMIT}"
 # A user without a login shell or home; the code and models belong to root, so they cannot be
 # changed by the running process. Only /data/uploads is writable.

@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { SpecimenAnswer } from '../components/SpecimenAnswer'
 import { Wordmark } from '../components/ui'
 
-/** The public home page: what Knowrix is, shown with a real-looking answer, then how it works,
+/** The public home page: what Nexora is, shown with a real-looking answer, then how it works,
  * what it does when your documents are silent, and what happens to your documents. */
 export function Landing() {
   return (
@@ -27,7 +27,7 @@ export function Landing() {
               Answers you can check.
             </h1>
             <p className="text-lg text-graphite">
-              Upload your documents and ask questions in your own words. Knowrix answers only from
+              Upload your documents and ask questions in your own words. Nexora answers only from
               what they say, shows the passage behind every statement, and tells you when they do
               not say.
             </p>
@@ -52,11 +52,11 @@ export function Landing() {
             </h2>
             <ol className="mt-8 grid gap-10 md:grid-cols-3 md:gap-0">
               <Step n={1} title="Upload">
-                PDF, Word, Markdown, HTML or plain text, up to 25 MB each. Knowrix reads the text,
+                PDF, Word, Markdown, HTML or plain text, up to 25 MB each. Nexora reads the text,
                 remembers each page and section, and prepares it for questions.
               </Step>
               <Step n={2} title="Ask">
-                Ask the way you would ask a colleague. Knowrix finds the passages that matter, by
+                Ask the way you would ask a colleague. Nexora finds the passages that matter, by
                 meaning and by exact words, and writes the answer from them alone.
               </Step>
               <Step n={3} title="Check">
@@ -73,7 +73,7 @@ export function Landing() {
               When your documents do not say
             </h2>
             <p className="max-w-[52ch] text-graphite">
-              If the passages Knowrix finds do not support an answer, it says so and tells you why,
+              If the passages Nexora finds do not support an answer, it says so and tells you why,
               instead of filling the gap with something that sounds right. Answers that are only
               partly supported say which part is not.
             </p>
@@ -96,7 +96,7 @@ export function Landing() {
               <li>Each account sees only its own documents, searches and conversations.</li>
               <li>To write an answer, only the passages it needs are sent to Claude, Anthropic’s model.</li>
               <li>Your sign-in is kept where the web page’s own code cannot read it.</li>
-              <li>Knowrix runs on your own server; its code is open on GitHub.</li>
+              <li>Nexora runs on your own server; its code is open on GitHub.</li>
             </ul>
           </div>
         </section>
@@ -105,7 +105,7 @@ export function Landing() {
       <footer className="border-t border-rule">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-6 text-sm text-graphite">
           <Wordmark className="text-base" />
-          <a href="https://github.com/karthikeya0407/knowrix" className="underline underline-offset-4 hover:text-ink">
+          <a href="https://github.com/karthikeya0407/nexora" className="underline underline-offset-4 hover:text-ink">
             Source code on GitHub
           </a>
         </div>

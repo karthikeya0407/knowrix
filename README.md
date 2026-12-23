@@ -1,15 +1,18 @@
-# Knowrix
+# Nexora
 
-**Answers you can check.** Knowrix answers questions from your own documents and shows, beside
+**Answers you can check.** Nexora answers questions from your own documents and shows, beside
 every statement, the passage it came from, with the quoted words highlighted. When your
 documents do not say, it tells you instead of guessing.
 
 ![The public home page: an example answer with its highlighted source passages](docs/images/home-public.png)
 
-[CI](https://github.com/karthikeya0407/knowrix/actions/workflows/ci.yml) ·
+[CI](https://github.com/karthikeya0407/nexora/actions/workflows/ci.yml) ·
 [Engineering report](docs/ENGINEERING_REPORT.md) ·
 [Deployment guide](docs/DEPLOYMENT.md) ·
 [Security review](docs/FINAL_AUDIT.md)
+
+Nexora was called **Knowrix** until December 2026. Settings, databases and containers still use
+`knowrix` names (TD-095).
 
 ## What it does
 
@@ -26,7 +29,7 @@ documents do not say, it tells you instead of guessing.
 | Ask: "not found" drawn as an absence, with the reason | Search: four ways of searching, side by side |
 |---|---|
 | ![Ask page with a question the documents do not answer](docs/images/ask-not-found.png) | ![Search comparing best match and meaning, the same passage outlined in both](docs/images/search-compare.png) |
-| **A document**: the text as Knowrix read it, in the documents' own serif | **Home**: ask straight away, recent conversations, document status |
+| **A document**: the text as Nexora read it, in the documents' own serif | **Home**: ask straight away, recent conversations, document status |
 | ![Document page with headings and passages](docs/images/document.png) | ![Signed-in home page](docs/images/home-signed-in.png) |
 
 ## Results

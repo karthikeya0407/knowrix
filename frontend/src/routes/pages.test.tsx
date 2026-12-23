@@ -85,7 +85,7 @@ describe('the documents page', () => {
     open('/documents')
     expect(await screen.findByText('Ready')).toBeInTheDocument()
     expect(screen.getByText('Could not be read')).toBeInTheDocument()
-    expect(screen.getByText('2 documents Knowrix can answer from')).toBeInTheDocument()
+    expect(screen.getByText('2 documents Nexora can answer from')).toBeInTheDocument()
   })
 
   it('signs out and returns to the sign-in page', async () => {

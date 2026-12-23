@@ -23,7 +23,7 @@ function open(path: string) {
 beforeEach(() => setAccessToken(null))
 
 describe('the public home page', () => {
-  it('explains Knowrix to visitors and offers sign-up and sign-in', async () => {
+  it('explains Nexora to visitors and offers sign-up and sign-in', async () => {
     fakeApi({ 'POST /auth/refresh': () => apiError(401, 'authentication_failed', 'Missing refresh token.') })
     open('/')
     expect(await screen.findByRole('heading', { name: 'Answers you can check.', level: 1 })).toBeInTheDocument()
