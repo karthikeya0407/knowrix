@@ -263,6 +263,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   formatted by hand (résumés) are split into sections; a heading at the very end joins the
   section before instead of becoming an empty piece (KI-099).
 
+- 2026-12-23: PDFs: short all-bold or all-capital lines in the body font are headings too
+  (KI-099). The stand-in model (no API key) quotes the sentence that best matches the question
+  instead of the first one, and skips fragments such as an initial. The key script saves a
+  production key with `-Production`.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

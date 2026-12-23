@@ -76,7 +76,9 @@ Docker Desktop), from the repository root:
    for the database owner, the app's database role, Redis, the token-signing key and Grafana.
    It never prints them. Then edit two lines in `.env.production`:
    - `PROD_CORS_ORIGINS`: the frontend's address, for example `["https://knowrix.example.com"]`.
-   - `PROD_ANTHROPIC_API_KEY`: your key, typed into the file yourself. Without it everything
+   - `PROD_ANTHROPIC_API_KEY`: your key, saved without showing it by
+     `pwsh -NoProfile -File backend\scripts\set_anthropic_key.ps1 -Production` (or typed into
+     the file yourself). Without it everything
      works except answers, which return 503 `service_unavailable`.
 2. **Build and start** (about 2 minutes the first time):
    ```

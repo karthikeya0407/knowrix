@@ -4,6 +4,7 @@ not available yet), never guessed."""
 
 import io
 import logging
+import re
 import statistics
 from dataclasses import dataclass
 from typing import Any
@@ -50,6 +51,8 @@ class _Line:
     bottom: float
     size: float
     in_margin: bool
+    # Every letter in a bold font (by the font's name, e.g. "Calibri-Bold").
+    bold: bool = False
 
 
 @dataclass
@@ -103,6 +106,11 @@ def _read_page(page: Page) -> tuple[list[_Line], list[_Table]]:
         if not text:
             continue
         sizes = [char["size"] for char in raw.get("chars", []) if char.get("size")]
+        fonts = [
+            str(char.get("fontname", ""))
+            for char in raw.get("chars", [])
+            if str(char.get("text", "")).strip()
+        ]
         lines.append(
             _Line(
                 text=text,
@@ -110,6 +118,7 @@ def _read_page(page: Page) -> tuple[list[_Line], list[_Table]]:
                 bottom=float(raw["bottom"]),
                 size=statistics.median(sizes) if sizes else 0.0,
                 in_margin=raw["top"] < margin or raw["bottom"] > float(page.height) - margin,
+                bold=bool(fonts) and all(_BOLD.search(font) for font in fonts),
             )
         )
     table_rows = []
@@ -185,11 +194,31 @@ def _build(
 
 
 def _is_heading(line: _Line, body_size: float) -> bool:
-    return (
+    bigger = (
         body_size > 0
         and line.size >= body_size * HEADING_SIZE_RATIO
         and len(line.text) <= MAX_HEADING_LENGTH
     )
+    return bigger or _looks_like_heading(line, body_size)
+
+
+# Headings typed in the body font (common in résumés): a short line that is all bold or ALL
+# CAPITALS and not a sentence, as for Word files (KNOWN_ISSUES KI-099).
+_BOLD = re.compile(r"bold|black|heavy|semibold", re.IGNORECASE)
+MAX_TYPED_HEADING_WORDS = 10
+MAX_TYPED_HEADING_CHARACTERS = 80
+
+
+def _looks_like_heading(line: _Line, body_size: float) -> bool:
+    text = line.text
+    if len(text) > MAX_TYPED_HEADING_CHARACTERS or len(text.split()) > MAX_TYPED_HEADING_WORDS:
+        return False
+    if text.endswith((".", "!", "?", ";", ",")) or (body_size and line.size < body_size * 0.95):
+        return False
+    letters = [c for c in text if c.isalpha()]
+    if len(letters) < 3:
+        return False
+    return line.bold or all(c.isupper() for c in letters)
 
 
 def _starts_new_paragraph(previous: _Line, line: _Line) -> bool:
