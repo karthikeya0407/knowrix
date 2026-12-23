@@ -131,17 +131,14 @@ function place(citation: Citation): string {
   return parts.join(', ')
 }
 
-/** The passage with the quote marked; just the quote when the passage is not stored. */
+/** The passage with the quote marked; just the quote when the passage is not stored. The
+ * quote and the passage may differ in spaces and line breaks, so whitespace is matched loosely. */
 export function highlighted(citation: Citation): ReactNode {
   const passage = citation.passage
   const quote = citation.quote.trim()
   if (!passage) return <mark>{quote}</mark>
-  let start = passage.indexOf(quote)
-  if (start === -1 && citation.start_char !== null && citation.end_char !== null) {
-    const slice = passage.slice(citation.start_char, citation.end_char)
-    if (slice.trim()) start = passage.indexOf(slice.trim())
-  }
-  if (start === -1) {
+  const found = findLoosely(passage, quote)
+  if (!found) {
     return (
       <>
         <mark>{quote}</mark>
@@ -149,13 +146,23 @@ export function highlighted(citation: Citation): ReactNode {
       </>
     )
   }
+  const [start, end] = found
   return (
     <>
       {passage.slice(0, start)}
-      <mark>{passage.slice(start, start + quote.length)}</mark>
-      {passage.slice(start + quote.length)}
+      <mark>{passage.slice(start, end)}</mark>
+      {passage.slice(end)}
     </>
   )
+}
+
+/** Where `quote` occurs in `text` if runs of whitespace may differ: [start, end) or null. */
+export function findLoosely(text: string, quote: string): [number, number] | null {
+  const words = quote.split(/\s+/).filter(Boolean)
+  if (words.length === 0) return null
+  const pattern = new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'))
+  const match = pattern.exec(text)
+  return match ? [match.index, match.index + match[0].length] : null
 }
 
 const ABSTAINED: Record<Abstention['reason'], string> = {
