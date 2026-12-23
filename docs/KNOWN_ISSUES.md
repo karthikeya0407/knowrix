@@ -946,6 +946,15 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 - **Detail:** on opening the app, it asks `/auth/refresh` whether a cookie session exists; with
   none, the API answers 401 and browsers log it in the console. It is expected and harmless.
 
+### KI-094: Markdown code blocks lose their line breaks
+
+- **Status:** Open (backend ingestion; seen in Frontend Phase 2)
+- **Detail:** the Markdown reader joins the lines of a fenced code block into one paragraph, so a
+  diagram or a command list in a Markdown document reads as one long line in the document's text
+  and its search pieces. Prose is unaffected. Related: KI-031.
+- **Fix:** keep fenced code blocks as their own block kind with their line breaks (a backend
+  change with a migration of the block kinds, and re-processing of Markdown documents).
+
 ## Bugs
 
 None open.

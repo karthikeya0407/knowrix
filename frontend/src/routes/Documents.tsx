@@ -1,44 +1,65 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import type { DragEvent } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 
-import { listDocuments, uploadDocument } from '../api/endpoints'
-import type { Document, DocumentStatus } from '../api/endpoints'
+import { listDocuments } from '../api/endpoints'
+import type { Document } from '../api/endpoints'
 import { Button, ErrorNote } from '../components/ui'
+import { ACCEPT, dates } from '../documents/files'
+import { STATUS, inProgress } from '../documents/status'
+import { UploadList, useUploads } from '../documents/uploads'
 
-const ACCEPT = '.pdf,.docx,.txt,.md,.markdown,.html,.htm'
-const PAGE = 50
-
-const STATUS: Record<DocumentStatus, { label: string; tone: string }> = {
-  uploaded: { label: 'Waiting', tone: 'text-graphite' },
-  processing: { label: 'Reading…', tone: 'text-graphite' },
-  ready: { label: 'Ready', tone: 'text-proof' },
-  failed: { label: 'Could not be read', tone: 'text-pencil' },
-}
-
-const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const PAGE = 25
 
 export function Documents() {
-  const queries = useQueryClient()
+  const [params, setParams] = useSearchParams()
+  const page = Math.max(1, Number(params.get('page')) || 1)
   const picker = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
+  const { uploads, add, clearFinished } = useUploads()
+  const deleted = (useLocation().state as { deleted?: string } | null)?.deleted
+
   const documents = useQuery({
-    queryKey: ['documents'],
-    queryFn: () => listDocuments(PAGE),
+    queryKey: ['documents', page],
+    queryFn: () => listDocuments(PAGE, (page - 1) * PAGE),
+    placeholderData: (previous) => previous,
     // While something is being read, check again every two seconds.
     refetchInterval: (query) =>
-      query.state.data?.items.some((d) => d.status === 'uploaded' || d.status === 'processing')
-        ? 2000
-        : false,
-  })
-  const upload = useMutation({
-    mutationFn: uploadDocument,
-    onSuccess: () => queries.invalidateQueries({ queryKey: ['documents'] }),
+      query.state.data?.items.some((d) => inProgress(d.status)) ? 2000 : false,
   })
 
   const items = documents.data?.items ?? []
   const total = documents.data?.total ?? 0
+  const pages = Math.max(1, Math.ceil(total / PAGE))
+
+  function onDrop(event: DragEvent) {
+    event.preventDefault()
+    setDragging(false)
+    if (event.dataTransfer.files.length > 0) add(event.dataTransfer.files)
+  }
 
   return (
-    <section aria-labelledby="documents-title" className="flex flex-col gap-6">
+    <section
+      aria-labelledby="documents-title"
+      className="relative flex flex-col gap-6"
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes('Files')) {
+          event.preventDefault()
+          setDragging(true)
+        }
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+      }}
+      onDrop={onDrop}
+    >
+      {dragging && (
+        <div className="pointer-events-none absolute -inset-4 z-10 flex items-center justify-center border-2 border-dashed border-ink bg-paper/90">
+          <p className="text-lg font-bold">Drop files to upload them</p>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 id="documents-title" className="text-2xl font-bold">
@@ -50,32 +71,32 @@ export function Documents() {
             </p>
           )}
         </div>
-        <div>
+        <div className="flex items-center gap-4">
+          <p className="hidden text-sm text-graphite sm:block">or drop files here</p>
           <input
             ref={picker}
             type="file"
             accept={ACCEPT}
+            multiple
             className="sr-only"
-            aria-label="Choose a document to upload"
+            aria-label="Choose documents to upload"
             tabIndex={-1}
             onChange={(event) => {
-              const file = event.target.files?.[0]
-              if (file) upload.mutate(file)
+              if (event.target.files) add(event.target.files)
               event.target.value = ''
             }}
           />
-          <Button onClick={() => picker.current?.click()} busy={upload.isPending}>
-            {upload.isPending ? 'Uploading…' : 'Upload document'}
-          </Button>
+          <Button onClick={() => picker.current?.click()}>Upload documents</Button>
         </div>
       </div>
 
-      <ErrorNote error={upload.error} />
-      {upload.isSuccess && !upload.isPending && (
-        <p role="status" className="text-proof">
-          Uploaded {upload.data.original_filename}.
+      {deleted && (
+        <p role="status" className="text-graphite">
+          Deleted “{deleted}”.
         </p>
       )}
+
+      <UploadList uploads={uploads} onClear={clearFinished} />
 
       {documents.isPending && (
         <p role="status" className="text-graphite">
@@ -84,12 +105,13 @@ export function Documents() {
       )}
       <ErrorNote error={documents.error} />
 
-      {documents.isSuccess && items.length === 0 && (
+      {documents.isSuccess && total === 0 && (
         <div className="border border-dashed border-graphite/50 px-6 py-10">
           <p className="text-lg font-bold">Upload your first document</p>
           <p className="mt-1 max-w-[60ch] text-graphite">
-            PDF, Word, Markdown, HTML or plain text, up to 25 MB. Once Knowrix has read it, you can
-            ask questions and every answer will show the passage it came from.
+            PDF, Word, Markdown, HTML or plain text, up to 25 MB each. Drop them here or use the
+            button. Once Knowrix has read a document, you can ask questions and every answer will
+            show the passage it came from.
           </p>
         </div>
       )}
@@ -110,23 +132,47 @@ export function Documents() {
               ))}
             </tbody>
           </table>
-          {total > items.length && (
-            <p className="border-t border-rule px-5 py-3 text-sm text-graphite">
-              Showing the {items.length} most recent of {total}.
-            </p>
-          )}
         </div>
       )}
+
+      {pages > 1 && (
+        <nav aria-label="Pages" className="flex items-center gap-6">
+          <PageLink page={page - 1} disabled={page <= 1} onGo={(p) => setParams({ page: String(p) })}>
+            Newer
+          </PageLink>
+          <p className="text-graphite">
+            Page {page} of {pages}
+          </p>
+          <PageLink page={page + 1} disabled={page >= pages} onGo={(p) => setParams({ page: String(p) })}>
+            Older
+          </PageLink>
+        </nav>
+      )}
     </section>
+  )
+}
+
+function PageLink({ page, disabled, onGo, children }: { page: number; disabled: boolean; onGo: (page: number) => void; children: string }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => onGo(page)}
+      className="font-bold underline underline-offset-4 disabled:cursor-not-allowed disabled:text-graphite/50 disabled:no-underline"
+    >
+      {children}
+    </button>
   )
 }
 
 function DocumentRow({ document }: { document: Document }) {
   const status = STATUS[document.status]
   return (
-    <tr className="border-b border-rule last:border-b-0">
+    <tr className="border-b border-rule last:border-b-0 hover:bg-paper/60">
       <td className="px-5 py-3">
-        <p className="font-bold">{document.title}</p>
+        <Link to={`/documents/${document.id}`} className="font-bold hover:underline hover:underline-offset-4">
+          {document.title}
+        </Link>
         {document.title !== document.original_filename && (
           <p className="text-sm text-graphite">{document.original_filename}</p>
         )}

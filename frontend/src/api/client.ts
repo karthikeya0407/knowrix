@@ -108,13 +108,17 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
 }
 
 async function toError(response: Response): Promise<ApiError> {
+  return errorFrom(response.status, await response.text().catch(() => ''))
+}
+
+function errorFrom(status: number, text: string): ApiError {
   try {
-    const payload = (await response.json()) as {
+    const payload = JSON.parse(text) as {
       error?: { code?: string; message?: string; request_id?: string | null; details?: ErrorDetail[] }
     }
     if (payload.error?.code && payload.error.message) {
       return new ApiError(
-        response.status,
+        status,
         payload.error.code,
         payload.error.message,
         payload.error.request_id ?? null,
@@ -125,11 +129,11 @@ async function toError(response: Response): Promise<ApiError> {
     // Not JSON: a proxy error page, for example.
   }
   return new ApiError(
-    response.status,
+    status,
     'unexpected_response',
-    response.status >= 500
+    status >= 500
       ? 'The server could not complete the request. Try again in a moment.'
-      : `The request failed (HTTP ${response.status}).`,
+      : `The request failed (HTTP ${status}).`,
   )
 }
 
@@ -152,4 +156,43 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (!response.ok) throw await toError(response)
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
+}
+
+/**
+ * Upload a form with progress (fetch cannot report upload progress). Same rules as request():
+ * the token from memory, one refresh and retry after a 401, ApiError on failure.
+ */
+export async function upload<T>(
+  path: string,
+  form: FormData,
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<T> {
+  const attempt = () =>
+    new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `${API}${path}`)
+      xhr.setRequestHeader('Accept', 'application/json')
+      if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`)
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total)
+      }
+      xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText })
+      xhr.onerror = () =>
+        reject(new ApiError(0, 'network_error', 'Knowrix cannot be reached. Check your connection.'))
+      xhr.onabort = () => reject(new DOMException('The upload was cancelled.', 'AbortError'))
+      signal?.addEventListener('abort', () => xhr.abort(), { once: true })
+      xhr.send(form)
+    })
+  let result = await attempt()
+  if (result.status === 401) {
+    if (await refreshSession()) {
+      onProgress(0)
+      result = await attempt()
+    } else {
+      sessionExpired?.()
+    }
+  }
+  if (result.status < 200 || result.status >= 300) throw errorFrom(result.status, result.text)
+  return JSON.parse(result.text) as T
 }
