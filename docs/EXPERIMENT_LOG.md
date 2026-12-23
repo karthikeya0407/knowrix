@@ -772,3 +772,33 @@ connection errors out of 140 in one run, not repeated).
 - **Conclusion:** cache reranked search results and answers (TD-087): repeated questions are
   25× faster and answers repeated within an hour cost nothing. Uncached work is unchanged.
   Throughput for new questions needs a faster reranker or CPU (KI-054, Phase 20).
+
+## EXP-L-2: The final benchmark on the production stack
+
+- **Date:** 2026-12-23 (run by Claude)
+- **Phase:** final benchmarking (ROADMAP Phase 20)
+- **Git commit:** `08c8d1c` (main after Frontend Phase 6); corpus `f0aabfe` (23 files).
+- **Question:** how fast and how stable is the finished system, deployed as it would be, with
+  every request passing through the web server?
+- **Method:** `experiments/load_test.py --base-url http://localhost:8080/api/v1 --scenarios dense
+  sparse hybrid retrieve --questions 40`, against `docker-compose.prod.yml` on the development
+  laptop (12 CPU threads, Docker Desktop), rate limits raised for the run only (a temporary,
+  ignored settings file, deleted afterwards). Run 1: concurrency 1 then 4; its "4 users cold"
+  rows were served from the cache filled by the single-user pass, so run 2 measured 4 users
+  cold again after clearing Redis. Container CPU and memory sampled with `docker stats` every
+  3 to 4 seconds.
+- **Results (p50 / p95, throughput; errors 0 in every row):**
+
+| Method | 1 user, cold | 1 user, repeated | 4 users, cold | 4 users, repeated |
+|---|---|---|---|---|
+| By meaning (dense) | 32 / 36 ms, 20 req/s | 12 / 14 ms, 81 req/s | 64 / 327 ms, 50 req/s | 34 / 58 ms, 106 req/s |
+| Exact words (sparse) | 25 / 32 ms, 38 req/s | 13 / 15 ms, 77 req/s | 55 / 184 ms, 57 req/s | 31 / 37 ms, 129 req/s |
+| Meaning and words (hybrid) | 31 / 38 ms, 30 req/s | 14 / 16 ms, 72 req/s | 93 / 120 ms, 41 req/s | 29 / 34 ms, 138 req/s |
+| Best match (hybrid + reranking) | 328 / 404 ms, 3.0 req/s | 17 / 22 ms, 57 req/s | 1,195 / 1,480 ms, 3.4 req/s | 32 / 37 ms, 122 req/s |
+
+- **Resources (peak):** API 840 MiB and 873% CPU (the reranker), worker 610 MiB and 800% CPU
+  (reading and embedding the uploads), PostgreSQL 89 MiB, Redis 10 MiB, web 17 MiB.
+- **Conclusion:** the deployed system matches the development measurements (EXP-L-1, EXP-K-1)
+  with nginx in front: the fast methods scale with users, reranking saturates the CPU at about
+  3 new questions a second (KI-054), and the cache serves repeats in 12 to 48 ms. No errors,
+  no timeouts.

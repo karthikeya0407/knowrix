@@ -403,3 +403,11 @@ tokens and cost per query, hybrid search under concurrent load (no pool waits or
 four clients), logins with hashing off the event loop. Method: `experiments/load_test.py`
 against the server on the development laptop, with the data set, concurrency and passes
 recorded next to every result.
+
+## Final benchmark (2026-12-23)
+
+The finished system on the production stack, through the web server (EXPERIMENT_LOG EXP-L-2):
+searches 25 to 32 ms for one user (328 ms reranked), 41 to 57 requests a second for four users
+on the fast methods, about 3 a second for new reranked questions (the CPU limit), repeats from
+the cache in 12 to 48 ms, zero errors. Peak memory: API 840 MiB, worker 610 MiB, PostgreSQL
+89 MiB, Redis 10 MiB, web 17 MiB. Summary in the [engineering report](ENGINEERING_REPORT.md).

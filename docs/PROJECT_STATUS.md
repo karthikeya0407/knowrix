@@ -1,8 +1,16 @@
 # Project Status
 
-_Last updated: 2026-12-22_
+_Last updated: 2026-12-23_
 
 ## Current phase
+
+**The project is complete** (2026-12-23): 20 backend phases, 6 frontend phases and the final
+benchmarking and engineering report. Report:
+[ENGINEERING_REPORT.md](ENGINEERING_REPORT.md); final phase:
+[phase-reports/FINAL_REPORT.md](phase-reports/FINAL_REPORT.md).
+
+**Left for the owner:** the Anthropic API key and a budget approval, to measure real answers
+(KI-057, KI-066, KI-095); optionally a server to host it (a paid choice, DEPLOYMENT.md).
 
 **Backend Phase 20: Production Deployment and Final Audit**: complete (2026-12-23). **All 20
 backend phases are built.** Report:
@@ -10,7 +18,7 @@ backend phases are built.** Report:
 [DEPLOYMENT.md](DEPLOYMENT.md); review: [FINAL_AUDIT.md](FINAL_AUDIT.md).
 **Frontend Phase 6 (Production)**: complete (2026-12-23). **The frontend is complete.** Report:
 [phase-reports/FRONTEND_PHASE_6_REPORT.md](phase-reports/FRONTEND_PHASE_6_REPORT.md); plan:
-[FRONTEND_ROADMAP.md](FRONTEND_ROADMAP.md). `main` requires eight CI checks before merging. **Next: final benchmarking and the engineering report (ROADMAP Phase 20).** Waiting for
+[FRONTEND_ROADMAP.md](FRONTEND_ROADMAP.md). `main` requires eight CI checks before merging. **Next: nothing planned; see "Left for the owner" above.** Waiting for
 the user: the Anthropic API key (KI-057) and, optionally, a hosting choice (a paid decision). Still open from Phases
 12 to 14: the first real answers and the judged metrics wait for the user's Anthropic API key
 (KNOWN_ISSUES KI-057, KI-066).
