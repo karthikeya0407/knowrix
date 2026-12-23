@@ -95,6 +95,9 @@ SECURITY_HEADERS = {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 }
 API_CONTENT_POLICY = "default-src 'none'; frame-ancestors 'none'"
+# Production only (Phase 20): browsers that reached the API over HTTPS keep using HTTPS for a
+# year. Sent behind the TLS proxy; browsers ignore it on plain HTTP.
+HSTS = "max-age=31536000; includeSubDomains"
 DOCS_PATHS = ("/docs", "/redoc")
 
 
@@ -102,8 +105,9 @@ class SecurityHeadersMiddleware:
     """Adds `SECURITY_HEADERS` to every HTTP response, and a strict content policy to all but
     the interactive docs."""
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, hsts: bool = False) -> None:
         self.app = app
+        self.headers = {**SECURITY_HEADERS, **({"Strict-Transport-Security": HSTS} if hsts else {})}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -114,7 +118,7 @@ class SecurityHeadersMiddleware:
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                for name, value in SECURITY_HEADERS.items():
+                for name, value in self.headers.items():
                     headers.setdefault(name, value)
                 if not docs:
                     headers.setdefault("Content-Security-Policy", API_CONTENT_POLICY)

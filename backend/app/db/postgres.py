@@ -20,7 +20,17 @@ def build_database_url(settings: Settings) -> URL:
         host=settings.database_host,
         port=settings.database_port,
         database=settings.database_name,
+        # In the address, so the app, Alembic and every tool connect the same way (Phase 20).
+        query=ssl_options(settings),
     )
+
+
+def ssl_options(settings: Settings) -> dict[str, str]:
+    """libpq's TLS options for the configured mode."""
+    options = {"sslmode": settings.database_ssl_mode}
+    if settings.database_ssl_root_cert:
+        options["sslrootcert"] = str(settings.database_ssl_root_cert)
+    return options
 
 
 class PostgresDatabase:

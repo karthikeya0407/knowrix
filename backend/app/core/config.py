@@ -63,6 +63,13 @@ class Settings(BaseSettings):
     # minutes without a connect timeout.
     database_connect_timeout_seconds: int = Field(default=5, ge=1, le=120)
     database_statement_timeout_seconds: int = Field(default=60, ge=1, le=3600)
+    # Encryption of the database connection (Phase 20). "prefer" uses TLS when the server offers
+    # it; use "verify-full" (with KNOWRIX_DATABASE_SSL_ROOT_CERT) for a hosted database reached
+    # over a network. The Compose stack's database is on an internal Docker network.
+    database_ssl_mode: Literal[
+        "disable", "allow", "prefer", "require", "verify-ca", "verify-full"
+    ] = "prefer"
+    database_ssl_root_cert: Path | None = None
     # Log every SQL statement (useful for learning; keep off in production).
     database_echo: bool = False
 
@@ -217,6 +224,10 @@ class Settings(BaseSettings):
     # taken as abandoned (its worker stopped) and tried again.
     job_heartbeat_seconds: float = Field(default=15.0, gt=0, le=300)
     job_lease_seconds: float = Field(default=120.0, gt=0, le=3600)
+    # A document job (reading, chunking, embedding) that runs longer than this is stopped and
+    # marked failed (Phase 20, KI-032): a pathological file cannot keep a job running forever.
+    # Python cannot stop the parsing thread itself; it finishes and its result is discarded.
+    job_time_limit_seconds: float = Field(default=900.0, ge=1, le=86400)
     # A job still queued this long after it was sent is sent again (the message may be lost).
     job_resend_after_seconds: float = Field(default=600.0, gt=0, le=86400)
     # How often a worker looks for abandoned or lost jobs.
@@ -312,6 +323,17 @@ class Settings(BaseSettings):
                 raise ValueError(f"evidence_thresholds[{model!r}]: weak_below < abstain_below")
         return self
 
+    @model_validator(mode="after")
+    def _production_is_safe(self) -> "Settings":
+        """Production refuses settings meant for development and tests (Phase 20, TD-092): the
+        process stops at startup with every problem listed instead of running unsafely."""
+        if self.environment != "production":
+            return self
+        problems = production_problems(self)
+        if problems:
+            raise ValueError("unsafe for production: " + "; ".join(problems))
+        return self
+
     def redis_url(self) -> str:
         """The Redis address with its password (never log it)."""
         password = quote(self.redis_password.get_secret_value(), safe="")
@@ -325,6 +347,37 @@ class Settings(BaseSettings):
             chunk_overlap_tokens=self.chunk_overlap_tokens,
             metadata_aware=self.chunking_metadata_aware,
         )
+
+
+def production_problems(settings: Settings) -> list[str]:
+    """Settings that are fine on a laptop or in tests but unsafe in production."""
+    checks = [
+        (settings.debug, "KNOWRIX_DEBUG must be false"),
+        (settings.database_echo, "KNOWRIX_DATABASE_ECHO must be false (it logs every query)"),
+        (not settings.jwt_secret_key.get_secret_value(), "KNOWRIX_JWT_SECRET_KEY is not set"),
+        (not settings.database_password.get_secret_value(), "KNOWRIX_DATABASE_PASSWORD is not set"),
+        (not settings.redis_password.get_secret_value(), "KNOWRIX_REDIS_PASSWORD is not set"),
+        (settings.task_backend != "celery", "KNOWRIX_TASK_BACKEND must be celery (a worker)"),
+        (
+            settings.cache_backend != "redis",
+            "KNOWRIX_CACHE_BACKEND must be redis (rate limits shared by every process)",
+        ),
+        (not settings.rate_limit_enabled, "KNOWRIX_RATE_LIMIT_ENABLED must be true"),
+        (settings.embedding_provider == "hashing", "KNOWRIX_EMBEDDING_PROVIDER is a test stand-in"),
+        (
+            settings.rerank_enabled and settings.rerank_provider == "word-overlap",
+            "KNOWRIX_RERANK_PROVIDER is a test stand-in",
+        ),
+        (settings.llm_provider == "fake", "KNOWRIX_LLM_PROVIDER is a test stand-in"),
+        ("*" in settings.cors_origins, "KNOWRIX_CORS_ORIGINS must not contain *"),
+        (settings.log_format != "json", "KNOWRIX_LOG_FORMAT must be json"),
+        (
+            settings.metrics_endpoint_enabled and not settings.metrics_token.get_secret_value(),
+            "set KNOWRIX_METRICS_TOKEN or KNOWRIX_METRICS_ENDPOINT_ENABLED=false "
+            "(/metrics would be public)",
+        ),
+    ]
+    return [message for failed, message in checks if failed]
 
 
 @lru_cache

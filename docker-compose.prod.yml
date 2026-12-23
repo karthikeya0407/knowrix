@@ -1,0 +1,253 @@
+# Production stack (Phase 20, TD-092): PostgreSQL, Redis, migrations, the API and the worker,
+# all from one image (backend/Dockerfile). Separate from the development stack
+# (docker-compose.yml): its own project name, volumes and networks, so both can run at once.
+#
+#   python deploy/make_env.py                         # once: .env.production with new secrets
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#   python deploy/smoke_test.py http://127.0.0.1:8080
+#
+# Optional monitoring: add `--profile observability` (Jaeger, Prometheus, Grafana).
+# Deployment, backups and rollback: docs/DEPLOYMENT.md.
+name: knowrix-prod
+
+x-logging: &logging
+  # JSON logs on stdout, rotated by Docker: at most 5 x 10 MB per container.
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-backend: &backend
+  image: knowrix-backend:${KNOWRIX_IMAGE_TAG:-latest}
+  build:
+    context: ./backend
+    args:
+      GIT_COMMIT: ${GIT_COMMIT:-}
+  # Only the settings these processes use (not, say, the Grafana password). Any other KNOWRIX_*
+  # setting from backend/.env.example can go in .env.production.backend (optional).
+  env_file:
+    - path: .env.production.backend
+      required: false
+  environment: &backend-environment
+    KNOWRIX_ENVIRONMENT: production
+    KNOWRIX_JWT_SECRET_KEY: ${KNOWRIX_JWT_SECRET_KEY:?Set KNOWRIX_JWT_SECRET_KEY in .env.production}
+    KNOWRIX_ANTHROPIC_API_KEY: ${KNOWRIX_ANTHROPIC_API_KEY:-}
+    KNOWRIX_CORS_ORIGINS: ${KNOWRIX_CORS_ORIGINS:-[]}
+    KNOWRIX_LOG_LEVEL: ${KNOWRIX_LOG_LEVEL:-INFO}
+    KNOWRIX_TRACING_EXPORTER: ${KNOWRIX_TRACING_EXPORTER:-none}
+    KNOWRIX_METRICS_OTLP_ENDPOINT: ${KNOWRIX_METRICS_OTLP_ENDPOINT:-}
+    KNOWRIX_METRICS_ENDPOINT_ENABLED: ${KNOWRIX_METRICS_ENDPOINT_ENABLED:-false}
+    KNOWRIX_METRICS_TOKEN: ${KNOWRIX_METRICS_TOKEN:-}
+    WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+    KNOWRIX_DATABASE_HOST: postgres
+    # The least-privilege role (rows only, app/db/app_role.py); migrations use the owner.
+    KNOWRIX_DATABASE_USER: ${APP_DATABASE_USER:-knowrix_app}
+    KNOWRIX_DATABASE_NAME: ${POSTGRES_DB:-knowrix}
+    KNOWRIX_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD in .env.production}
+    KNOWRIX_REDIS_HOST: redis
+    KNOWRIX_REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}
+    KNOWRIX_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+  # The code cannot be changed by the running process: a read-only filesystem, no Linux
+  # capabilities, no privilege escalation. Only /tmp and the uploads volume are writable.
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  logging: *logging
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-knowrix}
+      POSTGRES_USER: ${POSTGRES_USER:-knowrix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+    # No published port: only the API, the worker and migrations reach it (internal network).
+    networks: [data]
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    networks: [data]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  migrate:
+    # Brings the database schema up to date, then exits. The API and the worker start only
+    # after it succeeds, so new code never runs against an old schema.
+    <<: *backend
+    # As the owner: update the schema, then create or update the app's role and its grants.
+    command: ["sh", "-c", "alembic upgrade head && python -m app.db.app_role"]
+    environment:
+      <<: *backend-environment
+      KNOWRIX_DATABASE_USER: ${POSTGRES_USER:-knowrix}
+      KNOWRIX_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+      KNOWRIX_APP_DATABASE_USER: ${APP_DATABASE_USER:-knowrix_app}
+      KNOWRIX_APP_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD in .env.production}
+    restart: "no"
+    networks: [data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    restart: unless-stopped
+    networks: [data, outside]
+    environment:
+      <<: *backend-environment
+      # Through the published port, every client arrives from the network's gateway. Trust
+      # X-Forwarded-For only from there (the reverse proxy), so rate limits count real client
+      # addresses; a header from anyone else is ignored. Safe only while the port is bound
+      # to 127.0.0.1 (docs/DEPLOYMENT.md).
+      FORWARDED_ALLOW_IPS: ${KNOWRIX_OUTSIDE_GATEWAY:-172.29.57.1}
+    ports:
+      # Reachable only from this computer. On a server, put a TLS reverse proxy (Caddy,
+      # nginx) in front and keep this bound to 127.0.0.1 (docs/DEPLOYMENT.md).
+      - "127.0.0.1:${KNOWRIX_HTTP_PORT:-8080}:8000"
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+
+  worker:
+    <<: *backend
+    restart: unless-stopped
+    command:
+      - celery
+      - -A
+      - app.worker
+      - worker
+      - --pool
+      - threads
+      - --concurrency
+      - ${KNOWRIX_WORKER_CONCURRENCY:-2}
+      - --queues
+      - ingestion,embedding,evaluation
+      - --loglevel
+      - INFO
+      - --without-mingle
+      - --without-gossip
+    networks: [data, outside]
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker inspect ping -d celery@$$HOSTNAME --timeout 5 > /dev/null"]
+      interval: 30s
+      timeout: 20s
+      start_period: 30s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+
+  # --- Monitoring (Phase 17): `--profile observability`. In .env.production set
+  #     KNOWRIX_TRACING_EXPORTER=otlp and
+  #     KNOWRIX_METRICS_OTLP_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    profiles: ["observability"]
+    restart: unless-stopped
+    networks: [data, outside]
+    ports:
+      - "127.0.0.1:16687:16686"
+    logging: *logging
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: ["observability"]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-otlp-receiver
+      - --storage.tsdb.retention.time=30d
+    networks: [data, outside]
+    ports:
+      - "127.0.0.1:9091:9090"
+    volumes:
+      - ./observability/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env.production}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    networks: [data, outside]
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    logging: *logging
+
+networks:
+  # The database and Redis live only here: no route to the internet.
+  data:
+    internal: true
+  # The API and the worker also reach the internet (the Anthropic API) through this one. A
+  # fixed range, so the gateway (where a reverse proxy on this computer connects from) is known.
+  outside:
+    ipam:
+      config:
+        - subnet: ${KNOWRIX_OUTSIDE_SUBNET:-172.29.57.0/24}
+          gateway: ${KNOWRIX_OUTSIDE_GATEWAY:-172.29.57.1}
+
+volumes:
+  postgres-data:
+  redis-data:
+  uploads:
+  prometheus-data:
+  grafana-data:

@@ -4,7 +4,8 @@
 questions, and get answers that are grounded in those documents, with citations, and an honest
 "I can't answer this reliably" when the evidence isn't there.
 
-> **Status:** Backend Phase 19 (API Testing and Automated Quality Gates) is built: a tested
+> **Status:** all 20 backend phases are built (Phase 20: Production Deployment and Final
+> Audit): a tested
 > FastAPI backend on PostgreSQL + pgvector with registration, login, roles, document upload
 > and versioning with ownership checks, background reading of PDF, Word, HTML, Markdown and
 > text files into clean text blocks that remember their page and section, chunking with four
@@ -28,8 +29,11 @@ questions, and get answers that are grounded in those documents, with citations,
 > background jobs), with metrics, alerts and a Grafana dashboard. A security and reliability
 > audit (forged tokens, other users' data, injection, malicious uploads, dependency outages)
 > passed after four fixes ([report](docs/SECURITY_RELIABILITY_REPORT.md)). GitHub Actions runs
-> 476 tests (91% coverage), lint and a dependency audit on every change, and an evaluation gate
-> when retrieval or generation changes. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> 509 tests (91% coverage), lint and a dependency audit on every change, and an evaluation gate
+> when retrieval or generation changes. A production image and Docker Compose stack (hardened
+> containers, a least-privilege database role, checked backups, tested restore and rollback) is
+> ready for a server behind a TLS proxy ([deployment guide](docs/DEPLOYMENT.md),
+> [final review](docs/FINAL_AUDIT.md)). See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
 
@@ -136,7 +140,7 @@ PowerShell.
    uploads wait in the queue; `KNOWRIX_TASK_BACKEND=inline` runs them inside the server instead
    (no retries).
 
-3. Run the tests and checks (the 178 integration tests need the database; without it they are
+3. Run the tests and checks (the 188 integration tests need the database; without it they are
    skipped):
 
    ```powershell

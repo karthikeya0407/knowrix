@@ -191,9 +191,11 @@ async def _handle_unexpected_error(request: Request, exc: Exception) -> JSONResp
     )
     # Starlette sends this response outside the request middlewares, so the IDs and security
     # headers they would add are added here (KI-007).
-    from app.core.middleware import API_CONTENT_POLICY, SECURITY_HEADERS
+    from app.core.middleware import API_CONTENT_POLICY, HSTS, SECURITY_HEADERS
 
     response.headers.update(SECURITY_HEADERS)
+    if request.app.state.settings.environment == "production":
+        response.headers["Strict-Transport-Security"] = HSTS
     response.headers["Content-Security-Policy"] = API_CONTENT_POLICY
     request_id = request_id_var.get()
     if request_id:
