@@ -10,6 +10,10 @@
 # Deployment, backups and rollback: docs/DEPLOYMENT.md.
 name: knowrix-prod
 
+# Every value read from .env.production has a PROD_ name that no development file uses: Compose
+# prefers a terminal's own variables over --env-file, and some terminals (VS Code with
+# python.terminal.useEnvFile) load the development .env, whose POSTGRES_PASSWORD would win.
+
 x-logging: &logging
   # JSON logs on stdout, rotated by Docker: at most 5 x 10 MB per container.
   driver: json-file
@@ -18,7 +22,7 @@ x-logging: &logging
     max-file: "5"
 
 x-backend: &backend
-  image: knowrix-backend:${KNOWRIX_IMAGE_TAG:-latest}
+  image: knowrix-backend:${PROD_IMAGE_TAG:-latest}
   build:
     context: ./backend
     args:
@@ -30,22 +34,22 @@ x-backend: &backend
       required: false
   environment: &backend-environment
     KNOWRIX_ENVIRONMENT: production
-    KNOWRIX_JWT_SECRET_KEY: ${KNOWRIX_JWT_SECRET_KEY:?Set KNOWRIX_JWT_SECRET_KEY in .env.production}
-    KNOWRIX_ANTHROPIC_API_KEY: ${KNOWRIX_ANTHROPIC_API_KEY:-}
-    KNOWRIX_CORS_ORIGINS: ${KNOWRIX_CORS_ORIGINS:-[]}
-    KNOWRIX_LOG_LEVEL: ${KNOWRIX_LOG_LEVEL:-INFO}
-    KNOWRIX_TRACING_EXPORTER: ${KNOWRIX_TRACING_EXPORTER:-none}
-    KNOWRIX_METRICS_OTLP_ENDPOINT: ${KNOWRIX_METRICS_OTLP_ENDPOINT:-}
-    KNOWRIX_METRICS_ENDPOINT_ENABLED: ${KNOWRIX_METRICS_ENDPOINT_ENABLED:-false}
-    KNOWRIX_METRICS_TOKEN: ${KNOWRIX_METRICS_TOKEN:-}
-    WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+    KNOWRIX_JWT_SECRET_KEY: ${PROD_JWT_SECRET_KEY:?Set PROD_JWT_SECRET_KEY in .env.production}
+    KNOWRIX_ANTHROPIC_API_KEY: ${PROD_ANTHROPIC_API_KEY:-}
+    KNOWRIX_CORS_ORIGINS: ${PROD_CORS_ORIGINS:-[]}
+    KNOWRIX_LOG_LEVEL: ${PROD_LOG_LEVEL:-INFO}
+    KNOWRIX_TRACING_EXPORTER: ${PROD_TRACING_EXPORTER:-none}
+    KNOWRIX_METRICS_OTLP_ENDPOINT: ${PROD_METRICS_OTLP_ENDPOINT:-}
+    KNOWRIX_METRICS_ENDPOINT_ENABLED: ${PROD_METRICS_ENDPOINT_ENABLED:-false}
+    KNOWRIX_METRICS_TOKEN: ${PROD_METRICS_TOKEN:-}
+    WEB_CONCURRENCY: ${PROD_WEB_CONCURRENCY:-1}
     KNOWRIX_DATABASE_HOST: postgres
     # The least-privilege role (rows only, app/db/app_role.py); migrations use the owner.
-    KNOWRIX_DATABASE_USER: ${APP_DATABASE_USER:-knowrix_app}
-    KNOWRIX_DATABASE_NAME: ${POSTGRES_DB:-knowrix}
-    KNOWRIX_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD in .env.production}
+    KNOWRIX_DATABASE_USER: ${PROD_APP_DATABASE_USER:-knowrix_app}
+    KNOWRIX_DATABASE_NAME: ${PROD_POSTGRES_DB:-knowrix}
+    KNOWRIX_DATABASE_PASSWORD: ${PROD_APP_DATABASE_PASSWORD:?Set PROD_APP_DATABASE_PASSWORD in .env.production}
     KNOWRIX_REDIS_HOST: redis
-    KNOWRIX_REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}
+    KNOWRIX_REDIS_PASSWORD: ${PROD_REDIS_PASSWORD:?Set PROD_REDIS_PASSWORD in .env.production}
     KNOWRIX_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
   # The code cannot be changed by the running process: a read-only filesystem, no Linux
   # capabilities, no privilege escalation. Only /tmp and the uploads volume are writable.
@@ -62,16 +66,16 @@ services:
     image: pgvector/pgvector:pg18
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-knowrix}
-      POSTGRES_USER: ${POSTGRES_USER:-knowrix}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: ${PROD_POSTGRES_DB:-knowrix}
+      POSTGRES_USER: ${PROD_POSTGRES_USER:-knowrix}
+      POSTGRES_PASSWORD: ${PROD_POSTGRES_PASSWORD:?Set PROD_POSTGRES_PASSWORD in .env.production}
     # No published port: only the API, the worker and migrations reach it (internal network).
     networks: [data]
     volumes:
       - postgres-data:/var/lib/postgresql
     shm_size: 256m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $${PROD_POSTGRES_USER} -d $${PROD_POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -87,9 +91,9 @@ services:
       - --appendonly
       - "yes"
       - --requirepass
-      - ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}
+      - ${PROD_REDIS_PASSWORD:?Set PROD_REDIS_PASSWORD in .env.production}
     environment:
-      REDISCLI_AUTH: ${REDIS_PASSWORD}
+      REDISCLI_AUTH: ${PROD_REDIS_PASSWORD}
     networks: [data]
     volumes:
       - redis-data:/data
@@ -110,10 +114,10 @@ services:
     command: ["sh", "-c", "alembic upgrade head && python -m app.db.app_role"]
     environment:
       <<: *backend-environment
-      KNOWRIX_DATABASE_USER: ${POSTGRES_USER:-knowrix}
-      KNOWRIX_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
-      KNOWRIX_APP_DATABASE_USER: ${APP_DATABASE_USER:-knowrix_app}
-      KNOWRIX_APP_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD in .env.production}
+      KNOWRIX_DATABASE_USER: ${PROD_POSTGRES_USER:-knowrix}
+      KNOWRIX_DATABASE_PASSWORD: ${PROD_POSTGRES_PASSWORD:?Set PROD_POSTGRES_PASSWORD in .env.production}
+      KNOWRIX_APP_DATABASE_USER: ${PROD_APP_DATABASE_USER:-knowrix_app}
+      KNOWRIX_APP_DATABASE_PASSWORD: ${PROD_APP_DATABASE_PASSWORD:?Set PROD_APP_DATABASE_PASSWORD in .env.production}
     restart: "no"
     networks: [data]
     depends_on:
@@ -129,7 +133,7 @@ services:
       # Every request comes through the web server (below), which passes on the real client
       # address; X-Forwarded-For is trusted from its fixed address only, so rate limits count
       # real clients and a header from anyone else is ignored.
-      FORWARDED_ALLOW_IPS: ${KNOWRIX_WEB_ADDRESS:-172.29.57.10}
+      FORWARDED_ALLOW_IPS: ${PROD_WEB_ADDRESS:-172.29.57.10}
     # No published port: browsers and the reverse proxy reach the API through the web server.
     volumes:
       - uploads:/data/uploads
@@ -146,17 +150,17 @@ services:
   web:
     # The web app (frontend/Dockerfile): nginx serves the built files and forwards /api to the
     # API, so the app and the API share one address (Frontend Phase 6, TD-094).
-    image: knowrix-web:${KNOWRIX_IMAGE_TAG:-latest}
+    image: knowrix-web:${PROD_IMAGE_TAG:-latest}
     build:
       context: ./frontend
     restart: unless-stopped
     networks:
       outside:
-        ipv4_address: ${KNOWRIX_WEB_ADDRESS:-172.29.57.10}
+        ipv4_address: ${PROD_WEB_ADDRESS:-172.29.57.10}
     ports:
       # Reachable only from this computer. On a server, put a TLS reverse proxy (Caddy,
       # nginx) in front and keep this bound to 127.0.0.1 (docs/DEPLOYMENT.md).
-      - "127.0.0.1:${KNOWRIX_HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${PROD_HTTP_PORT:-8080}:8080"
     depends_on:
       api:
         condition: service_healthy
@@ -183,7 +187,7 @@ services:
       - --pool
       - threads
       - --concurrency
-      - ${KNOWRIX_WORKER_CONCURRENCY:-2}
+      - ${PROD_WORKER_CONCURRENCY:-2}
       - --queues
       - ingestion,embedding,evaluation
       - --loglevel
@@ -243,7 +247,7 @@ services:
     restart: unless-stopped
     depends_on: [prometheus]
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env.production}
+      GF_SECURITY_ADMIN_PASSWORD: ${PROD_GRAFANA_ADMIN_PASSWORD:?Set PROD_GRAFANA_ADMIN_PASSWORD in .env.production}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
@@ -267,8 +271,8 @@ networks:
   outside:
     ipam:
       config:
-        - subnet: ${KNOWRIX_OUTSIDE_SUBNET:-172.29.57.0/24}
-          gateway: ${KNOWRIX_OUTSIDE_GATEWAY:-172.29.57.1}
+        - subnet: ${PROD_OUTSIDE_SUBNET:-172.29.57.0/24}
+          gateway: ${PROD_OUTSIDE_GATEWAY:-172.29.57.1}
 
 volumes:
   postgres-data:

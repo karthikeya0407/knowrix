@@ -255,6 +255,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   [ENGINEERING_REPORT.md](ENGINEERING_REPORT.md), README rewritten for readers new to the
   project with screenshots (`docs/images`, made by `frontend/scripts/screenshots.spec.ts`).
 
+- 2026-12-23: Production settings renamed to `PROD_` names so a development `.env` loaded into a
+  terminal cannot override them (KI-098); `deploy/make_env.py` converts existing files, values
+  kept.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
