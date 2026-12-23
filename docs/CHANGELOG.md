@@ -259,6 +259,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   terminal cannot override them (KI-098); `deploy/make_env.py` converts existing files, values
   kept.
 
+- 2026-12-23: Word files: short all-bold or all-capital lines are read as headings, so documents
+  formatted by hand (résumés) are split into sections; a heading at the very end joins the
+  section before instead of becoming an empty piece (KI-099).
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

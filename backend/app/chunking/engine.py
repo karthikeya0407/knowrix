@@ -125,7 +125,12 @@ def _groups(blocks: Sequence[SourceBlock], metadata_aware: bool) -> list[list[So
             merged.append(waiting + group)
             waiting = []
     if waiting:
-        merged.append(waiting)
+        # Headings at the very end have no section to join: they go with the one before
+        # (a document of headings only keeps them as its one group).
+        if merged:
+            merged[-1].extend(waiting)
+        else:
+            merged.append(waiting)
     return merged
 
 

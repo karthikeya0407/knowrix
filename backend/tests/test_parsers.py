@@ -165,6 +165,49 @@ def test_word_headings_paragraphs_and_tables_in_order() -> None:
     ]
 
 
+def _resume_file() -> bytes:
+    """Section titles typed by hand, as in many résumés: bold or capitals, no heading styles."""
+    document = docx.Document()
+    name = document.add_paragraph()
+    name.add_run("Ada Lovelace").bold = True
+    document.add_paragraph("Engineer who builds analytical engines and writes their programs.")
+    title = document.add_paragraph()
+    title.add_run("Achievements").bold = True
+    document.add_paragraph("Published the first algorithm intended for a machine.")
+    document.add_paragraph("PROJECTS")
+    document.add_paragraph("Notes on the Analytical Engine, with a table of operations.")
+    mixed = document.add_paragraph()
+    mixed.add_run("Partly bold: ").bold = True
+    mixed.add_run("the rest is not, so this is an ordinary paragraph")
+    sentence = document.add_paragraph()
+    sentence.add_run("A short bold sentence.").bold = True
+    listed = document.add_paragraph(style="List Bullet")
+    listed.add_run("Bold list item").bold = True
+    document.add_paragraph("OK")
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+def test_word_headings_typed_by_hand_are_recognised() -> None:
+    """KI-099: short all-bold or all-capital lines start sections; sentences, list items,
+    partly bold lines and very short capitals do not."""
+    assert _kinds_and_texts(_resume_file(), DOCX) == [
+        ("heading", "Ada Lovelace"),
+        ("paragraph", "Engineer who builds analytical engines and writes their programs."),
+        ("heading", "Achievements"),
+        ("paragraph", "Published the first algorithm intended for a machine."),
+        ("heading", "PROJECTS"),
+        ("paragraph", "Notes on the Analytical Engine, with a table of operations."),
+        ("paragraph", "Partly bold: the rest is not, so this is an ordinary paragraph"),
+        ("paragraph", "A short bold sentence."),
+        ("paragraph", "Bold list item"),
+        ("paragraph", "OK"),
+    ]
+    sections = [p.block.section for p in extract_document(_resume_file(), DOCX, MAX_PAGES).blocks]
+    assert sections[3] == "Achievements" and sections[5] == "PROJECTS"
+
+
 def test_word_metadata_and_no_page_headers() -> None:
     extracted = extract_document(_word_file(), DOCX, MAX_PAGES)
 
