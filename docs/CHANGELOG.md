@@ -216,6 +216,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   settings, `commit` on `/health`, a CI job for the image and stack;
   [DEPLOYMENT.md](DEPLOYMENT.md) and [FINAL_AUDIT.md](FINAL_AUDIT.md).
 
+- 2026-12-23: Frontend Phase 1 (TD-093): `frontend/` (Vite, React, TypeScript, Tailwind) with
+  the design system, a typed API client generated from the contract, sign-in and registration
+  with an HttpOnly refresh cookie (new `"session": "cookie"` login mode in the API), the app
+  shell, the documents list with upload; 15 frontend tests; a frontend CI job;
+  [FRONTEND_ROADMAP.md](FRONTEND_ROADMAP.md).
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

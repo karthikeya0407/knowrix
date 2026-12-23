@@ -89,6 +89,11 @@ Request:
 
 Request: `{"email": "ada@example.com", "password": "…"}`. The email is not case-sensitive.
 
+Optional `"session": "cookie"` (Frontend Phase 1, for browsers): the refresh token is set as an
+`HttpOnly`, `SameSite=Strict` cookie named `knowrix_refresh`, scoped to `/api/v1/auth`
+(`Secure` in production), and `refresh_token` in the response is `null`, so page scripts never
+see it. Default `"body"`: the token is returned as below.
+
 **200 OK**
 
 ```json
@@ -107,17 +112,18 @@ Request: `{"email": "ada@example.com", "password": "…"}`. The email is not cas
 
 ### `POST /api/v1/auth/refresh`: exchange a refresh token for a new pair
 
-Request: `{"refresh_token": "…"}`.
+Request: `{"refresh_token": "…"}`, or no body to use the `knowrix_refresh` cookie of a
+cookie session (then the new refresh token is set as the cookie and `refresh_token` is `null`).
 
 **200 OK**: the same shape as login. The refresh token sent in is no longer valid.
 
 | Status | `code` | When |
 |---|---|---|
-| 401 | `authentication_failed` | "Your session is no longer valid. Please log in again." Unknown, expired, already used or logged-out token, or the account is disabled |
+| 401 | `authentication_failed` | "Your session is no longer valid. Please log in again." Unknown, expired, already used or logged-out token, or the account is disabled; "Missing refresh token." when there is neither a body token nor a cookie |
 
 ### `POST /api/v1/auth/logout`: end the session
 
-Request: `{"refresh_token": "…"}`.
+Request: `{"refresh_token": "…"}`, or no body to end the cookie session (the cookie is cleared).
 
 **204 No Content**, also for an unknown or already revoked token, so logout never fails for
 the client.

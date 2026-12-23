@@ -32,7 +32,7 @@ uv run ruff format --check .
 `python -m pytest` is required on this machine because `pytest.exe` is blocked by Smart App
 Control (KNOWN_ISSUES KI-005).
 
-The 188 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
+The 192 integration tests need PostgreSQL from `docker-compose.yml` (start Docker Desktop, then
 `docker compose up -d` in `D:\dev\knowrix`). Without it they are **skipped**, not failed.
 Since Phase 3 they also need `KNOWRIX_JWT_SECRET_KEY` in `backend/.env` (KNOWN_ISSUES KI-019).
 Run only the fast tests with `uv run python -m pytest -m "not integration"`.
@@ -911,6 +911,24 @@ Smart App Control).
 
 CI gains a job that builds the production image, starts the stack, runs the smoke test and takes
 a backup on every change ("Production image and smoke test").
+
+## Frontend Phase 1 results
+
+| Run | Result |
+|---|---|
+| 2026-12-23, frontend tests (`npm test`) | **15 passed** (7 API client, 8 pages) in about 6 s |
+| 2026-12-23, ESLint, types, API types check, production build | clean; 365 kB of script (114 kB compressed), 15 kB of CSS |
+| 2026-12-23, `npm audit` | 0 vulnerabilities |
+| 2026-12-23, backend full suite after the cookie sessions | **513 passed** (321 unit, 192 integration) |
+| 2026-12-23, in the browser against the real API | register (short password refused before sending), signed in, upload processed to "Ready", reload kept the session, no token readable by page scripts, sign-out ended the session; desktop and phone widths checked |
+
+### New tests
+
+| File | Checks | Result |
+|---|---|---|
+| frontend `src/api/client.test.ts` (7) | token from memory; one refresh and retry after a 401; one refresh shared by simultaneous requests; ended session reported; the API error format parsed (code, message, request ID, details); no refresh for sign-in; non-API server errors explained | ✅ |
+| frontend `src/routes/pages.test.tsx` (8) | signed-out visitors sent to sign-in with the example answer; cookie sign-in opens documents; API error message and request ID shown; short password refused before sending; empty documents invite an upload; statuses in words; upload; sign-out | ✅ |
+| backend `integration/test_auth.py` (+4) | cookie session: no token in the body, cookie attributes, rotation, replay refused, logout clears; refresh without any token refused; body sessions unchanged; `Secure` in production | ✅ |
 
 ## Gaps
 

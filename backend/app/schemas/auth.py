@@ -22,15 +22,20 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: Email
     password: str = Field(min_length=1, max_length=128)
+    # "cookie" (browsers, Frontend Phase 1): the refresh token is set as an HttpOnly cookie and
+    # left out of the response, so page scripts can never read it. "body": returned as JSON.
+    session: Literal["body", "cookie"] = "body"
 
 
 class RefreshRequest(BaseModel):
-    refresh_token: str = Field(min_length=1, max_length=200)
+    # Leave out (or send no body) to use the refresh cookie set at a "cookie" login.
+    refresh_token: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class TokenResponse(BaseModel):
     access_token: str
-    refresh_token: str
+    # None for "cookie" sessions: the token is in the HttpOnly cookie instead.
+    refresh_token: str | None
     token_type: Literal["bearer"] = "bearer"  # noqa: S105 (a token kind, not a password)
     # Seconds until the access token expires.
     expires_in: int

@@ -929,6 +929,22 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   number of questions, a cost limit and each answer's deadline instead, and only administrators
   start them.
 
+### KI-092: Smart App Control blocks some frontend tools' native modules
+
+- **Status:** Mitigated (2026-12-23, Frontend Phase 1)
+- **Detail:** the Vite template's linter (oxlint) loads an unsigned native module, which Smart
+  App Control blocks ("An Application Control policy has blocked this file"). Vite 8, Tailwind 4
+  and the other tools in use load without problems.
+- **Mitigation:** ESLint (plain JavaScript) instead of oxlint. If another tool is blocked,
+  prefer a JavaScript or WebAssembly alternative, or run it in Docker; never weaken Smart App
+  Control.
+
+### KI-093: The first visit shows a 401 in the browser console
+
+- **Status:** Accepted
+- **Detail:** on opening the app, it asks `/auth/refresh` whether a cookie session exists; with
+  none, the API answers 401 and browsers log it in the console. It is expected and harmless.
+
 ## Bugs
 
 None open.

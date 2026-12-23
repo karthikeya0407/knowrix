@@ -249,6 +249,15 @@ Full results: [SECURITY_RELIABILITY_REPORT.md](SECURITY_RELIABILITY_REPORT.md).
 
 Review: [FINAL_AUDIT.md](FINAL_AUDIT.md).
 
+### Added in Frontend Phase 1 (the browser app)
+
+| Area | Control | Where |
+|---|---|---|
+| Sessions in the browser | Refresh token in an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/v1/auth` (`Secure` in production), never in a response body or in storage; access token in memory only | `backend/app/api/v1/endpoints/auth.py`, `frontend/src/api/client.ts` |
+| Same origin | The app and the API share one address (no CORS) | `frontend/vite.config.ts` |
+| Third parties | Fonts served with the app; no CDN, analytics or tracking | `frontend/src/index.css` |
+| Dependencies | `npm audit` on every change (CI) | `.github/workflows/ci.yml` |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:
@@ -257,7 +266,6 @@ These are planned and **must not** be assumed to exist:
 |---|---|
 | Audit events beyond authentication and documents | 18 |
 | Malware scanning of uploads; safe download headers before any download endpoint (KI-023) | 18 / with a download endpoint |
-| Refresh token in an `HttpOnly` cookie instead of the JSON body | With the frontend |
 | HTTPS termination: by the reverse proxy on the server (configuration in DEPLOYMENT.md), not by the app | At deployment |
 
 Authentication exists since Phase 3 and protects every endpoint except health and sign-in;
