@@ -178,10 +178,30 @@ jobs:
         run: python3 deploy/make_env.py
       - name: Build the image and start the production stack
         run: GIT_COMMIT=${{ github.sha }} $COMPOSE up -d --build --wait --wait-timeout 300
-      - name: Smoke test (health, accounts, upload through the worker, search, logout)
+      - name: Smoke test (health, the web app, accounts, upload through the worker, search, logout)
         run: python3 deploy/smoke_test.py http://127.0.0.1:8080
       - name: Backup (database dump and uploads, both checked)
         run: sh deploy/backup.sh "$RUNNER_TEMP/backups"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Browser tests (the whole journey, keyboard, headers, accessibility scan)
+        working-directory: frontend
+        run: |
+          npm ci --no-fund --no-audit
+          npx playwright install --with-deps chromium
+          npx playwright test
+        env:
+          E2E_BASE_URL: http://localhost:8080
+      - name: Browser test traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: frontend/test-results
+          if-no-files-found: ignore
       - name: Container logs
         if: failure()
         run: $COMPOSE logs --tail 80

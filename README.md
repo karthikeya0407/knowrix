@@ -33,7 +33,10 @@ questions, and get answers that are grounded in those documents, with citations,
 > when retrieval or generation changes. A production image and Docker Compose stack (hardened
 > containers, a least-privilege database role, checked backups, tested restore and rollback) is
 > ready for a server behind a TLS proxy ([deployment guide](docs/DEPLOYMENT.md),
-> [final review](docs/FINAL_AUDIT.md)). See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> [final review](docs/FINAL_AUDIT.md)). The browser app (React, TypeScript, Tailwind) is complete:
+> a public home page, sign-in, documents, Ask with every cited passage highlighted beside the
+> answer, search, and evaluation and operations pages for administrators; it is served by nginx
+> in the same stack, tested end to end in a real browser with an accessibility scan. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## What it will do
 

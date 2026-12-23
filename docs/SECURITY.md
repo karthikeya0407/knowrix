@@ -258,6 +258,17 @@ Review: [FINAL_AUDIT.md](FINAL_AUDIT.md).
 | Third parties | Fonts served with the app; no CDN, analytics or tracking | `frontend/src/index.css` |
 | Dependencies | `npm audit` on every change (CI) | `.github/workflows/ci.yml` |
 
+### Added in Frontend Phase 6 (the app in production)
+
+| Area | Control | Where |
+|---|---|---|
+| Content policy | `default-src 'self'`: no inline scripts or styles, no third-party sources, no framing; `X-Frame-Options`, `nosniff`, `no-referrer`, `Permissions-Policy`, HSTS | `frontend/deploy/security-headers.conf` |
+| Web server | nginx as an unprivileged user, read-only filesystem, no capabilities, 128 MB; the stack's only published port | `frontend/Dockerfile`, `docker-compose.prod.yml` |
+| Logs | Paths without query strings: searches and questions in addresses are never logged | `frontend/deploy/nginx.conf` |
+| Client addresses | nginx accepts `X-Forwarded-For` from private networks only; the API trusts only nginx | same, and `FORWARDED_ALLOW_IPS` |
+| Sessions | Refreshing has its own rate limit, so page loads cannot use up login attempts | `backend/app/core/config.py` |
+| Verification | Browser tests check headers and run an accessibility scan on every change | `frontend/e2e/` |
+
 ## Not yet implemented
 
 These are planned and **must not** be assumed to exist:

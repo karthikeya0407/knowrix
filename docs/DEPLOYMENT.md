@@ -14,6 +14,9 @@ in [phase-reports/BACKEND_PHASE_20_REPORT.md](phase-reports/BACKEND_PHASE_20_REP
         └─────────┬─────────┘
                   │ http://127.0.0.1:8080 (never published to other computers)
  ┌────────────────┼──────────────── docker-compose.prod.yml (project knowrix-prod) ───┐
+ │        ┌───────▼───────┐  the web app's files, and /api forwarded to the API        │
+ │        │  web (nginx)  │                                                           │
+ │        └───────┬───────┘                                                           │
  │        ┌───────▼───────┐                         ┌───────────────┐                 │
  │        │ api (Uvicorn) │──── jobs (Redis) ──────►│ worker(Celery)│                 │
  │        └───┬───────┬───┘                         └───┬───────┬───┘                 │
@@ -30,11 +33,14 @@ in [phase-reports/BACKEND_PHASE_20_REPORT.md](phase-reports/BACKEND_PHASE_20_REP
 | `postgres` | `pgvector/pgvector:pg18` | All data: users, documents, chunks, vectors, jobs, conversations, evaluations |
 | `redis` | `redis:7-alpine` | Job queue, cache, rate-limit counters (nothing that cannot be rebuilt) |
 | `migrate` | `knowrix-backend` | `alembic upgrade head`, then the app's database role; exits |
-| `api` | `knowrix-backend` | The HTTP API on port 8000 inside, 8080 on the server |
+| `web` | `knowrix-web` | The web app (nginx): its files, and `/api` forwarded to the API; the one port on the server (8080) |
+| `api` | `knowrix-backend` | The HTTP API, reached only through `web` |
 | `worker` | `knowrix-backend` | Document processing and evaluation runs |
 | `jaeger`, `prometheus`, `grafana` | official images | Optional monitoring (`--profile observability`) |
 
-One image (`backend/Dockerfile`) serves `migrate`, `api` and `worker`. It contains the exact
+`frontend/Dockerfile` builds the web app and serves it with nginx as an unprivileged user;
+the app and the API share one address, so the browser needs no CORS and the session cookie
+stays strict. One image (`backend/Dockerfile`) serves `migrate`, `api` and `worker`. It contains the exact
 packages of `uv.lock` and the embedding and reranking models, whose files are checked against
 pinned SHA-256 checksums while the image is built (`app/prefetch.py`). Nothing is downloaded
 when a container starts.
@@ -92,7 +98,8 @@ Docker Desktop), from the repository root:
 
 ## HTTPS and the reverse proxy
 
-The API is published on `127.0.0.1:8080` only: other computers cannot reach it directly.
+The web app (and through it the API) is published on `127.0.0.1:8080` only: other computers
+cannot reach it directly.
 Put a TLS proxy on the server in front of it. With [Caddy](https://caddyserver.com) (automatic
 certificates), the whole `/etc/caddy/Caddyfile` is:
 
@@ -115,12 +122,15 @@ location / {
 }
 ```
 
-**Client addresses.** Through Docker's published port every request arrives from the network's
-gateway (`172.29.57.1`). The API trusts `X-Forwarded-For` only from that address
-(`FORWARDED_ALLOW_IPS`), so login rate limits count each real client separately behind the
-proxy, while a forged header from anywhere else is ignored. This is safe only while the port is
-bound to `127.0.0.1`: **never change it to `0.0.0.0`**. If `172.29.57.0/24` is already used on
-the server, set `KNOWRIX_OUTSIDE_SUBNET` and `KNOWRIX_OUTSIDE_GATEWAY` in `.env.production`.
+**Client addresses.** Through Docker's published port every request reaches the web server from
+the network's gateway. The web server takes the client's address from `X-Forwarded-For` when the
+request comes from a private network (the proxy on the server, by way of that gateway) and
+passes it on; the API trusts `X-Forwarded-For` only from the web server's fixed address
+(`172.29.57.10`, `FORWARDED_ALLOW_IPS`). So login rate limits count each real client separately,
+and a forged header from anywhere else is ignored. This is safe only while the port is bound to
+`127.0.0.1`: **never change it to `0.0.0.0`**. If `172.29.57.0/24` is already used on the server,
+set `KNOWRIX_OUTSIDE_SUBNET`, `KNOWRIX_OUTSIDE_GATEWAY` and `KNOWRIX_WEB_ADDRESS` (an address in
+that range) in `.env.production`.
 
 In production every response carries `Strict-Transport-Security` (one year), so browsers that
 reached the API over HTTPS will not use plain HTTP again.
@@ -255,7 +265,7 @@ KNOWN_ISSUES KI-089). Jobs in progress are retried by the new worker.
 Every release keeps its image under its own tag, so the previous version is one command away:
 
 1. Set `KNOWRIX_IMAGE_TAG` in `.env.production` back to the previous tag (`docker images
-   knowrix-backend` lists them).
+   knowrix-backend` and `docker images knowrix-web` list them; both images share the tag).
 2. `docker compose -f docker-compose.prod.yml --env-file .env.production up -d --wait`
 3. Check `/api/v1/health` shows the previous `commit`, and run the smoke test.
 

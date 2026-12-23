@@ -65,6 +65,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     try {
       await api.signOut()
+    } catch {
+      // The session ends in this browser either way (the token is dropped from memory).
     } finally {
       queries.clear()
       setSession({ status: 'signed-out', user: null })

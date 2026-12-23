@@ -82,8 +82,9 @@ export function routes(client: QueryClient): RouteObject[] {
         {
           element: <AppShell />,
           children: [
-            { path: '/ask', element: <Ask /> },
-            { path: '/ask/:conversationId', element: <Ask /> },
+            // One route with an optional part: moving from /ask to the new conversation's address
+            // keeps the page (and the answer being written) instead of building it anew.
+            { path: '/ask/:conversationId?', element: <Ask /> },
             { path: '/documents', element: <Documents /> },
             { path: '/documents/:documentId', element: <DocumentPage /> },
             { path: '/search', element: <Search /> },

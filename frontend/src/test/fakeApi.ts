@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 
-type Result = { status: number; json?: unknown; events?: [string, unknown][] }
+type Result = { status: number; json?: unknown; events?: [string, unknown][]; instant?: boolean }
 type Handler = (request: { method: string; path: string; body: unknown; headers: Headers }) =>
   | Result
   | Promise<Result>
@@ -27,7 +27,7 @@ export function fakeApi(handlers: Record<string, Handler>) {
         async pull(controller) {
           const next = events.shift()
           if (!next) return controller.close()
-          await new Promise((resolve) => setTimeout(resolve, 2))
+          if (!result.instant) await new Promise((resolve) => setTimeout(resolve, 2))
           controller.enqueue(encoder.encode(`event: ${next[0]}\ndata: ${JSON.stringify(next[1])}\n\n`))
         },
       })

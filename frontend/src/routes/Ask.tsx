@@ -15,6 +15,8 @@ const MAX_QUESTION = 2000
 
 type Pending = {
   question: string
+  // The conversation this answer belongs to (unknown until a new one is created).
+  conversationId?: string
   phase: 'searching' | 'writing' | 'done' | 'failed' | 'stopped'
   text: string
   citations: number
@@ -45,12 +47,19 @@ export function Ask() {
     enabled: Boolean(documentId),
   })
 
-  // Opening another conversation stops an answer still being written.
-  const shown = useRef(conversationId)
+  // Opening another conversation (or a new one) drops an answer that belongs elsewhere and
+  // stops it. The answer's own move from /ask to its new conversation's address is not that.
+  const lastRoute = useRef(conversationId)
   useEffect(() => {
-    if (shown.current !== conversationId && !streaming) setPending(null)
-    shown.current = conversationId
-  }, [conversationId, streaming])
+    if (lastRoute.current === conversationId) return
+    lastRoute.current = conversationId
+    setPending((p) => {
+      if (!p || p.conversationId === conversationId) return p
+      stopper.current?.abort()
+      return null
+    })
+  }, [conversationId])
+
   // Leaving the page stops an answer still being written. React's development mode unmounts
   // and mounts each page once more on purpose; waiting a moment tells that apart from leaving,
   // so a question handed over from the home page is not cancelled.
@@ -98,12 +107,14 @@ export function Ask() {
   async function send(question: string) {
     const controller = new AbortController()
     stopper.current = controller
-    setPending({ question, phase: 'searching', text: '', citations: 0 })
+    setPending({ question, conversationId, phase: 'searching', text: '', citations: 0 })
     let target = conversationId
     try {
       await ask(question, { conversationId, documentId, signal: controller.signal }, {
         sources: (id) => {
           target = id
+          // Belongs to this conversation now, before the address moves to it.
+          setPending((p) => p && { ...p, conversationId: id })
           if (!conversationId) navigate(`/ask/${id}${documentId ? `?document=${documentId}` : ''}`, { replace: true })
           setPending((p) => p && { ...p, phase: 'writing' })
         },

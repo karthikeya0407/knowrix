@@ -245,6 +245,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   counts, jobs that failed for good with "Retry", cache, rate limits and database connections).
   Metric names in plain words. 7 new frontend tests.
 
+- 2026-12-23: Frontend Phase 6 (TD-094): the `web` service (nginx, unprivileged, read-only)
+  serves the app and forwards `/api` in the production stack; a strict content security policy
+  and security headers; access logs without query strings; browser tests (Playwright) with an
+  accessibility scan in the required production CI job; refreshing a session has its own rate
+  limit; two Ask page bugs found by the browser tests fixed.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

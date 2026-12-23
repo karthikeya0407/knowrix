@@ -126,15 +126,11 @@ services:
     networks: [data, outside]
     environment:
       <<: *backend-environment
-      # Through the published port, every client arrives from the network's gateway. Trust
-      # X-Forwarded-For only from there (the reverse proxy), so rate limits count real client
-      # addresses; a header from anyone else is ignored. Safe only while the port is bound
-      # to 127.0.0.1 (docs/DEPLOYMENT.md).
-      FORWARDED_ALLOW_IPS: ${KNOWRIX_OUTSIDE_GATEWAY:-172.29.57.1}
-    ports:
-      # Reachable only from this computer. On a server, put a TLS reverse proxy (Caddy,
-      # nginx) in front and keep this bound to 127.0.0.1 (docs/DEPLOYMENT.md).
-      - "127.0.0.1:${KNOWRIX_HTTP_PORT:-8080}:8000"
+      # Every request comes through the web server (below), which passes on the real client
+      # address; X-Forwarded-For is trusted from its fixed address only, so rate limits count
+      # real clients and a header from anyone else is ignored.
+      FORWARDED_ALLOW_IPS: ${KNOWRIX_WEB_ADDRESS:-172.29.57.10}
+    # No published port: browsers and the reverse proxy reach the API through the web server.
     volumes:
       - uploads:/data/uploads
     depends_on:
@@ -146,6 +142,35 @@ services:
       resources:
         limits:
           memory: 1536m
+
+  web:
+    # The web app (frontend/Dockerfile): nginx serves the built files and forwards /api to the
+    # API, so the app and the API share one address (Frontend Phase 6, TD-094).
+    image: knowrix-web:${KNOWRIX_IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    networks:
+      outside:
+        ipv4_address: ${KNOWRIX_WEB_ADDRESS:-172.29.57.10}
+    ports:
+      # Reachable only from this computer. On a server, put a TLS reverse proxy (Caddy,
+      # nginx) in front and keep this bound to 127.0.0.1 (docs/DEPLOYMENT.md).
+      - "127.0.0.1:${KNOWRIX_HTTP_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 128m
 
   worker:
     <<: *backend

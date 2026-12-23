@@ -1513,6 +1513,35 @@ only with a new entry that explains the reason and the migration impact.
   API is already a separate service); keeping tokens in `localStorage` (readable by any injected
   script); a CSS component library (the design system is small and specific).
 
+## TD-094: The web app in production: nginx in front of the API, a strict content policy, browser tests
+
+- **Date:** 2026-12-23 (Frontend Phase 6)
+- **Decision (serving):** `frontend/Dockerfile` builds the app (Node 24) and serves it with
+  `nginxinc/nginx-unprivileged` (user 101, read-only filesystem, no capabilities, 128 MB). The
+  `web` service is the stack's only published port; nginx forwards `/api` to the API (resolved
+  per request through Docker's DNS, streaming unbuffered, 26 MB uploads) and serves every other
+  path as the app (`index.html` never cached, hashed assets cached for a year).
+- **Decision (headers):** the app's pages carry `Content-Security-Policy: default-src 'self'`
+  (no inline scripts or styles, no third-party anything, no framing), `X-Frame-Options: DENY`,
+  `nosniff`, `no-referrer`, a restrictive `Permissions-Policy` and HSTS; the API keeps its own.
+- **Decision (client addresses):** nginx takes the real client from `X-Forwarded-For` only from
+  private networks (the server's proxy through Docker's gateway) and passes it on; the API trusts
+  only nginx's fixed address. Access logs record paths without query strings, so searches and
+  questions in addresses are never logged.
+- **Decision (browser tests):** Playwright drives Chromium through the whole production stack
+  (sign-up, upload, document, search, Ask, reload, sign-out), checks keyboard focus and headers,
+  and runs axe (WCAG 2.1 A and AA) on eight pages: no serious or critical problem may remain.
+  They run in the required "Production image and smoke test" CI job; locally in Microsoft's
+  Playwright image sharing the web container's network (Smart App Control and browsers).
+- **Also:** refreshing a session gets its own rate limit (`session`, 60 a minute per address)
+  apart from logins (10): the app refreshes on every page load and in every tab.
+- **Why:** the roadmap's F6 (the app in the production stack, a content policy, browser tests,
+  an accessibility review).
+- **Alternatives:** serving the app from the API (mixes concerns, and every app file would pass
+  through Python); a separate domain for the app (CORS, and the session cookie could not be
+  `SameSite=Strict`); Cypress (Playwright has an official image and runs headless Chromium in CI
+  with one command).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |
