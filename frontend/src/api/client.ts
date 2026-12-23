@@ -196,3 +196,75 @@ export async function upload<T>(
   if (result.status < 200 || result.status >= 300) throw errorFrom(result.status, result.text)
   return JSON.parse(result.text) as T
 }
+
+export type StreamEvent = { event: string; data: unknown }
+
+/**
+ * POST JSON and read the Server-Sent Events of the response as they arrive (fetch + a reader:
+ * EventSource cannot send a body or an Authorization header). An error before the stream
+ * starts is a normal JSON error and becomes an ApiError; a 401 refreshes once and retries.
+ */
+export async function streamEvents(
+  path: string,
+  json: unknown,
+  onEvent: (event: StreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const open = () => {
+    const headers: Record<string, string> = {
+      Accept: 'text/event-stream',
+      'Content-Type': 'application/json',
+    }
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+    return fetch(`${API}${path}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(json),
+      signal,
+      credentials: 'same-origin',
+    })
+  }
+  let response: Response
+  try {
+    response = await open()
+    if (response.status === 401) {
+      if (await refreshSession()) response = await open()
+      else sessionExpired?.()
+    }
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError(0, 'network_error', 'Knowrix cannot be reached. Check your connection.')
+  }
+  if (!response.ok) throw await toError(response)
+  if (!response.body) throw new ApiError(0, 'unexpected_response', 'The answer could not be read.')
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += value.replace(/\r\n/g, '\n')
+    let boundary: number
+    while ((boundary = buffer.indexOf('\n\n')) !== -1) {
+      const block = buffer.slice(0, boundary)
+      buffer = buffer.slice(boundary + 2)
+      const parsed = parseEvent(block)
+      if (parsed) onEvent(parsed)
+    }
+  }
+}
+
+export function parseEvent(block: string): StreamEvent | null {
+  let event = 'message'
+  const data: string[] = []
+  for (const line of block.split('\n')) {
+    if (line.startsWith('event:')) event = line.slice(6).trim()
+    else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
+  }
+  if (data.length === 0) return null
+  try {
+    return { event, data: JSON.parse(data.join('\n')) }
+  } catch {
+    return { event, data: data.join('\n') }
+  }
+}

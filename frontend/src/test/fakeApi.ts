@@ -1,8 +1,9 @@
 import { vi } from 'vitest'
 
+type Result = { status: number; json?: unknown; events?: [string, unknown][] }
 type Handler = (request: { method: string; path: string; body: unknown; headers: Headers }) =>
-  | { status: number; json?: unknown }
-  | Promise<{ status: number; json?: unknown }>
+  | Result
+  | Promise<Result>
 
 /** Replace fetch with handlers keyed by "METHOD /path" (the path after /api/v1). */
 export function fakeApi(handlers: Record<string, Handler>) {
@@ -18,6 +19,20 @@ export function fakeApi(handlers: Record<string, Handler>) {
     const handler = handlers[`${method} ${path}`] ?? handlers[`${method} ${url.pathname.replace(/^\/api\/v1/, '')}`]
     if (!handler) return new Response(null, { status: 404 })
     const result = await handler(call)
+    if (result.events) {
+      // Server-Sent Events, one event per chunk, as a stream.
+      const encoder = new TextEncoder()
+      const events = result.events
+      const stream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          const next = events.shift()
+          if (!next) return controller.close()
+          await new Promise((resolve) => setTimeout(resolve, 2))
+          controller.enqueue(encoder.encode(`event: ${next[0]}\ndata: ${JSON.stringify(next[1])}\n\n`))
+        },
+      })
+      return new Response(stream, { status: result.status, headers: { 'Content-Type': 'text/event-stream' } })
+    }
     return new Response(result.json === undefined ? null : JSON.stringify(result.json), {
       status: result.status,
       headers: { 'Content-Type': 'application/json' },

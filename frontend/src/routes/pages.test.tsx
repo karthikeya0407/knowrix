@@ -40,7 +40,7 @@ describe('signing in', () => {
     expect(screen.getByRole('figure', { name: /example of an answer/i })).toBeInTheDocument()
   })
 
-  it('signs in with a cookie session and opens the documents', async () => {
+  it('signs in with a cookie session and opens Ask', async () => {
     let signedInNow = false
     const api = fakeApi({
       'POST /auth/refresh': () => apiError(401, 'authentication_failed', 'Missing refresh token.'),
@@ -49,16 +49,16 @@ describe('signing in', () => {
         return tokens()
       },
       'GET /auth/me': () => (signedInNow ? { status: 200, json: user } : apiError(401, 'authentication_failed', 'No.')),
-      'GET /documents?limit=25&offset=0': () => ({ status: 200, json: { items: [document], total: 1, limit: 50, offset: 0 } }),
+      'GET /documents?limit=1&offset=0': () => ({ status: 200, json: { items: [document], total: 1, limit: 1, offset: 0 } }),
+      'GET /chat/conversations?limit=50&offset=0': () => ({ status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } }),
     })
     open('/sign-in')
     await userEvent.type(await screen.findByLabelText('Email'), 'ada@example.com')
     await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery staple')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByRole('heading', { name: 'Documents' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Ask your documents' })).toBeInTheDocument()
     const login = api.calls.find((c) => c.path === '/auth/login')
     expect(login?.body).toMatchObject({ email: 'ada@example.com', session: 'cookie' })
-    expect(await screen.findByText('Employee handbook')).toBeInTheDocument()
   })
 
   it('shows the API message when sign-in fails', async () => {

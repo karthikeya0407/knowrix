@@ -5,7 +5,10 @@ import { useSession } from '../auth/session'
 import { Button, Wordmark } from '../components/ui'
 
 // A section appears here only once its frontend phase is built (docs/FRONTEND_ROADMAP.md).
-const SECTIONS = [{ to: '/documents', label: 'Documents' }]
+const SECTIONS = [
+  { to: '/ask', label: 'Ask' },
+  { to: '/documents', label: 'Documents' },
+]
 
 /** Signed-in pages: the rail with sections and account, and the page beside it. */
 export function AppShell() {

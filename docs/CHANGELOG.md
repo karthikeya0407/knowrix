@@ -227,6 +227,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   versions, "read it again", deletion with confirmation), paging of the documents list; 10 new
   frontend tests.
 
+- 2026-12-23: Frontend Phase 3: the Ask page (conversations, answers streamed over server-sent
+  events, the evidence margin with highlighted passages linked to citation numbers, "not found"
+  answers, notes for partly supported answers and conflicts, history, stopping an answer, asking
+  one document from its page); Ask is the first page after sign-in; 10 new frontend tests.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

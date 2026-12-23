@@ -32,7 +32,7 @@ export function SignIn() {
   const location = useLocation()
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
-  const next = (location.state as { from?: string } | null)?.from ?? '/documents'
+  const next = (location.state as { from?: string } | null)?.from ?? '/ask'
 
   if (session.status === 'signed-in') return <Navigate to={next} replace />
 
