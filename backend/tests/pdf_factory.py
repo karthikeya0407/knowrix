@@ -16,6 +16,7 @@ class Text:
     x: float
     y: float  # from the bottom of the page, as PDF counts
     size: float = 12
+    bold: bool = False
 
 
 @dataclass
@@ -49,6 +50,7 @@ def make_pdf(
     catalog = add(b"")  # filled in at the end
     pages_ref = add(b"")
     font = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    bold = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>")
     page_refs = []
     for page in pages:
         stream = _content(page)
@@ -56,8 +58,8 @@ def make_pdf(
         page_refs.append(
             add(
                 b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %d %d] "
-                b"/Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R >>"
-                % (pages_ref, PAGE_WIDTH, PAGE_HEIGHT, font, content)
+                b"/Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> /Contents %d 0 R >>"
+                % (pages_ref, PAGE_WIDTH, PAGE_HEIGHT, font, bold, content)
             )
         )
     objects[catalog - 1] = b"<< /Type /Catalog /Pages %d 0 R >>" % pages_ref
@@ -100,7 +102,8 @@ def _content(page: Page) -> bytes:
     for item in page.items:
         if isinstance(item, Text):
             parts.append(
-                f"BT /F1 {item.size:g} Tf {item.x:g} {item.y:g} Td ({_escape(item.text)}) Tj ET"
+                f"BT /{'F2' if item.bold else 'F1'} {item.size:g} Tf {item.x:g} {item.y:g} Td "
+                f"({_escape(item.text)}) Tj ET"
             )
         else:
             parts.append(_grid(item))

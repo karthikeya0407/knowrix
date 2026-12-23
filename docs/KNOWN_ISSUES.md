@@ -1001,6 +1001,10 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   and not a list item, as a heading (the résumé: 0 → 9 sections, 2 → 5 pieces); a trailing
   heading joins the section before. "achievements" now scores −3.18, "projects" −1.25, "What
   are my technical skills?" +3.76.
+- **PDFs too (same day):** the PDF reader found headings only by a bigger font; it now also
+  takes short all-bold (by font name) or all-capital lines in the body size as headings. The
+  owner's résumé as a PDF: 2 → 5 pieces; "What are his technical skills?" +0.63, "education"
+  −1.28, even the misspelt "what are his techinical skills" −3.16 now pass.
 - **Still open:** some natural résumé questions remain below the cut-off ("What is my
   education?" −6.76, "What projects have I worked on?" −5.98). The cut-off was calibrated on
   prose documentation (KI-062); recalibrating it needs résumé-like questions, ideally with the

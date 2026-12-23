@@ -125,6 +125,28 @@ def test_pdf_with_too_many_pages_is_refused() -> None:
     assert "3 pages" in error.value.message
 
 
+def test_pdf_headings_typed_in_the_body_font_are_recognised() -> None:
+    """KI-099: a résumé's bold or capital section titles, same size as the text, start sections;
+    an ordinary bold sentence does not."""
+    pdf = make_pdf(
+        [
+            Page(
+                [
+                    Text("Summary", 72, 720, bold=True),
+                    Text("Engineer who builds search systems for documents and answers.", 72, 700),
+                    Text("PROJECTS", 72, 660),
+                    Text("Built a retrieval system with hybrid search and reranking.", 72, 640),
+                    Text("A bold sentence that ends here.", 72, 600, bold=True),
+                ]
+            )
+        ]
+    )
+    kinds = _kinds_and_texts(pdf, PDF)
+    assert kinds[0] == ("heading", "Summary")
+    assert ("heading", "PROJECTS") in kinds
+    assert ("heading", "A bold sentence that ends here.") not in kinds
+
+
 # --- Word --------------------------------------------------------------------------------
 
 

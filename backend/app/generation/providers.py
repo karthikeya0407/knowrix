@@ -284,10 +284,10 @@ class FakeLLMProvider:
             parts = [TextPart("Every employee receives a company car after one year.", [wrong])]
         else:
             text = documents[0]
-            first = _SENTENCE_END.split(text.strip(), maxsplit=1)[0]
-            start = text.index(first)
-            citation = RawCitation(0, start, start + len(first), first)
-            parts = [TextPart("According to your documents, "), TextPart(first, [citation])]
+            chosen = _best_sentence(text, question)
+            start = text.index(chosen)
+            citation = RawCitation(0, start, start + len(chosen), chosen)
+            parts = [TextPart("According to your documents, "), TextPart(chosen, [citation])]
             if "fake:uncited" in question:
                 parts.append(
                     TextPart(
@@ -326,3 +326,21 @@ def create_llm_provider(settings: "Settings") -> LLMProvider:
         max_retries=settings.llm_max_retries,
         refusal_fallback=settings.llm_refusal_fallback,
     )
+
+
+def _best_sentence(text: str, question: str) -> str:
+    """The stand-in's quote: the sentence of the passage sharing the most words with the
+    question (the first one on a tie), skipping fragments such as an initial ("K.") or a lone
+    heading, so answers without a key are still sensible."""
+    sentences = [
+        part.strip()
+        for block in re.split(r"\n\s*\n", text)
+        for part in _SENTENCE_END.split(block)
+        if part.strip()
+    ]
+    wanted = {w for w in re.findall(r"[a-z0-9]{3,}", question.lower())}
+    full = [sentence for sentence in sentences if len(sentence.split()) >= 4] or sentences
+    if not full:
+        return text.strip()
+    scores = [len(wanted & set(re.findall(r"[a-z0-9]{3,}", s.lower()))) for s in full]
+    return full[scores.index(max(scores))]
