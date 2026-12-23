@@ -33,6 +33,10 @@ Ask is now the first section in the rail and the page after sign-in.
 Found and fixed in the browser check: the question showed twice (page title and thread); a new
 answer could stay hidden behind the pinned question box.
 
+CI also caught a flaky backend test (`test_a_request_returns_its_connection_before_background_work_starts`):
+it counts open database connections, and since Phase 17 the health monitor's first check could
+hold one at that moment. The test now runs without the monitor, which it does not test.
+
 ## Not checked yet
 
 Real Claude answers (KI-095): long answers, several citations per sentence, partly supported
