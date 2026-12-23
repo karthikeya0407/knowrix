@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
 
 import { useSession } from '../auth/session'
@@ -6,12 +7,14 @@ import { Button, Wordmark } from '../components/ui'
 
 // A section appears here only once its frontend phase is built (docs/FRONTEND_ROADMAP.md).
 const SECTIONS = [
+  { to: '/', label: 'Home', end: true },
   { to: '/ask', label: 'Ask' },
   { to: '/documents', label: 'Documents' },
+  { to: '/search', label: 'Search' },
 ]
 
 /** Signed-in pages: the rail with sections and account, and the page beside it. */
-export function AppShell() {
+export function AppShell({ children }: { children?: ReactNode }) {
   const { session, signOut } = useSession()
   const location = useLocation()
   const [leaving, setLeaving] = useState(false)
@@ -37,6 +40,7 @@ export function AppShell() {
               <li key={section.to}>
                 <NavLink
                   to={section.to}
+                  end={'end' in section}
                   className={({ isActive }) =>
                     `block py-1 ${isActive ? 'font-bold text-ink' : 'text-graphite hover:text-ink'}`
                   }
@@ -66,7 +70,7 @@ export function AppShell() {
       </header>
       <main className="min-w-0 flex-1 px-6 py-8 md:px-12 md:py-10">
         <div className="max-w-6xl">
-          <Outlet />
+          {children ?? <Outlet />}
         </div>
       </main>
     </div>

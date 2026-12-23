@@ -968,6 +968,30 @@ pinned question box (the page now follows the newest answer, with room for the b
 |---|---|
 | an event block parsed; an answer streamed, then shown with its passage highlighted in the margin and a citation link, the address moving to the new conversation, `Accept: text/event-stream` sent; pointing at a citation lights up its passage; "not found" drawn as an absence with the reason and the unmatched words, no error; an answer that cannot be written shows the API message; a document-scoped question sends the filter; with no documents the page points to uploading and the box is disabled; empty questions are not sent; answers split at citations from segments (unsupported parts marked) and from stored positions | ✅ |
 
+## Frontend Phase 4 results
+
+| Run | Result |
+|---|---|
+| 2026-12-23, frontend tests | **44 passed** (9 new) |
+| 2026-12-23, ESLint, types, build | clean; 129 kB compressed script |
+| 2026-12-23, in the browser against the real API | Search with two documents: one method (where each other method placed each passage; a repeated search from the cache) and all four side by side (pointing at a passage outlined it in every column); the public home page at desktop and phone widths; sign-in to the signed-in home page; a question asked there answered once on the Ask page |
+
+Found and fixed in the browser check:
+- A question handed from the home page to Ask was cancelled: React's development mode mounts
+  each page twice on purpose, and the "stop the answer when leaving" cleanup ran in between. It
+  now waits a moment to tell that apart from really leaving.
+- A cited passage showed the quote highlighted and then the whole passage again, because the
+  quote and the passage differed in line breaks. Quotes are now found with whitespace matched
+  loosely.
+- The public home page repeated its first paragraph under the example answer.
+
+### New tests
+
+| File | Checks | Result |
+|---|---|---|
+| `search.test.tsx` (5) | best match by default, where each method placed a passage, the address keeps the search, searched words highlighted; the chosen method and filters sent; four methods side by side with the same passage outlined everywhere; a refused search explained; highlighting skips short and common words | ✅ |
+| `home.test.tsx` (5) | the public page (headline, sign-up and sign-in, the example, the three steps, "not found", the privacy facts); sign-in (with a cookie session) to the signed-in home page with recent conversations and document status; a question handed to Ask and asked once; a new member pointed to uploading; quotes found across different whitespace | ✅ |
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),

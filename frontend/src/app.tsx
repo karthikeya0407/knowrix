@@ -1,14 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Link, Navigate, Outlet } from 'react-router'
+import { Link, Outlet } from 'react-router'
 import type { RouteObject } from 'react-router'
 
 import { ApiError } from './api/client'
-import { SessionProvider } from './auth/session'
+import { SessionProvider, useSession } from './auth/session'
 import { AppShell } from './routes/AppShell'
 import { Ask } from './routes/Ask'
 import { DocumentPage } from './routes/DocumentPage'
+import { Home } from './routes/Home'
+import { Landing } from './routes/Landing'
 import { Documents } from './routes/Documents'
 import { Register } from './routes/Register'
+import { Search } from './routes/Search'
 import { SignIn } from './routes/SignIn'
 
 export function createQueryClient(): QueryClient {
@@ -34,6 +37,24 @@ function Root({ client }: { client: QueryClient }) {
   )
 }
 
+/** "/" is the public home page for visitors and the signed-in home page for members. */
+function HomeRoute() {
+  const { session } = useSession()
+  if (session.status === 'loading') {
+    return (
+      <p className="p-10 text-graphite" role="status">
+        Opening Knowrix…
+      </p>
+    )
+  }
+  if (session.status === 'signed-out') return <Landing />
+  return (
+    <AppShell>
+      <Home />
+    </AppShell>
+  )
+}
+
 function NotFound() {
   return (
     <main className="flex flex-col gap-3 p-10">
@@ -51,16 +72,17 @@ export function routes(client: QueryClient): RouteObject[] {
     {
       element: <Root client={client} />,
       children: [
+        { path: '/', element: <HomeRoute /> },
         { path: '/sign-in', element: <SignIn /> },
         { path: '/register', element: <Register /> },
         {
           element: <AppShell />,
           children: [
-            { path: '/', element: <Navigate to="/ask" replace /> },
             { path: '/ask', element: <Ask /> },
             { path: '/ask/:conversationId', element: <Ask /> },
             { path: '/documents', element: <Documents /> },
             { path: '/documents/:documentId', element: <DocumentPage /> },
+            { path: '/search', element: <Search /> },
           ],
         },
         { path: '*', element: <NotFound /> },

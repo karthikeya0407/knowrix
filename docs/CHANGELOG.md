@@ -232,6 +232,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   answers, notes for partly supported answers and conflicts, history, stopping an answer, asking
   one document from its page); Ask is the first page after sign-in; 10 new frontend tests.
 
+- 2026-12-23: Frontend Phase 4: the Search page (four ways of searching, one at a time with
+  where the others placed each passage, or side by side with the same passage outlined in every
+  column; document and file-type filters; the search kept in the address) and the home page (a
+  public page explaining Knowrix; for members, a question box, recent conversations and the
+  documents' status). Sign-in now opens the home page. Quotes are found in their passages
+  regardless of whitespace. 9 new frontend tests.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

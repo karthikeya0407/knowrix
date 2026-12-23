@@ -2,7 +2,7 @@
  * The sign-in page's opening: what Knowrix does, shown rather than told. An example answer
  * whose claims point to the highlighted passages they came from.
  */
-export function SpecimenAnswer() {
+export function SpecimenAnswer({ caption = true }: { caption?: boolean }) {
   return (
     <figure aria-label="Example of an answer with its sources" className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
@@ -33,10 +33,12 @@ export function SpecimenAnswer() {
           </p>
         </li>
       </ol>
+      {caption && (
       <figcaption className="max-w-[46ch] text-graphite">
         Every answer shows the passages it came from. When your documents don’t say, Knowrix
         tells you instead of guessing.
       </figcaption>
+      )}
     </figure>
   )
 }

@@ -149,3 +149,29 @@ export function ask(
     options.signal,
   )
 }
+
+export type SearchResponse = Schemas['SearchResponse']
+export type SearchResult = Schemas['SearchResultResponse']
+export type SearchMode = 'best' | 'meaning' | 'words' | 'combined'
+export type SearchFilters = { contentTypes?: string[]; documentId?: string }
+
+/** One search, by the method the person chose (the API has three endpoints for four modes). */
+export function search(
+  mode: SearchMode,
+  query: string,
+  topK: number,
+  filters: SearchFilters,
+  signal?: AbortSignal,
+): Promise<SearchResponse> {
+  const chosen = {
+    ...(filters.contentTypes?.length ? { content_types: filters.contentTypes } : {}),
+    ...(filters.documentId ? { document_ids: [filters.documentId] } : {}),
+  }
+  const body = { query, top_k: topK, filters: Object.keys(chosen).length ? chosen : null }
+  if (mode === 'best') return request<SearchResponse>('/search/retrieve', { json: body, signal })
+  if (mode === 'combined') return request<SearchResponse>('/search/hybrid', { json: body, signal })
+  return request<SearchResponse>('/search', {
+    json: { ...body, retriever: mode === 'meaning' ? 'dense' : 'sparse' },
+    signal,
+  })
+}

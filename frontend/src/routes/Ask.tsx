@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
-import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { ask, getDocument, listConversations, listDocuments, listMessages } from '../api/endpoints'
@@ -51,7 +51,19 @@ export function Ask() {
     if (shown.current !== conversationId && !streaming) setPending(null)
     shown.current = conversationId
   }, [conversationId, streaming])
-  useEffect(() => () => stopper.current?.abort(), [])
+  // Leaving the page stops an answer still being written. React's development mode unmounts
+  // and mounts each page once more on purpose; waiting a moment tells that apart from leaving,
+  // so a question handed over from the home page is not cancelled.
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      setTimeout(() => {
+        if (!mounted.current) stopper.current?.abort()
+      }, 0)
+    }
+  }, [])
 
   // Once history includes the new answer, history draws it.
   useEffect(() => {
@@ -68,6 +80,20 @@ export function Ask() {
     const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     end.current?.scrollIntoView?.({ block: 'end', behavior: smooth ? 'smooth' : 'auto' })
   }, [phase, length])
+
+  // A question typed on the home page arrives here and is asked once.
+  const location = useLocation()
+  const handedOver = (location.state as { question?: string } | null)?.question
+  const asked = useRef(false)
+  useEffect(() => {
+    if (handedOver && !asked.current) {
+      asked.current = true
+      navigate(location.pathname + location.search, { replace: true, state: null })
+      void send(handedOver)
+    }
+    // send is stable enough for a one-time hand-over; re-running would ask twice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handedOver])
 
   async function send(question: string) {
     const controller = new AbortController()
