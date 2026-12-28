@@ -289,6 +289,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   colour washes, and a warm "reading lamp" that follows the mouse and brings the dots out
   beneath it. Still on touch screens and with reduced motion; the sidebar is frosted glass.
 
+- 2026-12-28: The public home page redesigned in the "Timeless Classic" palette (forest green,
+  charcoal, antique gold, lavender): a grained dark hero with a gradient headline beside a live
+  preview of an answer and two signal cards, a "Built on" strip, step cards, and the benchmark as
+  a dashboard of cards. The backdrop's mouse-following light is removed.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
