@@ -335,6 +335,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   repository becomes `karthikeya0407/knowrix` again and the showcase site
   `karthikeya0407.github.io/knowrix` (TD-098).
 
+- 2026-12-28: Published on Vercel at https://knowrix-woad.vercel.app, forwarding `/api` to this PC's
+  tunnel (`deploy/vercel/deploy.py`, TD-099).
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
