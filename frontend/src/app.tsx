@@ -4,6 +4,7 @@ import type { RouteObject } from 'react-router'
 
 import { ApiError } from './api/client'
 import { SessionProvider, useSession } from './auth/session'
+import { Backdrop } from './components/Backdrop'
 import { AppShell } from './routes/AppShell'
 import { ComparePage } from './routes/ComparePage'
 import { Ask } from './routes/Ask'
@@ -35,6 +36,7 @@ function Root({ client }: { client: QueryClient }) {
   return (
     <QueryClientProvider client={client}>
       <SessionProvider>
+        <Backdrop />
         <Outlet />
       </SessionProvider>
     </QueryClientProvider>
