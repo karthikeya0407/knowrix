@@ -19,6 +19,9 @@
   --color-charcoal: #333333;
   --color-gold: #a4863d;
   --color-lavender: #e6e6fa;
+  /* The palette's gold, lightened for small text on the dark greens (6.7:1 on forest); the
+     true gold is for large figures, highlights and lines. */
+  --color-gold-light: #c8ad66;
 
   --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
   --font-serif: 'Newsreader Variable', Georgia, serif;

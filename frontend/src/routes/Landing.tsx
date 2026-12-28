@@ -20,7 +20,7 @@ export function Landing() {
             <a href="#proof-title" className="hidden px-3 py-2 text-lavender/70 hover:text-lavender md:block">
               Results
             </a>
-            <Link to="/sign-in" className="px-2 py-2 text-sm font-bold whitespace-nowrap hover:text-gold sm:px-3 sm:text-base">
+            <Link to="/sign-in" className="px-2 py-2 text-sm font-bold whitespace-nowrap hover:text-gold-light sm:px-3 sm:text-base">
               Sign in
             </Link>
             <Link to="/register" className="rounded-full bg-lavender px-3.5 py-2 text-sm font-bold whitespace-nowrap text-forest hover:bg-white sm:px-4 sm:text-base">
@@ -36,7 +36,7 @@ export function Landing() {
             className="mx-auto grid max-w-7xl items-center gap-12 px-6 pt-10 pb-20 lg:grid-cols-[1fr_1.05fr] lg:gap-10 lg:pt-16 lg:pb-28"
           >
             <div className="flex flex-col items-center gap-7 text-center lg:items-start lg:text-left">
-              <p className="rounded-full border border-gold/50 px-3.5 py-1 text-sm text-gold">
+              <p className="rounded-full border border-gold/50 px-3.5 py-1 text-sm text-gold-light">
                 Evidence found for 78.6% of questions in the top five passages
               </p>
               <h1
@@ -53,7 +53,7 @@ export function Landing() {
                 <Link to="/register" className="rounded-full bg-lavender px-6 py-3 text-lg font-bold text-forest hover:bg-white">
                   Create an account
                 </Link>
-                <Link to="/sign-in" className="rounded-full border border-lavender/30 px-6 py-3 text-lg font-bold hover:border-gold hover:text-gold">
+                <Link to="/sign-in" className="rounded-full border border-lavender/30 px-6 py-3 text-lg font-bold hover:border-gold hover:text-gold-light">
                   Sign in
                 </Link>
               </div>
@@ -149,16 +149,16 @@ export function Landing() {
         </div>
       </section>
 
-      <section className="grain overflow-hidden">
+      <section aria-labelledby="start-title" className="grain overflow-hidden">
         <div className="mx-auto flex max-w-7xl flex-col items-center gap-6 px-6 py-24 text-center">
-          <h2 className="max-w-[18ch] text-[2.5rem] leading-tight font-bold tracking-[-0.02em]">
+          <h2 id="start-title" className="max-w-[18ch] text-[2.5rem] leading-tight font-bold tracking-[-0.02em]">
             Ask your documents something today.
           </h2>
           <div className="flex flex-wrap justify-center gap-3">
             <Link to="/register" className="rounded-full bg-lavender px-6 py-3 text-lg font-bold text-forest hover:bg-white">
               Create an account
             </Link>
-            <a href="https://github.com/karthikeya0407/nexora" className="rounded-full border border-lavender/30 px-6 py-3 text-lg font-bold hover:border-gold hover:text-gold">
+            <a href="https://github.com/karthikeya0407/nexora" className="rounded-full border border-lavender/30 px-6 py-3 text-lg font-bold hover:border-gold hover:text-gold-light">
               Read the code
             </a>
           </div>
@@ -194,7 +194,7 @@ function Preview() {
           </p>
           <div className="mt-4 rounded-xl border border-lavender/10 bg-forest/60 px-4 py-3">
             <p className="text-sm text-lavender/60">
-              <span className="font-bold text-gold">1</span> Employee handbook, page 12
+              <span className="font-bold text-gold-light">1</span> Employee handbook, page 12
             </p>
             <p className="passage-dark mt-1 font-serif text-[1.05rem] leading-relaxed">
               In addition to public holidays, <mark>every employee receives 25 days of paid holiday each year</mark>, accrued monthly.
@@ -231,7 +231,7 @@ const delay = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}
 
 function Cite({ n }: { n: number }) {
   return (
-    <sup className="ml-0.5 font-bold text-gold" aria-label={`source ${n}`}>
+    <sup className="ml-0.5 font-bold text-gold-light" aria-label={`source ${n}`}>
       {n}
     </sup>
   )
@@ -250,7 +250,7 @@ function Mark({ size = 26 }: { size?: number }) {
 function Step({ n, title, children }: { n: number; title: string; children: string }) {
   return (
     <li className="flex flex-col gap-3 rounded-2xl border border-lavender/10 bg-charcoal/40 p-6">
-      <span className="grid size-9 place-items-center rounded-full border border-gold/60 font-bold text-gold">{n}</span>
+      <span className="grid size-9 place-items-center rounded-full border border-gold/60 font-bold text-gold-light">{n}</span>
       <h3 className="text-xl font-bold">{title}</h3>
       <p className="text-lavender/70">{children}</p>
     </li>
@@ -272,7 +272,7 @@ function Bar({ label, value, best = false }: { label: string; value: number; bes
       <span className="h-7 overflow-hidden rounded-md bg-lavender/10">
         <span className={`block h-full rounded-md ${best ? 'bg-gold' : 'bg-lavender/30'}`} style={{ width: `${value}%` }} />
       </span>
-      <span className={`text-right font-bold tabular-nums ${best ? 'text-gold' : ''}`}>{value}%</span>
+      <span className={`text-right font-bold tabular-nums ${best ? 'text-gold-light' : ''}`}>{value}%</span>
     </li>
   )
 }
