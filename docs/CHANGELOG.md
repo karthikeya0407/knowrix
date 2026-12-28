@@ -302,6 +302,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   for supported and ready, a light red for errors; film grain on the backdrop. Every pairing is
   at least 4.5:1; axe (WCAG 2.1 AA) finds no violations on any page. Screenshots retaken.
 
+- 2026-12-28: The showcase site is published at https://karthikeya0407.github.io/nexora/ (GitHub
+  Pages, deployed by `.github/workflows/pages.yml`); linked from the README.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

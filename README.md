@@ -6,6 +6,7 @@ documents do not say, it tells you instead of guessing.
 
 ![The public home page: an example answer with its highlighted source passages](docs/images/home-public.png)
 
+[Live showcase](https://karthikeya0407.github.io/nexora/) ·
 [CI](https://github.com/karthikeya0407/nexora/actions/workflows/ci.yml) ·
 [Engineering report](docs/ENGINEERING_REPORT.md) ·
 [Deployment guide](docs/DEPLOYMENT.md) ·
