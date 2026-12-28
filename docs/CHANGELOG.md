@@ -294,6 +294,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   preview of an answer and two signal cards, a "Built on" strip, step cards, and the benchmark as
   a dashboard of cards. The backdrop's mouse-following light is removed.
 
+- 2026-12-28: The whole app in the "Timeless Classic" palette: forest pages, charcoal cards and
+  inputs, lavender text and primary buttons, quotes highlighted in a deepened gold, light gold
+  for supported and ready, a light red for errors; film grain on the backdrop. Every pairing is
+  at least 4.5:1; axe (WCAG 2.1 AA) finds no violations on any page. Screenshots retaken.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
