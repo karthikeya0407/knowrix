@@ -276,6 +276,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   alerts and dashboards, and the screenshots; the GitHub repository becomes
   `karthikeya0407/nexora`. Technical names keep `knowrix` (TD-095).
 
+- 2026-12-28: Evidence check: a question may name the section of any of the three best
+  passages, not only the best one (KI-101).
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

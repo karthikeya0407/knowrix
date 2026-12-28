@@ -169,14 +169,13 @@ class AnswerEngine:
             chunks=[replace(c, updated_at=dates.get(c.document_id)) for c in selection.chunks],
         )
         scorer = self.retriever.reranker.name if retrieved.reranking is not None else None
-        best = max(retrieved.results, key=lambda result: result.score, default=None)
         evidence = assess_evidence(
             question,
             [result.score for result in retrieved.results],
             [chunk.content for chunk in selection.chunks],
             scorer=scorer,
             thresholds=self._thresholds(scorer),
-            top_sections=_sections(best.metadata) if best else (),
+            top_sections=sections_of_best(retrieved.results),
         )
         unknown_terms: list[str] = []
         abstention = None
@@ -287,6 +286,18 @@ def not_asked_result(abstention: Abstention) -> LLMResult:
     return LLMResult(
         parts=[TextPart(abstention.text)], stop_reason=NOT_ASKED, model="", usage=Usage()
     )
+
+
+# How many of the best passages' sections a question may name to be asked rather than
+# refused (KI-100, KI-101): a summary that mentions "projects" can outrank the PROJECTS
+# section itself.
+NAMED_SECTION_PASSAGES = 3
+
+
+def sections_of_best(results: Sequence[Any], count: int = NAMED_SECTION_PASSAGES) -> list[str]:
+    """The sections of the `count` best-scored passages, without repeats, best first."""
+    best = sorted(results, key=lambda result: result.score, reverse=True)[:count]
+    return list(dict.fromkeys(s for result in best for s in _sections(result.metadata)))
 
 
 def _sections(metadata: dict) -> list[str]:
