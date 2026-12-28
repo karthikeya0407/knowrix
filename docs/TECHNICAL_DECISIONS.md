@@ -1574,6 +1574,20 @@ only with a new entry that explains the reason and the migration impact.
   needs a card the owner's bank may refuse); Render or Koyeb free tiers (512 MB, too small);
   open sign-up with only a daily cap (many accounts could still spend the credits).
 
+## TD-097: The free public address is a Cloudflare quick tunnel from the owner's PC
+
+- **Date:** 2026-12-28
+- **Decision:** The production stack on the owner's PC is reached from the internet through a
+  Cloudflare quick tunnel (`cloudflared` in the Compose profile `tunnel`, sharing the web
+  container's network). Sign-up is invite-only and answers are capped at $0.25 per account per
+  day; nginx trusts the tunnel's X-Forwarded-For so rate limits count real visitors.
+- **Reason:** Hugging Face began requiring a paid plan for Docker Spaces (TD-096 still works
+  there on PRO), Vercel's serverless functions cannot run the worker or the local models, and
+  Oracle's free server needs a card the owner's bank may refuse. A quick tunnel is free, needs
+  no account, and serves the stack already tested on this PC.
+- **Alternatives:** Hugging Face PRO; Oracle Cloud Always Free; a named Cloudflare tunnel with a
+  domain for a fixed address.
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |
