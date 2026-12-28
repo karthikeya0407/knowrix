@@ -76,20 +76,10 @@
 }
 
 @layer components {
-  /* Film grain over a dark surface (an SVG noise tile; img-src allows data:). */
+  /* A dark surface that holds its own layers (formerly also film grain). */
   .grain {
     position: relative;
     isolation: isolate;
-  }
-  .grain::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    opacity: 0.22;
-    mix-blend-mode: soft-light;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
   /* A new page fades in while rising a few pixels. Reduced motion turns it off (the global
@@ -133,7 +123,7 @@
   }
 
   /* The backdrop (Backdrop.tsx), behind everything; cards and text stay on solid white.
-     Slow colour washes in the product's yellow and green over notepaper dots. */
+     Slow, soft washes of light; no texture. */
   .backdrop {
     position: fixed;
     inset: 0;
@@ -141,8 +131,7 @@
     overflow: hidden;
     pointer-events: none;
     background:
-      radial-gradient(720px circle at 72% 22%, color-mix(in srgb, var(--color-grey) 10%, transparent), transparent 62%),
-      radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-light) 12%, transparent) 1.1px, transparent 1.6px) 0 0 / 24px 24px;
+      radial-gradient(720px circle at 72% 22%, color-mix(in srgb, var(--color-grey) 10%, transparent), transparent 62%);
   }
 
   /* The colour washes: two large soft shapes that drift slowly, like light on paper. */
@@ -159,15 +148,6 @@
   }
 
 
-  /* The same film grain as the public home page. */
-  .backdrop::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    opacity: 0.2;
-    mix-blend-mode: soft-light;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
 
   @media (prefers-reduced-motion: reduce) {
     .backdrop::before {

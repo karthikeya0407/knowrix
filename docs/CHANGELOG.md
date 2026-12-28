@@ -319,7 +319,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   #FFFFFF, black #000000, dark grey #4B4B4B (lines, the highlighter), grey #9E9E9E (secondary
   text) and light grey #CFCFCF (small accents), with panels #222222; errors stay a soft red.
   Fully supported answers now show "Backed by your documents" (the API calls them answered).
-  axe (WCAG 2.1 AA): no violations on any app page or the site.
+  axe (WCAG 2.1 AA): no violations on any app page or the site. The dot grid and film grain are
+  removed everywhere: plain black with only a soft glow.
 
 ### Changed
 
