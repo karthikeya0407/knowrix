@@ -22,20 +22,21 @@
 }
 
 :root {
-  /* The "Timeless Classic" palette, as in the app (frontend/src/index.css). */
-  --forest: #0e300e;
-  --charcoal: #333333;
-  --gold: #a4863d;
-  --gold-light: #c8ad66;
-  --lavender: #e6e6fa;
+  /* The palette, as in the app (frontend/src/index.css). */
+  --night: #000000;
+  --panel: #1a1a1a;
+  --rust: #87410f;
+  --accent: #ab6530;
+  --accent-light: #d38f57;
+  --light: #eaeaea;
 
-  --paper: var(--forest);
-  --sheet: var(--charcoal);
-  --ink: var(--lavender);
-  --graphite: #b8bac9;
-  --rule: #4b5a4b;
-  --highlighter: #665837;
-  --proof: var(--gold-light);
+  --paper: var(--night);
+  --sheet: var(--panel);
+  --ink: var(--light);
+  --graphite: #bebebe;
+  --rule: #3a3a3a;
+  --highlighter: var(--rust);
+  --proof: var(--accent-light);
   --pencil: #f2a39b;
 
   --sans: "Atkinson", system-ui, sans-serif;
@@ -301,7 +302,7 @@ h2 { font-size: var(--step-3); line-height: 1.15; letter-spacing: -0.02em; font-
   .demo__sheet { min-height: 26rem; }
 }
 
-/* ---- Timeless Classic: grain, gold accents, the dark panel ---- */
+/* ---- Timeless Classic: grain, accent accents, the dark panel ---- */
 
 body::before {
   content: "";
@@ -310,8 +311,8 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(900px circle at 80% 0%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 60%),
-    radial-gradient(700px circle at 0% 100%, color-mix(in srgb, var(--charcoal) 60%, transparent), transparent 65%);
+    radial-gradient(900px circle at 80% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+    radial-gradient(700px circle at 0% 100%, color-mix(in srgb, var(--panel) 60%, transparent), transparent 65%);
 }
 body::after {
   content: "";
@@ -324,38 +325,38 @@ body::after {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-.top { background: color-mix(in srgb, var(--forest) 82%, transparent); border-bottom-color: color-mix(in srgb, var(--lavender) 8%, transparent); }
-.button { background: var(--lavender); color: var(--forest); border-radius: 999px; }
+.top { background: color-mix(in srgb, var(--night) 82%, transparent); border-bottom-color: color-mix(in srgb, var(--light) 8%, transparent); }
+.button { background: var(--light); color: var(--night); border-radius: 999px; }
 .button--small { padding: 0.5rem 1rem; }
-.link:hover { text-decoration-color: var(--gold-light); }
+.link:hover { text-decoration-color: var(--accent-light); }
 
 .pill {
   display: inline-block;
   margin-bottom: 1.5rem;
   padding: 0.3rem 0.85rem;
-  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
   border-radius: 999px;
-  color: var(--gold-light);
+  color: var(--accent-light);
   font-size: var(--step--1);
 }
 h1 {
-  background: linear-gradient(to bottom, var(--lavender), color-mix(in srgb, var(--lavender) 55%, transparent));
+  background: linear-gradient(to bottom, var(--light), color-mix(in srgb, var(--light) 55%, transparent));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
-.lede, .section__lede { color: color-mix(in srgb, var(--lavender) 78%, var(--forest)); }
+.lede, .section__lede { color: color-mix(in srgb, var(--light) 78%, var(--night)); }
 
-/* The demo sits on a grained charcoal panel, like a product preview. */
+/* The demo sits on a grained panel panel, like a product preview. */
 .demo {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--lavender) 10%, transparent);
-  border-left: 1px solid color-mix(in srgb, var(--lavender) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--light) 10%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--light) 10%, transparent);
   border-radius: 24px;
   padding: clamp(1.25rem, 3vw, 2rem);
-  background: radial-gradient(120% 90% at 70% 15%, #5b5b52 0%, #333333 42%, #141814 100%);
+  background: radial-gradient(120% 90% at 70% 15%, #4a3829 0%, #1a1a1a 45%, #050505 100%);
 }
 .demo::after {
   content: "";
@@ -366,44 +367,44 @@ h1 {
   mix-blend-mode: soft-light;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-.chip { background: color-mix(in srgb, var(--charcoal) 70%, transparent); border-color: color-mix(in srgb, var(--lavender) 18%, transparent); }
-.chip:hover { border-color: var(--gold-light); }
-.chip[aria-pressed="true"] { background: var(--lavender); color: var(--forest); border-color: var(--lavender); }
-.demo__question { color: color-mix(in srgb, var(--lavender) 70%, transparent); }
+.chip { background: color-mix(in srgb, var(--panel) 70%, transparent); border-color: color-mix(in srgb, var(--light) 18%, transparent); }
+.chip:hover { border-color: var(--accent-light); }
+.chip[aria-pressed="true"] { background: var(--light); color: var(--night); border-color: var(--light); }
+.demo__question { color: color-mix(in srgb, var(--light) 70%, transparent); }
 .source {
-  background: color-mix(in srgb, var(--forest) 70%, transparent);
-  border: 1px solid color-mix(in srgb, var(--lavender) 10%, transparent);
+  background: color-mix(in srgb, var(--night) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--light) 10%, transparent);
   border-radius: 14px;
   box-shadow: none;
 }
-.notfound { border-color: color-mix(in srgb, var(--lavender) 35%, transparent); border-radius: 14px; }
-.demo__note { color: color-mix(in srgb, var(--lavender) 70%, transparent); }
+.notfound { border-color: color-mix(in srgb, var(--light) 35%, transparent); border-radius: 14px; }
+.demo__note { color: color-mix(in srgb, var(--light) 70%, transparent); }
 
-.section { border-top-color: color-mix(in srgb, var(--lavender) 10%, transparent); }
-.section--sheet { background: color-mix(in srgb, var(--charcoal) 35%, transparent); }
+.section { border-top-color: color-mix(in srgb, var(--light) 10%, transparent); }
+.section--sheet { background: color-mix(in srgb, var(--panel) 35%, transparent); }
 
-.step::before { background: var(--charcoal); border-color: color-mix(in srgb, var(--gold) 70%, transparent); color: var(--gold-light); }
-.step::after { background: color-mix(in srgb, var(--lavender) 14%, transparent); }
-.step:last-child::before { background: var(--gold); color: var(--forest); border-color: var(--gold); }
+.step::before { background: var(--panel); border-color: color-mix(in srgb, var(--accent) 70%, transparent); color: var(--accent-light); }
+.step::after { background: color-mix(in srgb, var(--light) 14%, transparent); }
+.step:last-child::before { background: var(--accent); color: var(--night); border-color: var(--accent); }
 
-.bar__track { background: color-mix(in srgb, var(--lavender) 8%, transparent); border-radius: 6px; overflow: hidden; }
-.bar__fill { background: color-mix(in srgb, var(--lavender) 28%, transparent); border-radius: 6px; }
-.bar--final .bar__fill { background: var(--gold); box-shadow: none; }
-.bar--final .bar__value { color: var(--gold-light); }
-.figure:first-child .figure__num { color: var(--gold); }
+.bar__track { background: color-mix(in srgb, var(--light) 8%, transparent); border-radius: 6px; overflow: hidden; }
+.bar__fill { background: color-mix(in srgb, var(--light) 28%, transparent); border-radius: 6px; }
+.bar--final .bar__fill { background: var(--accent); box-shadow: none; }
+.bar--final .bar__value { color: var(--accent-light); }
+.figure:first-child .figure__num { color: var(--accent); }
 
-.shot img { border-color: color-mix(in srgb, var(--lavender) 12%, transparent); box-shadow: 0 24px 50px -30px rgba(0, 0, 0, 0.8); }
-.honest { border-color: color-mix(in srgb, var(--lavender) 35%, transparent); border-radius: 14px; }
-.stack, .stack div { border-color: color-mix(in srgb, var(--lavender) 12%, transparent); }
+.shot img { border-color: color-mix(in srgb, var(--light) 12%, transparent); box-shadow: 0 24px 50px -30px rgba(0, 0, 0, 0.8); }
+.honest { border-color: color-mix(in srgb, var(--light) 35%, transparent); border-radius: 14px; }
+.stack, .stack div { border-color: color-mix(in srgb, var(--light) 12%, transparent); }
 
 .closing {
   position: relative;
   isolation: isolate;
-  background: radial-gradient(90% 120% at 50% 0%, #3c3c35 0%, var(--charcoal) 45%, #1b1f1b 100%);
-  color: var(--lavender);
+  background: radial-gradient(90% 120% at 50% 0%, #2a211a 0%, var(--panel) 45%, #050505 100%);
+  color: var(--light);
 }
-.closing p { color: color-mix(in srgb, var(--lavender) 78%, var(--charcoal)); }
-.button--light { background: var(--lavender); color: var(--forest); }
-.link--light { color: var(--lavender); }
-.closing :focus-visible { outline-color: var(--gold-light); }
-.foot { color: color-mix(in srgb, var(--lavender) 70%, var(--forest)); }
+.closing p { color: color-mix(in srgb, var(--light) 78%, var(--panel)); }
+.button--light { background: var(--light); color: var(--night); }
+.link--light { color: var(--light); }
+.closing :focus-visible { outline-color: var(--accent-light); }
+.foot { color: color-mix(in srgb, var(--light) 70%, var(--night)); }
