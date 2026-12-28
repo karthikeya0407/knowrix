@@ -11,7 +11,7 @@ export function Landing() {
         <header className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 py-5 sm:gap-6 sm:px-6 sm:py-6">
           <span className="inline-flex items-center gap-2.5 text-lg font-bold tracking-[-0.01em]">
             <Mark />
-            Nexora
+            Knowrix
           </span>
           <nav aria-label="Account" className="flex items-center gap-2 sm:gap-3">
             <a href="#how-title" className="hidden px-3 py-2 text-light/70 hover:text-light md:block">
@@ -46,7 +46,7 @@ export function Landing() {
                 Answers you can check.
               </h1>
               <p className="max-w-[46ch] text-lg text-light/75">
-                Ask your own documents a question. Nexora answers only from what they say, shows the
+                Ask your own documents a question. Knowrix answers only from what they say, shows the
                 passage behind every statement, and tells you when they do not say.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3 lg:justify-start">
@@ -82,11 +82,11 @@ export function Landing() {
         </h2>
         <ol className="mt-10 grid gap-5 md:grid-cols-3">
           <Step n={1} title="Upload">
-            PDF, Word, Markdown, HTML or plain text, up to 25 MB each. Nexora reads the text,
+            PDF, Word, Markdown, HTML or plain text, up to 25 MB each. Knowrix reads the text,
             remembers each page and section, and prepares it for questions.
           </Step>
           <Step n={2} title="Ask">
-            Ask the way you would ask a colleague. Nexora finds the passages that matter, by meaning
+            Ask the way you would ask a colleague. Knowrix finds the passages that matter, by meaning
             and by exact words, and writes the answer from them alone.
           </Step>
           <Step n={3} title="Check">
@@ -158,7 +158,7 @@ export function Landing() {
             <Link to="/register" className="rounded-full bg-light px-6 py-3 text-lg font-bold text-night hover:bg-white">
               Create an account
             </Link>
-            <a href="https://github.com/karthikeya0407/nexora" className="rounded-full border border-light/30 px-6 py-3 text-lg font-bold hover:border-accent hover:text-accent-light">
+            <a href="https://github.com/karthikeya0407/knowrix" className="rounded-full border border-light/30 px-6 py-3 text-lg font-bold hover:border-accent hover:text-accent-light">
               Read the code
             </a>
           </div>
@@ -169,9 +169,9 @@ export function Landing() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-6 text-sm text-light/60">
           <span className="inline-flex items-center gap-2 font-bold text-light">
             <Mark size={20} />
-            Nexora
+            Knowrix
           </span>
-          <a href="https://github.com/karthikeya0407/nexora" className="underline underline-offset-4 hover:text-light">
+          <a href="https://github.com/karthikeya0407/knowrix" className="underline underline-offset-4 hover:text-light">
             Source code on GitHub
           </a>
         </div>

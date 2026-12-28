@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts Nexora inside the Hugging Face Space: a private Redis, the database migrations, then the
+# Starts Knowrix inside the Hugging Face Space: a private Redis, the database migrations, then the
 # API, the worker and nginx (port 7860). If any of them stops, the container stops and Hugging
 # Face restarts it.
 #
@@ -61,10 +61,10 @@ redis-server /tmp/redis/redis.conf &
 KNOWRIX_DATABASE_USER="$DB_OWNER_USER" KNOWRIX_DATABASE_PASSWORD="$DB_OWNER_PASSWORD" \
   alembic upgrade head
 KNOWRIX_DATABASE_USER="$DB_OWNER_USER" KNOWRIX_DATABASE_PASSWORD="$DB_OWNER_PASSWORD" \
-  KNOWRIX_APP_DATABASE_USER=nexora_app KNOWRIX_APP_DATABASE_PASSWORD="$APP_DATABASE_PASSWORD" \
+  KNOWRIX_APP_DATABASE_USER=knowrix_app KNOWRIX_APP_DATABASE_PASSWORD="$APP_DATABASE_PASSWORD" \
   python -m app.db.app_role
 unset DB_OWNER_USER DB_OWNER_PASSWORD
-export KNOWRIX_DATABASE_USER=nexora_app KNOWRIX_DATABASE_PASSWORD="$APP_DATABASE_PASSWORD"
+export KNOWRIX_DATABASE_USER=knowrix_app KNOWRIX_DATABASE_PASSWORD="$APP_DATABASE_PASSWORD"
 
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header \
   --proxy-headers --forwarded-allow-ips 127.0.0.1 &

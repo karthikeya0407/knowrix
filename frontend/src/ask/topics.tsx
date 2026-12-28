@@ -12,7 +12,7 @@ const MAX_DOCUMENTS = 3
 const HEADING = /^[\p{L}][\p{L}&'\- ]{1,38}$/u
 
 /** Topics from chunk metadata (each chunk records the headings it sits under), in reading
- * order, without repeats. The question uses no other content words, so Nexora's evidence check
+ * order, without repeats. The question uses no other content words, so Knowrix's evidence check
  * matches it against the heading (KI-100, KI-101). */
 export function topicsFrom(metadata: Record<string, unknown>[], skip: string[] = []): Topic[] {
   // A document's own title ("leave-policy" or "Leave policy") is not a topic within it.

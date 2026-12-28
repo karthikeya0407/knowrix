@@ -50,6 +50,8 @@ test('README screenshots', async ({ page }) => {
   await page.getByLabel('Name').fill('Ada Lovelace')
   await page.getByLabel('Email').fill(`screens-${Date.now()}@example.com`)
   await page.getByLabel('Password').fill(`screens ${crypto.randomUUID()}`)
+  // An invite-only server (KNOWRIX_REGISTRATION_INVITE_CODE) needs its code to sign up.
+  if (process.env.E2E_INVITE_CODE) await page.getByLabel('Invite code').fill(process.env.E2E_INVITE_CODE)
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('heading', { name: 'Documents' })).toBeVisible()
   await page.getByLabel('Choose documents to upload').setInputFiles([

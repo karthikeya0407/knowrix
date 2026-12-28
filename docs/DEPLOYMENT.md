@@ -1,6 +1,6 @@
 # Deployment Guide
 
-How to run the Nexora backend in production, keep it backed up, update it and roll it back
+How to run the Knowrix backend in production, keep it backed up, update it and roll it back
 (Backend Phase 20, TD-092). Everything here was run and checked on 2026-12-23; the results are
 in [phase-reports/BACKEND_PHASE_20_REPORT.md](phase-reports/BACKEND_PHASE_20_REPORT.md).
 
@@ -221,7 +221,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.production --profile o
 In `.env.production` set `PROD_TRACING_EXPORTER=otlp` and
 `PROD_METRICS_OTLP_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics`. Then on the
 server: Grafana `http://127.0.0.1:3001` (user `admin`, password `PROD_GRAFANA_ADMIN_PASSWORD`, the
-"Nexora overview" dashboard), Prometheus and its alerts `http://127.0.0.1:9091/alerts`, Jaeger
+"Knowrix overview" dashboard), Prometheus and its alerts `http://127.0.0.1:9091/alerts`, Jaeger
 traces `http://127.0.0.1:16687`. All three listen only on the server itself; reach them through
 an SSH tunnel (`ssh -L 3001:127.0.0.1:3001 server`). Alerts (observability/prometheus/alerts.yml): API down, error rate, slow
 answers, a dependency down, dead-lettered jobs, the queue backing up, spending.
@@ -340,7 +340,7 @@ PostgreSQL (pgvector included). The files are in `deploy/huggingface/` (TD-096).
    `python deploy/huggingface/publish.py --push <user>/<space>`. Git Credential Manager asks
    for your username and the token in its own window.
 4. Open `https://<user>-<space>.hf.space` (the direct address: the page on huggingface.co shows
-   the Space in a frame, which Nexora's security headers refuse).
+   the Space in a frame, which Knowrix's security headers refuse).
 
 What differs from the server stack: the container keeps nothing on disk, so uploaded files are
 lost when the Space restarts (their text and pieces stay in the database); the Space sleeps

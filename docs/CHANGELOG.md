@@ -331,6 +331,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   stack (`PROD_REGISTRATION_INVITE_CODE`, `PROD_CHAT_DAILY_SPEND_LIMIT_USD`,
   `backend/scripts/set_invite_code.ps1`), TD-097.
 
+- 2026-12-28: Renamed back to **Knowrix** everywhere (reverses the Nexora rename); the GitHub
+  repository becomes `karthikeya0407/knowrix` again and the showcase site
+  `karthikeya0407.github.io/knowrix` (TD-098).
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

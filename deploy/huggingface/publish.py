@@ -75,13 +75,13 @@ def push(folder: Path, space: str) -> None:
     git("add", "-A")
     git(
         "-c",
-        "user.name=Nexora deploy",
+        "user.name=Knowrix deploy",
         "-c",
         "user.email=deploy@users.noreply.huggingface.co",
         "commit",
         "-q",
         "-m",
-        "Deploy Nexora",
+        "Deploy Knowrix",
     )
     git("push", "--force", f"https://huggingface.co/spaces/{space}", "main")
 
@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not args.stage and not args.push:
         parser.error("give --stage, --push, or both")
-    folder = stage(args.stage or Path(tempfile.mkdtemp(prefix="nexora-space-")) / "space")
+    folder = stage(args.stage or Path(tempfile.mkdtemp(prefix="knowrix-space-")) / "space")
     files = sum(1 for p in folder.rglob("*") if p.is_file())
     print(f"Staged {files} files in {folder}")
     if args.push:

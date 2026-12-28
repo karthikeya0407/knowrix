@@ -1,5 +1,5 @@
 # Publishes the showcase site in site/ to GitHub Pages
-# (https://karthikeya0407.github.io/nexora/). Static files only: no build step.
+# (https://karthikeya0407.github.io/knowrix/). Static files only: no build step.
 name: Showcase site
 
 on:

@@ -21,7 +21,7 @@ from app.chunking.config import (
 
 
 class Settings(BaseSettings):
-    """All runtime settings for Nexora.
+    """All runtime settings for Knowrix.
 
     Every value can be overridden by an environment variable with the KNOWRIX_ prefix,
     for example KNOWRIX_LOG_LEVEL=DEBUG. Real environment variables take priority over .env.
@@ -34,7 +34,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "Nexora"
+    app_name: str = "Knowrix"
     app_version: str = "0.1.0"
     environment: Literal["development", "test", "production"] = "development"
     debug: bool = False
