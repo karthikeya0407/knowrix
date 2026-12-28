@@ -326,6 +326,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the sign-up page) and a free demo deployment for Hugging Face Spaces with Neon
   (`deploy/huggingface/`, TD-096).
 
+- 2026-12-28: A free public address from the owner's PC through a Cloudflare quick tunnel
+  (Compose profile `tunnel`), with invite-only sign-up and a $0.25 daily cap in the production
+  stack (`PROD_REGISTRATION_INVITE_CODE`, `PROD_CHAT_DAILY_SPEND_LIMIT_USD`,
+  `backend/scripts/set_invite_code.ps1`), TD-097.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

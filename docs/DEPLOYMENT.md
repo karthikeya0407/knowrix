@@ -300,7 +300,29 @@ migrations). If it does not:
 - [ ] `PROD_CORS_ORIGINS` names only the real frontend.
 - [ ] Monitoring is reachable only through SSH tunnels.
 
+## A free public address from this PC (Cloudflare quick tunnel)
+
+The production stack on this PC can be reached from the internet, free and without an account,
+through a Cloudflare quick tunnel (TD-097). First make sign-up invite-only and cap spending:
+
+1. `backend\scripts\set_invite_code.ps1`: saves `PROD_REGISTRATION_INVITE_CODE` in
+   `.env.production` without showing it; people need this code to create an account.
+2. `PROD_CHAT_DAILY_SPEND_LIMIT_USD=0.25` in `.env.production`: what each account may spend on
+   answers per day.
+3. Start the stack with the tunnel:
+   `docker compose -f docker-compose.prod.yml --env-file .env.production --profile tunnel up -d --wait`
+4. The address is in the tunnel's log:
+   `docker compose -f docker-compose.prod.yml --env-file .env.production logs tunnel | Select-String trycloudflare`
+   A new address takes a minute or two to be reachable.
+
+Limits: the site is online only while this PC and Docker are running, and the address changes
+whenever the tunnel restarts (a fixed name needs a Cloudflare account and a domain). Stop it with
+`docker compose -f docker-compose.prod.yml --env-file .env.production stop tunnel`.
+
 ## A free demo on Hugging Face Spaces
+
+Note (2026-12-28): Hugging Face now requires a paid plan (PRO) for Docker Spaces; free accounts
+can create only static Spaces. The files in `deploy/huggingface/` work on a PRO account.
 
 For a public demo without a server: one container on Hugging Face's free CPU hardware (2 cores,
 16 GB) runs nginx, the API, the worker and a private Redis; the database is a free Neon

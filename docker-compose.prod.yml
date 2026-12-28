@@ -36,6 +36,9 @@ x-backend: &backend
     KNOWRIX_ENVIRONMENT: production
     KNOWRIX_JWT_SECRET_KEY: ${PROD_JWT_SECRET_KEY:?Set PROD_JWT_SECRET_KEY in .env.production}
     KNOWRIX_ANTHROPIC_API_KEY: ${PROD_ANTHROPIC_API_KEY:-}
+    # Invite-only sign-up (empty: open) and what each account may spend on answers per day.
+    KNOWRIX_REGISTRATION_INVITE_CODE: ${PROD_REGISTRATION_INVITE_CODE:-}
+    KNOWRIX_CHAT_DAILY_SPEND_LIMIT_USD: ${PROD_CHAT_DAILY_SPEND_LIMIT_USD:-5}
     KNOWRIX_CORS_ORIGINS: ${PROD_CORS_ORIGINS:-[]}
     KNOWRIX_LOG_LEVEL: ${PROD_LOG_LEVEL:-INFO}
     KNOWRIX_TRACING_EXPORTER: ${PROD_TRACING_EXPORTER:-none}
@@ -216,6 +219,23 @@ services:
   # --- Monitoring (Phase 17): `--profile observability`. In .env.production set
   #     KNOWRIX_TRACING_EXPORTER=otlp and
   #     KNOWRIX_METRICS_OTLP_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics
+  # A public https address for this PC through a free Cloudflare quick tunnel (no account): it
+  # shares the web container's network and forwards to nginx. Started only on request:
+  #   docker compose -f docker-compose.prod.yml --env-file .env.production --profile tunnel up -d
+  # The address (https://<words>.trycloudflare.com) is in its log and changes on each start.
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [tunnel]
+    restart: unless-stopped
+    network_mode: service:web
+    command: ["tunnel", "--no-autoupdate", "--url", "http://localhost:8080"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      web:
+        condition: service_healthy
+
   jaeger:
     image: jaegertracing/jaeger:2.23.0
     profiles: ["observability"]
