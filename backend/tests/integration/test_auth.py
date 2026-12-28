@@ -8,6 +8,7 @@ from typing import Annotated
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select, update
 
 from app.api.dependencies import require_role
@@ -311,3 +312,21 @@ def test_the_refresh_cookie_is_secure_in_production(test_settings: Settings) -> 
         response, test_settings.model_copy(update={"environment": "production"}), "t"
     )
     assert "Secure" in response.headers["set-cookie"]
+
+
+def test_an_invite_code_makes_sign_up_invite_only(
+    migrated_database: None, test_settings: Settings
+) -> None:
+    settings = test_settings.model_copy(
+        update={"registration_invite_code": SecretStr("open sesame 42")}
+    )
+    body = {"email": _email(), "password": "correct horse battery staple"}
+    with TestClient(
+        create_app(settings), backend_options={"loop_factory": asyncio.SelectorEventLoop}
+    ) as client:
+        missing = client.post("/api/v1/auth/register", json=body)
+        wrong = client.post("/api/v1/auth/register", json={**body, "invite_code": "guess"})
+        right = client.post("/api/v1/auth/register", json={**body, "invite_code": "open sesame 42"})
+    assert missing.status_code == wrong.status_code == 403
+    assert "invite code" in missing.json()["error"]["message"]
+    assert right.status_code == 201

@@ -38,9 +38,9 @@ export async function signIn(email: string, password: string): Promise<void> {
   setAccessToken(tokens.access_token)
 }
 
-export async function register(email: string, password: string, fullName: string): Promise<void> {
+export async function register(email: string, password: string, fullName: string, inviteCode = ''): Promise<void> {
   await request<User>('/auth/register', {
-    json: { email, password, full_name: fullName.trim() || null },
+    json: { email, password, full_name: fullName.trim() || null, invite_code: inviteCode.trim() || null },
     auth: false,
   })
 }

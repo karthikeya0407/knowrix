@@ -1558,6 +1558,22 @@ only with a new entry that explains the reason and the migration impact.
   they were measured.
 - **Alternatives:** renaming everything (above); keeping Knowrix.
 
+## TD-096: A free demo on Hugging Face Spaces with Neon; invite-only sign-up
+
+- **Date:** 2026-12-28
+- **Decision:** The public demo runs on Hugging Face Spaces (free CPU: 2 cores, 16 GB) as one
+  container (nginx, the API, the Celery worker and a private Redis), with the database on
+  Neon's free PostgreSQL. Sign-up there needs an invite code (`KNOWRIX_REGISTRATION_INVITE_CODE`,
+  checked before anything else, in constant time); answers are capped at $0.25 per account per
+  day.
+- **Reason:** the owner wanted it live for free. Hugging Face's free hardware is the only free
+  option found with enough memory for the local models, and needs no card; Redis can be local
+  because job state lives in PostgreSQL (TD-086). The Claude credits are the owner's, so
+  strangers must not be able to spend them.
+- **Alternatives:** Oracle Cloud's free server (the stack unchanged, never sleeps, but sign-up
+  needs a card the owner's bank may refuse); Render or Koyeb free tiers (512 MB, too small);
+  open sign-up with only a daily cap (many accounts could still spend the credits).
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |

@@ -29,7 +29,7 @@ export function Register() {
     setBusy(true)
     setError(null)
     try {
-      await register(String(form.get('email')), password, String(form.get('name') ?? ''))
+      await register(String(form.get('email')), password, String(form.get('name') ?? ''), String(form.get('invite') ?? ''))
       navigate('/documents', { replace: true })
     } catch (caught) {
       setError(caught)
@@ -57,6 +57,7 @@ export function Register() {
             </span>
           }
         />
+        <Field label="Invite code" name="invite" autoComplete="off" hint="Only if you were given one: some Nexora servers are invite-only." />
         <ErrorNote error={error} />
         <Button type="submit" busy={busy}>
           {busy ? 'Creating account…' : 'Create account'}

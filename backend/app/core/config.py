@@ -253,6 +253,9 @@ class Settings(BaseSettings):
     # Limits per user (Phase 16): the total size of all their stored files (every version),
     # and what their answers may cost per day (UTC), in US dollars. 0 = no limit.
     storage_quota_bytes: int = Field(default=1024**3, ge=0)
+    # Invite-only sign-up: when set, creating an account needs this code (share it with the
+    # people you choose). Empty: anyone may sign up.
+    registration_invite_code: SecretStr = SecretStr("")
     chat_daily_spend_limit_usd: float = Field(default=5.0, ge=0, le=10000)
 
     # Observability (Phase 17, TD-089). Traces: "otlp" sends them to an OpenTelemetry

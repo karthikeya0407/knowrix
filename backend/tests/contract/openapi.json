@@ -2557,6 +2557,18 @@
       ],
       "title": "Full Name"
      },
+     "invite_code": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Invite Code"
+     },
      "password": {
       "maxLength": 128,
       "minLength": 12,

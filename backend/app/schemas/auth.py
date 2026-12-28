@@ -17,6 +17,8 @@ class RegisterRequest(BaseModel):
     # Length is what makes a password strong. 128 is a limit against huge inputs.
     password: str = Field(min_length=12, max_length=128)
     full_name: str | None = Field(default=None, max_length=200)
+    # Needed when the server is invite-only (KNOWRIX_REGISTRATION_INVITE_CODE).
+    invite_code: str | None = Field(default=None, max_length=200)
 
 
 class LoginRequest(BaseModel):

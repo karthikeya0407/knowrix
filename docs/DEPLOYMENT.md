@@ -300,6 +300,32 @@ migrations). If it does not:
 - [ ] `PROD_CORS_ORIGINS` names only the real frontend.
 - [ ] Monitoring is reachable only through SSH tunnels.
 
+## A free demo on Hugging Face Spaces
+
+For a public demo without a server: one container on Hugging Face's free CPU hardware (2 cores,
+16 GB) runs nginx, the API, the worker and a private Redis; the database is a free Neon
+PostgreSQL (pgvector included). The files are in `deploy/huggingface/` (TD-096).
+
+1. **Neon** (neon.tech): create a project, then copy its *direct* connection string (not the
+   pooled one): `postgresql://owner:password@ep-….neon.tech/neondb?sslmode=require`.
+2. **Hugging Face** (huggingface.co): create a Space, SDK **Docker**, hardware **CPU basic
+   (free)**. Under *Settings > Variables and secrets* add the secrets:
+   - `DATABASE_URL`: the Neon connection string;
+   - `INVITE_CODE`: a phrase of your choice; sign-up needs it (invite-only);
+   - `ANTHROPIC_API_KEY`: optional, for written answers;
+   - `JWT_SECRET`: optional; without it, everyone signs in again after a restart.
+3. Create a write access token (*Settings > Access Tokens*), then push:
+   `python deploy/huggingface/publish.py --push <user>/<space>`. Git Credential Manager asks
+   for your username and the token in its own window.
+4. Open `https://<user>-<space>.hf.space` (the direct address: the page on huggingface.co shows
+   the Space in a frame, which Nexora's security headers refuse).
+
+What differs from the server stack: the container keeps nothing on disk, so uploaded files are
+lost when the Space restarts (their text and pieces stay in the database); the Space sleeps
+after 48 hours without visitors and wakes in about a minute; each account may spend at most
+$0.25 a day on answers and store 20 MB; the app's database role gets a new password on every
+start.
+
 ## Troubleshooting
 
 | Symptom | Look at |

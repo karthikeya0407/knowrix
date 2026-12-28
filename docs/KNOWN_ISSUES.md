@@ -1010,6 +1010,15 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   prose documentation (KI-062); recalibrating it needs résumé-like questions, ideally with the
   real model (KI-057).
 
+### KI-102: The free demo forgets uploaded files when it restarts
+
+- **Status:** Accepted (2026-12-28)
+- **Detail:** Hugging Face's free Spaces have no persistent disk. Uploaded originals live in
+  /tmp and are lost on restart; their text and pieces stay in the Neon database, so answers and
+  search keep working, but processing a document again or downloading its original fails.
+  Sessions also end on restart unless `JWT_SECRET` is set.
+- **Next:** paid persistent storage, or object storage for uploads.
+
 ### KI-101: A named section ranked second was still refused
 
 - **Status:** Resolved (2026-12-28)

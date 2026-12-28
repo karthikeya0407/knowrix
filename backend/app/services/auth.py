@@ -1,5 +1,6 @@
 """Registration, login, token refresh and logout."""
 
+import hmac
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import NoReturn
@@ -8,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.exceptions import AuthenticationError, ConflictError
+from app.core.exceptions import AuthenticationError, ConflictError, PermissionDeniedError
 from app.core.security import (
     burn_password_check_time,
     create_access_token,
@@ -30,6 +31,9 @@ DEFAULT_ROLE = "user"
 # One message for every login failure, so attackers cannot learn which emails exist.
 LOGIN_FAILED = "Incorrect email or password."
 SESSION_INVALID = "Your session is no longer valid. Please log in again."
+INVITE_NEEDED = (
+    "Creating an account here needs an invite code. Ask the owner of this Nexora for one."
+)
 
 
 class AuthService:
@@ -42,6 +46,11 @@ class AuthService:
         self.audit = AuditEventRepository(session)
 
     async def register(self, data: RegisterRequest) -> User:
+        # Invite-only servers check the code first, so an uninvited visitor learns nothing,
+        # not even whether an email already has an account.
+        code = self.settings.registration_invite_code.get_secret_value()
+        if code and not hmac.compare_digest((data.invite_code or "").encode(), code.encode()):
+            raise PermissionDeniedError(INVITE_NEEDED)
         if await self.users.get_by_email(data.email) is not None:
             raise ConflictError("An account with this email already exists.")
         role = await self.roles.get_by_name(DEFAULT_ROLE)
