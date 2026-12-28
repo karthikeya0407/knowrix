@@ -309,6 +309,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   stays still, every /ask address counts as one page so a streaming answer is never restarted,
   and reduced motion turns it off. Browser tests and screenshots run with reduced motion.
 
+- 2026-12-28: A new palette across the app, the home page and the showcase site: black
+  #000000, rust #87410F (the highlighter), copper #AB6530 (accents), grey #BEBEBE and light
+  grey #EAEAEA, with panels #1A1A1A and copper lightened to #D38F57 for small text. Tokens are
+  now named by role (night, panel, rust, accent, light, grey). axe (WCAG 2.1 AA): no
+  violations on any app page or the site. Screenshots retaken.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
