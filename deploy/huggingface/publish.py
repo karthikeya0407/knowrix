@@ -13,6 +13,7 @@ your Hugging Face username and an access token in its own window, never here.
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import subprocess
 import sys
@@ -55,16 +56,32 @@ def stage(target: Path) -> Path:
     return target
 
 
+SPACE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
 def push(folder: Path, space: str) -> None:
     """Commit the staged folder and push it as the Space's main branch."""
+    if not SPACE_NAME.fullmatch(space):
+        raise SystemExit(f"Not a Space name (expected user/space): {space!r}")
+    executable = shutil.which("git")
+    if executable is None:
+        raise SystemExit("git is not installed")
+
     def git(*args: str) -> None:
-        subprocess.run(["git", "-C", str(folder), *args], check=True)
+        # A fixed program and arguments; the only outside input, the Space name, is checked above.
+        subprocess.run([executable, "-C", str(folder), *args], check=True)  # noqa: S603
 
     git("init", "-q", "-b", "main")
     git("add", "-A")
     git(
-        "-c", "user.name=Nexora deploy", "-c", "user.email=deploy@users.noreply.huggingface.co",
-        "commit", "-q", "-m", "Deploy Nexora",
+        "-c",
+        "user.name=Nexora deploy",
+        "-c",
+        "user.email=deploy@users.noreply.huggingface.co",
+        "commit",
+        "-q",
+        "-m",
+        "Deploy Nexora",
     )
     git("push", "--force", f"https://huggingface.co/spaces/{space}", "main")
 
