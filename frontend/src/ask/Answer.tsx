@@ -19,16 +19,17 @@ type Hover = { active: number | null; onActive: (rank: number | null) => void }
 export function AnswerText({ view, active, onActive }: { view: AnswerView } & Hover) {
   const pieces = split(view)
   return (
-    <p className="text-lg leading-relaxed">
+    // pre-line keeps the model's paragraphs and list lines; spaces still collapse.
+    <p className="text-lg leading-relaxed whitespace-pre-line">
       {pieces.map((piece, index) => (
         <span key={index}>
           {piece.unsupported ? (
             <span className="underline decoration-graphite decoration-dotted underline-offset-4">
-              {piece.text}
+              {formatted(piece.text, startsLine(pieces, index))}
               <span className="sr-only"> (not backed by your documents)</span>
             </span>
           ) : (
-            piece.text
+            formatted(piece.text, startsLine(pieces, index))
           )}
           {piece.ranks.map((rank) => (
             <Cite key={rank} rank={rank} active={active} onActive={onActive} />
@@ -36,6 +37,24 @@ export function AnswerText({ view, active, onActive }: { view: AnswerView } & Ho
         </span>
       ))}
     </p>
+  )
+}
+
+/** Whether piece `index` begins a line (the answer's start, or after a line break). */
+function startsLine(pieces: Piece[], index: number): boolean {
+  return index === 0 || pieces[index - 1].text.endsWith('\n')
+}
+
+/** The little formatting models write: "- " or "* " list lines become bullets and **bold**
+ * becomes bold. A marker split across two cited pieces is dropped rather than shown. */
+export function formatted(text: string, lineStart = true): ReactNode[] {
+  const bulleted = text.replace(lineStart ? /(^|\n)[-*] /g : /(\n)[-*] /g, '$1• ')
+  return bulleted.split(/(\*\*[^*\n]+\*\*)/g).map((part, index) =>
+    /^\*\*[^*\n]+\*\*$/.test(part) ? (
+      <strong key={index}>{part.slice(2, -2)}</strong>
+    ) : (
+      part.replaceAll('**', '')
+    ),
   )
 }
 

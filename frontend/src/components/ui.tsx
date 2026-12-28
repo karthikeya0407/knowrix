@@ -3,9 +3,19 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react
 
 import { ApiError } from '../api/client'
 
-export function Wordmark({ className = '' }: { className?: string }) {
+export function Wordmark({ className = '', withMark = false }: { className?: string; withMark?: boolean }) {
   return (
-    <span className={`text-lg font-bold tracking-[-0.01em] text-ink ${className}`}>Nexora</span>
+    <span className={`inline-flex items-center gap-2 text-lg font-bold tracking-[-0.01em] text-ink ${className}`}>
+      {withMark && (
+        // The mark: a page with a highlighted line, the product's idea in one picture.
+        <svg viewBox="0 0 28 28" width="26" height="26" aria-hidden="true" focusable="false">
+          <rect width="28" height="28" rx="6" fill="var(--color-ink)" />
+          <rect x="6" y="15" width="16" height="6" rx="1" fill="var(--color-highlighter)" />
+          <path d="M7 9h14M7 12h9" stroke="var(--color-paper)" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      )}
+      Nexora
+    </span>
   )
 }
 
