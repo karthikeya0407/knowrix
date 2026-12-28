@@ -358,6 +358,7 @@ function Progress({ phase, citations }: { phase: Pending['phase']; citations: nu
 }
 
 const SUPPORT: Record<string, { label: string; tone: string }> = {
+  answered: { label: 'Backed by your documents', tone: 'border-proof/30 bg-proof/10 text-proof' },
   supported: { label: 'Backed by your documents', tone: 'border-proof/30 bg-proof/10 text-proof' },
   partially_supported: { label: 'Partly backed by your documents', tone: 'border-rule bg-paper text-graphite' },
   unverified: { label: 'Not checked against your documents', tone: 'border-pencil/30 bg-pencil/5 text-pencil' },

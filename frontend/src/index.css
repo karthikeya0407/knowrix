@@ -5,25 +5,26 @@
 /* Design tokens (docs/FRONTEND_ROADMAP.md "Design system"). Two voices: the interface in
    Atkinson Hyperlegible Next, document text in Newsreader with a highlighter mark. */
 @theme {
-  /* The app's roles in the palette. Every pairing used is at least 4.5:1: light on black 17,
-     on the panel 15; grey on the panel 9.4; accent-light on the panel 6.2; light on rust 6.2. */
+  /* The app's roles in the palette. Every pairing used is at least 4.5:1: white on black 21, on
+     the panel 16; grey on the panel 5.9; light grey on the panel 10; white on the mark 8.7. */
   --color-paper: var(--color-night); /* the page */
   --color-sheet: var(--color-panel); /* cards, inputs */
   --color-ink: var(--color-light); /* text and primary buttons */
   --color-graphite: var(--color-grey); /* secondary text */
-  --color-rule: #3a3a3a; /* lines and borders */
-  --color-highlighter: var(--color-rust); /* quoted words */
+  --color-rule: var(--color-mark); /* lines and borders */
+  --color-highlighter: var(--color-mark); /* quoted words */
   --color-proof: var(--color-accent-light); /* supported, ready, citation numbers */
   --color-pencil: #f2a39b; /* errors and danger: a light red that reads on dark */
 
-  /* The palette: black, rust, copper, grey and light grey. Roles, not colours, name the tokens. */
+  /* The palette: white, black, dark grey #4B4B4B, grey #9E9E9E, light grey #CFCFCF. Roles, not
+     colours, name the tokens. */
   --color-night: #000000;
-  --color-panel: #1a1a1a; /* cards on black: a step up from the palette's black */
-  --color-rust: #87410f;
-  --color-accent: #ab6530; /* copper: large figures, bars, lines */
-  --color-accent-light: #d38f57; /* copper lightened for small text (6.2:1 on the panel) */
-  --color-light: #eaeaea;
-  --color-grey: #bebebe;
+  --color-panel: #222222; /* cards on black: the dark grey blended into black */
+  --color-mark: #4b4b4b; /* dark grey: lines and the highlighter */
+  --color-accent: #ffffff; /* large figures, the leading bar, lines that matter */
+  --color-accent-light: #cfcfcf; /* light grey: small accents, citation numbers */
+  --color-light: #ffffff;
+  --color-grey: #9e9e9e;
 
   --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
   --font-serif: 'Newsreader Variable', Georgia, serif;
@@ -75,20 +76,10 @@
 }
 
 @layer components {
-  /* Film grain over a dark surface (an SVG noise tile; img-src allows data:). */
+  /* A dark surface that holds its own layers (formerly also film grain). */
   .grain {
     position: relative;
     isolation: isolate;
-  }
-  .grain::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    opacity: 0.22;
-    mix-blend-mode: soft-light;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
   /* A new page fades in while rising a few pixels. Reduced motion turns it off (the global
@@ -122,17 +113,17 @@
     }
   }
 
-  /* A quoted passage on the dark page: light text on a rust highlighter. */
+  /* A quoted passage on the dark page: white text on a dark grey highlighter. */
   .passage-dark mark {
     color: inherit;
-    background: var(--color-rust);
+    background: var(--color-mark);
     padding: 0 0.12em;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
 
   /* The backdrop (Backdrop.tsx), behind everything; cards and text stay on solid white.
-     Slow colour washes in the product's yellow and green over notepaper dots. */
+     Slow, soft washes of light; no texture. */
   .backdrop {
     position: fixed;
     inset: 0;
@@ -140,8 +131,7 @@
     overflow: hidden;
     pointer-events: none;
     background:
-      radial-gradient(720px circle at 72% 22%, color-mix(in srgb, var(--color-accent) 14%, transparent), transparent 62%),
-      radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-light) 12%, transparent) 1.1px, transparent 1.6px) 0 0 / 24px 24px;
+      radial-gradient(720px circle at 72% 22%, color-mix(in srgb, var(--color-grey) 10%, transparent), transparent 62%);
   }
 
   /* The colour washes: two large soft shapes that drift slowly, like light on paper. */
@@ -150,7 +140,7 @@
     position: absolute;
     inset: -20%;
     background:
-      radial-gradient(38% 42% at 78% 18%, color-mix(in srgb, var(--color-accent) 26%, transparent), transparent 70%),
+      radial-gradient(38% 42% at 78% 18%, color-mix(in srgb, var(--color-grey) 16%, transparent), transparent 70%),
       radial-gradient(34% 40% at 14% 86%, color-mix(in srgb, var(--color-panel) 55%, transparent), transparent 72%),
       radial-gradient(30% 34% at 46% 52%, color-mix(in srgb, var(--color-night) 60%, transparent), transparent 70%);
     filter: blur(20px);
@@ -158,15 +148,6 @@
   }
 
 
-  /* The same film grain as the public home page. */
-  .backdrop::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    opacity: 0.2;
-    mix-blend-mode: soft-light;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
 
   @media (prefers-reduced-motion: reduce) {
     .backdrop::before {

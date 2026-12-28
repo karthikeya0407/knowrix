@@ -315,6 +315,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   now named by role (night, panel, rust, accent, light, grey). axe (WCAG 2.1 AA): no
   violations on any app page or the site. Screenshots retaken.
 
+- 2026-12-28: A monochrome palette across the app, the home page and the showcase site: white
+  #FFFFFF, black #000000, dark grey #4B4B4B (lines, the highlighter), grey #9E9E9E (secondary
+  text) and light grey #CFCFCF (small accents), with panels #222222; errors stay a soft red.
+  Fully supported answers now show "Backed by your documents" (the API calls them answered).
+  axe (WCAG 2.1 AA): no violations on any app page or the site. The dot grid and film grain are
+  removed everywhere: plain black with only a soft glow.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
