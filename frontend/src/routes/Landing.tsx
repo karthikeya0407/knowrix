@@ -6,7 +6,7 @@ import { Link } from 'react-router'
  * product as a grid of cards, how it works, and what happens to your documents. */
 export function Landing() {
   return (
-    <div className="min-h-svh bg-forest text-lavender">
+    <div className="page-enter min-h-svh bg-forest text-lavender">
       <div className="grain overflow-hidden">
         <header className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 py-5 sm:gap-6 sm:px-6 sm:py-6">
           <span className="inline-flex items-center gap-2.5 text-lg font-bold tracking-[-0.01em]">

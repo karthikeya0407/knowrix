@@ -12,6 +12,8 @@ export default defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:8080',
+    // Page transitions off: checks and screenshots see each page at rest, not mid-fade.
+    reducedMotion: 'reduce',
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 1,
   },

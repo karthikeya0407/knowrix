@@ -83,7 +83,12 @@ export function AppShell({ children }: { children?: ReactNode }) {
         </div>
       </header>
       <main className="min-w-0 flex-1 px-5 py-8 md:px-12 md:py-10">
-        <div className="max-w-6xl">{children ?? <Outlet />}</div>
+        {/* Keyed by page, so each new page plays its entrance. A conversation's own address
+            changes while its answer streams (/ask becomes /ask/<id>), so every /ask address
+            counts as one page: re-mounting it would stop the answer. */}
+        <div key={pageKey(location.pathname)} className="page-enter max-w-6xl">
+          {children ?? <Outlet />}
+        </div>
       </main>
     </div>
   )
@@ -112,6 +117,10 @@ function NavGroup({ sections }: { sections: Section[] }) {
       ))}
     </ul>
   )
+}
+
+function pageKey(pathname: string): string {
+  return pathname.startsWith('/ask') ? '/ask' : pathname
 }
 
 function initials(name: string): string {
