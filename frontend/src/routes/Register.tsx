@@ -57,7 +57,7 @@ export function Register() {
             </span>
           }
         />
-        <Field label="Invite code" name="invite" autoComplete="off" hint="Only if you were given one: some Nexora servers are invite-only." />
+        <Field label="Invite code" name="invite" autoComplete="off" hint="Only if you were given one: some Knowrix servers are invite-only." />
         <ErrorNote error={error} />
         <Button type="submit" busy={busy}>
           {busy ? 'Creating account…' : 'Create account'}

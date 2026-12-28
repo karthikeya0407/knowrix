@@ -55,14 +55,14 @@ export function Home() {
           </h1>
           <p className="text-graphite">
             {noDocuments
-              ? 'Nexora answers only from your documents, with the source beside every statement.'
+              ? 'Knowrix answers only from your documents, with the source beside every statement.'
               : 'Ask in your own words. Every answer shows the passages it came from.'}
           </p>
         </div>
         {noDocuments ? (
           <div className="flex flex-col items-start gap-3 rounded-lg border-2 border-dashed border-rule px-6 py-8">
             <p className="text-lg font-bold">Start by adding a document</p>
-            <p className="max-w-[56ch] text-graphite">PDF, Word, Markdown, HTML or plain text, up to 25 MB each. Nexora reads each page and section so it can quote them back to you.</p>
+            <p className="max-w-[56ch] text-graphite">PDF, Word, Markdown, HTML or plain text, up to 25 MB each. Knowrix reads each page and section so it can quote them back to you.</p>
             <Link
               to="/documents"
               className="mt-1 inline-flex items-center gap-2 rounded-control bg-ink px-4 py-2 font-bold text-paper hover:bg-ink/90"

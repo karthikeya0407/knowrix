@@ -32,7 +32,7 @@ DEFAULT_ROLE = "user"
 LOGIN_FAILED = "Incorrect email or password."
 SESSION_INVALID = "Your session is no longer valid. Please log in again."
 INVITE_NEEDED = (
-    "Creating an account here needs an invite code. Ask the owner of this Nexora for one."
+    "Creating an account here needs an invite code. Ask the owner of this Knowrix for one."
 )
 
 

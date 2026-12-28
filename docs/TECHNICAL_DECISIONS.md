@@ -97,7 +97,7 @@ only with a new entry that explains the reason and the migration impact.
 - **Previous name:** `rag-platform`. GitHub redirects the old repository URL to the new one.
 - **Reason:** A distinct product name for the portfolio, chosen while the project was small,
   so the rename touched only a few files.
-- **Superseded by:** TD-095 (renamed Nexora).
+- **Superseded by:** TD-095 (renamed Nexora), itself reversed by TD-098 (Knowrix again).
 
 ## TD-013: Backend-first development track
 
@@ -1587,6 +1587,16 @@ only with a new entry that explains the reason and the migration impact.
   no account, and serves the stack already tested on this PC.
 - **Alternatives:** Hugging Face PRO; Oracle Cloud Always Free; a named Cloudflare tunnel with a
   domain for a fixed address.
+
+## TD-098: Knowrix again
+
+- **Date:** 2026-12-28
+- **Decision:** The product is named **Knowrix** again (reverses TD-095): the app, the API title,
+  the documentation, alerts, dashboards, the showcase site and the screenshots. The GitHub
+  repository is renamed back to `karthikeya0407/knowrix`; GitHub redirects `…/nexora`, and the
+  showcase site moves back to `karthikeya0407.github.io/knowrix`. Technical names were never
+  renamed, so nothing else changes. The local folder keeps its name.
+- **Reason:** the owner's choice.
 
 ## Pending decisions
 

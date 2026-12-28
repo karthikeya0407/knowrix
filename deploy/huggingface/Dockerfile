@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Nexora on Hugging Face Spaces (free CPU hardware): one container with the web app (nginx), the
+# Knowrix on Hugging Face Spaces (free CPU hardware): one container with the web app (nginx), the
 # API, the background worker and a private Redis; the database is a hosted PostgreSQL (Neon).
 # Built by Hugging Face from the Space repository that deploy/huggingface/publish.py assembles:
 # this file at the root, beside backend/ and frontend/.

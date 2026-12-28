@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nexora: answers you can check</title>
-  <meta name="description" content="Nexora answers questions from your own documents, shows the passage behind every statement, and says so when the documents don't answer. An open-source RAG platform.">
+  <title>Knowrix: answers you can check</title>
+  <meta name="description" content="Knowrix answers questions from your own documents, shows the passage behind every statement, and says so when the documents don't answer. An open-source RAG platform.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Nexora: answers you can check">
-  <meta property="og:description" content="Ask your documents a question. Every statement in the answer comes with its source passage, highlighted, or Nexora tells you the documents don't say.">
-  <meta property="og:url" content="https://karthikeya0407.github.io/nexora/">
-  <meta property="og:image" content="https://karthikeya0407.github.io/nexora/images/home-public.png">
+  <meta property="og:title" content="Knowrix: answers you can check">
+  <meta property="og:description" content="Ask your documents a question. Every statement in the answer comes with its source passage, highlighted, or Knowrix tells you the documents don't say.">
+  <meta property="og:url" content="https://karthikeya0407.github.io/knowrix/">
+  <meta property="og:image" content="https://karthikeya0407.github.io/knowrix/images/home-public.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#000000">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23FFFFFF'/%3E%3Crect x='7' y='17' width='18' height='7' rx='1' fill='%234B4B4B'/%3E%3Cpath d='M8 10h16M8 13.5h10' stroke='%23000000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -22,7 +22,7 @@
 
   <header class="top">
     <div class="wrap top__inner">
-      <a class="wordmark" href="#"><svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true" focusable="false"><rect width="28" height="28" rx="6" fill="#FFFFFF"/><rect x="6" y="15" width="16" height="6" rx="1" fill="#4B4B4B"/><path d="M7 9h14M7 12h9" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/></svg>Nexora</a>
+      <a class="wordmark" href="#"><svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true" focusable="false"><rect width="28" height="28" rx="6" fill="#FFFFFF"/><rect x="6" y="15" width="16" height="6" rx="1" fill="#4B4B4B"/><path d="M7 9h14M7 12h9" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/></svg>Knowrix</a>
       <nav aria-label="Sections">
         <ul class="nav">
           <li><a href="#how">How it works</a></li>
@@ -31,7 +31,7 @@
           <li><a href="#stack">Stack</a></li>
         </ul>
       </nav>
-      <a class="button button--small" href="https://github.com/karthikeya0407/nexora">GitHub</a>
+      <a class="button button--small" href="https://github.com/karthikeya0407/knowrix">GitHub</a>
     </div>
   </header>
 
@@ -42,15 +42,15 @@
         <div class="hero__copy">
           <p class="pill">Evidence found for 78.6% of questions in the top five passages</p>
           <h1>Answers you<br>can check.</h1>
-          <p class="lede">Nexora answers questions from your own documents. Every statement comes with the passage behind it, highlighted. When the documents don't say, it tells you so instead of guessing.</p>
+          <p class="lede">Knowrix answers questions from your own documents. Every statement comes with the passage behind it, highlighted. When the documents don't say, it tells you so instead of guessing.</p>
           <div class="actions">
-            <a class="button" href="https://github.com/karthikeya0407/nexora">View the code on GitHub</a>
-            <a class="link" href="https://github.com/karthikeya0407/nexora/blob/main/docs/ENGINEERING_REPORT.md">Read the engineering report</a>
+            <a class="button" href="https://github.com/karthikeya0407/knowrix">View the code on GitHub</a>
+            <a class="link" href="https://github.com/karthikeya0407/knowrix/blob/main/docs/ENGINEERING_REPORT.md">Read the engineering report</a>
           </div>
           <p class="byline">An open-source project by Karthikeya, built with Python, FastAPI, PostgreSQL and React.</p>
         </div>
 
-        <div class="demo" aria-label="A replay of Nexora answering from sample documents">
+        <div class="demo" aria-label="A replay of Knowrix answering from sample documents">
           <div class="demo__questions" role="group" aria-label="Pick a question">
             <button type="button" class="chip" data-q="holiday" aria-pressed="true">Paid holiday</button>
             <button type="button" class="chip" data-q="travel" aria-pressed="false">Business class</button>
@@ -85,7 +85,7 @@
           </li>
           <li class="step">
             <h3>Check the evidence</h3>
-            <p>If even the best passage is a weak match, Nexora says "not found" before any language model is asked.</p>
+            <p>If even the best passage is a weak match, Knowrix says "not found" before any language model is asked.</p>
           </li>
           <li class="step">
             <h3>Answer and cite</h3>
@@ -144,11 +144,11 @@
           </figure>
           <figure class="shot">
             <img src="images/ask-not-found.png" width="1440" height="900" loading="lazy" alt="An answer card reading Not found in your documents, listing the words with no match: weeks, parental.">
-            <figcaption>When the documents don't say, Nexora says so and names the words it couldn't find.</figcaption>
+            <figcaption>When the documents don't say, Knowrix says so and names the words it couldn't find.</figcaption>
           </figure>
           <figure class="shot">
-            <img src="images/document.png" width="1440" height="900" loading="lazy" alt="A document page showing a travel policy as Nexora read it, with its sections.">
-            <figcaption>Every document can be read exactly as Nexora read it, section by section.</figcaption>
+            <img src="images/document.png" width="1440" height="900" loading="lazy" alt="A document page showing a travel policy as Knowrix read it, with its sections.">
+            <figcaption>Every document can be read exactly as Knowrix read it, section by section.</figcaption>
           </figure>
         </div>
       </div>
@@ -191,8 +191,8 @@
         <h2>Read the code, run it, check the numbers.</h2>
         <p>Everything here is in the repository: the code, the benchmark, every experiment and the decisions behind them.</p>
         <div class="actions">
-          <a class="button button--light" href="https://github.com/karthikeya0407/nexora">View the code on GitHub</a>
-          <a class="link link--light" href="https://github.com/karthikeya0407/nexora/blob/main/docs/ENGINEERING_REPORT.md">Read the engineering report</a>
+          <a class="button button--light" href="https://github.com/karthikeya0407/knowrix">View the code on GitHub</a>
+          <a class="link link--light" href="https://github.com/karthikeya0407/knowrix/blob/main/docs/ENGINEERING_REPORT.md">Read the engineering report</a>
         </div>
       </div>
     </section>
@@ -200,7 +200,7 @@
 
   <footer class="foot">
     <div class="wrap foot__inner">
-      <p>Nexora, by Karthikeya.</p>
+      <p>Knowrix, by Karthikeya.</p>
       <ul class="foot__links">
         <li><a href="https://github.com/karthikeya0407">GitHub</a></li>
         <li><a href="https://www.linkedin.com/in/kousika-karthikeya/">LinkedIn</a></li>

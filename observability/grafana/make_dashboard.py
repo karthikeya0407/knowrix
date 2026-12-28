@@ -260,7 +260,7 @@ next_row()
 
 dashboard = {
     "uid": "knowrix-overview",
-    "title": "Nexora overview",
+    "title": "Knowrix overview",
     "description": "Requests, pipeline steps, answers, tokens, cost, cache, jobs and health "
     "(Phase 17). Traces: Jaeger at http://127.0.0.1:16686 (search by the X-Trace-ID of a "
     "response).",

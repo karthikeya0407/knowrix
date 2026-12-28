@@ -168,7 +168,7 @@ export function Ask() {
           <div className="max-w-[60ch] text-graphite">
             {noDocuments ? (
               <p>
-                Nexora answers from your documents, and you have none yet.{' '}
+                Knowrix answers from your documents, and you have none yet.{' '}
                 <Link to="/documents" className="font-bold text-ink underline underline-offset-4">
                   Upload a document
                 </Link>{' '}
@@ -178,7 +178,7 @@ export function Ask() {
               <div className="flex flex-col gap-5">
                 <p>
                   Ask a question in your own words. Every answer shows the passages it came from, and
-                  when your documents do not say, Nexora tells you instead of guessing.
+                  when your documents do not say, Knowrix tells you instead of guessing.
                 </p>
                 <Topics topics={topics} onPick={(question) => void send(question)} />
               </div>

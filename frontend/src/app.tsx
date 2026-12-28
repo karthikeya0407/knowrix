@@ -49,7 +49,7 @@ function HomeRoute() {
   if (session.status === 'loading') {
     return (
       <p className="p-10 text-graphite" role="status">
-        Opening Nexora…
+        Opening Knowrix…
       </p>
     )
   }

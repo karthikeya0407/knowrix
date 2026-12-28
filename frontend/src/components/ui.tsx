@@ -14,7 +14,7 @@ export function Wordmark({ className = '', withMark = false }: { className?: str
           <path d="M7 9h14M7 12h9" stroke="var(--color-paper)" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       )}
-      Nexora
+      Knowrix
     </span>
   )
 }
