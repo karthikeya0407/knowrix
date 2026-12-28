@@ -1680,6 +1680,8 @@ export interface components {
             email: string;
             /** Full Name */
             full_name?: string | null;
+            /** Invite Code */
+            invite_code?: string | null;
             /** Password */
             password: string;
         };

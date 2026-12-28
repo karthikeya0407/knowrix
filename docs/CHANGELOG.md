@@ -322,6 +322,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   axe (WCAG 2.1 AA): no violations on any app page or the site. The dot grid and film grain are
   removed everywhere: plain black with only a soft glow.
 
+- 2026-12-28: Invite-only sign-up (`KNOWRIX_REGISTRATION_INVITE_CODE`; an "Invite code" field on
+  the sign-up page) and a free demo deployment for Hugging Face Spaces with Neon
+  (`deploy/huggingface/`, TD-096).
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

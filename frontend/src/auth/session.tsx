@@ -14,7 +14,7 @@ type Session =
 type SessionApi = {
   session: Session
   signIn: (email: string, password: string) => Promise<void>
-  register: (email: string, password: string, fullName: string) => Promise<void>
+  register: (email: string, password: string, fullName: string, inviteCode?: string) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -55,8 +55,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const register = useCallback(
-    async (email: string, password: string, fullName: string) => {
-      await api.register(email, password, fullName)
+    async (email: string, password: string, fullName: string, inviteCode = '') => {
+      await api.register(email, password, fullName, inviteCode)
       await signIn(email, password)
     },
     [signIn],
