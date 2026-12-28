@@ -1598,6 +1598,20 @@ only with a new entry that explains the reason and the migration impact.
   renamed, so nothing else changes. The local folder keeps its name.
 - **Reason:** the owner's choice.
 
+## TD-099: A fixed address on Vercel in front of the tunnel
+
+- **Date:** 2026-12-28
+- **Decision:** The built web app is published on Vercel's free plan (static files and
+  `vercel.json`, by `deploy/vercel/deploy.py`) at https://knowrix-woad.vercel.app, with `/api`
+  rewritten to the Cloudflare tunnel of TD-097 and nginx's security headers repeated. The
+  owner republishes after a tunnel restart; visitors' address never changes.
+- **Reason:** the owner wanted a readable, fixed address without buying a domain. Vercel's
+  functions cannot run the worker or the local models (250 MB limit, short runs), but its
+  rewrites can front the server on the PC; checked end to end through it: invite-only
+  sign-up, the session cookie on the vercel.app origin, uploads, and streamed answers.
+- **Alternatives:** a domain with a named Cloudflare tunnel (fixed and cleaner, but paid);
+  keeping only the random tunnel address.
+
 ## Pending decisions
 
 | Topic | Decide in (backend phase) |

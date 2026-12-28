@@ -319,6 +319,18 @@ Limits: the site is online only while this PC and Docker are running, and the ad
 whenever the tunnel restarts (a fixed name needs a Cloudflare account and a domain). Stop it with
 `docker compose -f docker-compose.prod.yml --env-file .env.production stop tunnel`.
 
+## A fixed address on Vercel
+
+Vercel's free plan serves the built pages at a fixed address, **https://knowrix-woad.vercel.app**
+(`knowrix.vercel.app` belongs to someone else), and forwards every `/api` request to this PC's
+tunnel, so visitors keep one address and the session cookie stays first-party (TD-099). The
+server still runs on this PC: the site works while the PC and Docker run.
+
+- Once: `npx vercel login` (approve in the browser).
+- Publish, and again whenever the tunnel restarts (its hidden address changes):
+  `python deploy/vercel/deploy.py --project knowrix`
+- The tunnel's address goes only into the deployed configuration, never into the repository.
+
 ## A free demo on Hugging Face Spaces
 
 Note (2026-12-28): Hugging Face now requires a paid plan (PRO) for Docker Spaces; free accounts
