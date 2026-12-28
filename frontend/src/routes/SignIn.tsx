@@ -9,7 +9,7 @@ import { Button, ErrorNote, Field, Wordmark } from '../components/ui'
 /** The frame of the sign-in and registration pages: the form beside an example answer. */
 export function AuthLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="grid min-h-svh lg:grid-cols-[minmax(22rem,30rem)_1fr]">
+    <div className="page-enter grid min-h-svh lg:grid-cols-[minmax(22rem,30rem)_1fr]">
       <main className="flex flex-col gap-10 bg-sheet px-6 py-10 sm:px-12">
         <Wordmark />
         <div className="flex max-w-sm flex-col gap-6">

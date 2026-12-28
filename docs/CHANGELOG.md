@@ -305,6 +305,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-28: The showcase site is published at https://karthikeya0407.github.io/nexora/ (GitHub
   Pages, deployed by `.github/workflows/pages.yml`); linked from the README.
 
+- 2026-12-28: Page transitions: each new page fades in while rising 8 px (0.28 s); the sidebar
+  stays still, every /ask address counts as one page so a streaming answer is never restarted,
+  and reduced motion turns it off. Browser tests and screenshots run with reduced motion.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).
