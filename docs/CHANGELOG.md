@@ -279,6 +279,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 2026-12-28: Evidence check: a question may name the section of any of the three best
   passages, not only the best one (KI-101).
 
+- 2026-12-28: UI refresh. Sidebar with icons, a brand mark and initials (one compact row on
+  phones). Home: a larger ask box, topics to ask about taken from the documents' own headings,
+  and a document list with status. Ask: the same topics to start, progress steps while
+  answering, answers keep the model's paragraphs, bullets and bold, a support label and Copy
+  button, and "Not found" suggests topics the documents do cover. README screenshots retaken.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

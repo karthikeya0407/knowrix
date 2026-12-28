@@ -1068,6 +1068,14 @@ Found and fixed by the browser tests:
 | Evaluation gate (benchmark, local) | passed: abstention accuracy 0.910 → 0.920, retrieval and context unchanged |
 | The owner's résumé (free version, answers by the stand-in) | education (3 phrasings) and projects answered; salary and favourite food not found |
 
+## UI refresh (2026-12-28)
+
+| Run | Result |
+|---|---|
+| Frontend unit tests | **55 passed** (3 new: answer formatting, topics from headings) |
+| Type check and lint | clean |
+| In the browser, against the production backend with the real model | home, topics, answering with progress steps, formatted answer with sources, "Not found" with topics; desktop 1440×900 and phone 375×812 |
+
 ## Gaps
 
 - Not tested automatically in Phase 7: a real model download (tests never use the network),

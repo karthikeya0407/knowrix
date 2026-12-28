@@ -8,6 +8,9 @@ import { ask, getDocument, listConversations, listDocuments, listMessages } from
 import type { ChatResponse, Message } from '../api/endpoints'
 import { AnswerText, Evidence, NotFound, Notes } from '../ask/Answer'
 import type { AnswerView } from '../ask/Answer'
+import { Topics, useTopics } from '../ask/topics'
+import type { Topic } from '../ask/topics'
+import { CheckIcon, CopyIcon } from '../components/icons'
 import { Button, ErrorNote } from '../components/ui'
 import { dates } from '../documents/files'
 
@@ -46,6 +49,7 @@ export function Ask() {
     queryFn: () => getDocument(documentId!),
     enabled: Boolean(documentId),
   })
+  const topics = useTopics(documentId).data ?? []
 
   // Opening another conversation (or a new one) drops an answer that belongs elsewhere and
   // stops it. The answer's own move from /ask to its new conversation's address is not that.
@@ -171,10 +175,13 @@ export function Ask() {
                 first.
               </p>
             ) : (
-              <p>
-                Ask a question in your own words. Every answer shows the passages it came from, and
-                when your documents do not say, Nexora tells you instead of guessing.
-              </p>
+              <div className="flex flex-col gap-5">
+                <p>
+                  Ask a question in your own words. Every answer shows the passages it came from, and
+                  when your documents do not say, Nexora tells you instead of guessing.
+                </p>
+                <Topics topics={topics} onPick={(question) => void send(question)} />
+              </div>
             )}
           </div>
         )}
@@ -182,9 +189,15 @@ export function Ask() {
         <ErrorNote error={messages.error} />
         <ol className="flex flex-col gap-10">
           {pairs(history).map(([question, answer]) => (
-            <Exchange key={question?.id ?? answer?.id} question={question?.content} view={answer ? fromMessage(answer) : null} />
+            <Exchange
+              key={question?.id ?? answer?.id}
+              question={question?.content}
+              view={answer ? fromMessage(answer) : null}
+              topics={topics}
+              onAsk={streaming ? undefined : (q) => void send(q)}
+            />
           ))}
-          {pending && <PendingExchange pending={pending} />}
+          {pending && <PendingExchange pending={pending} topics={topics} onAsk={streaming ? undefined : (q) => void send(q)} />}
         </ol>
         <div ref={end} aria-hidden="true" className="scroll-mb-52" />
 
@@ -268,19 +281,23 @@ function Question({ text }: { text: string }) {
   return <p className="max-w-[68ch] border-l-4 border-ink pl-4 text-lg font-bold whitespace-pre-wrap">{text}</p>
 }
 
-function Exchange({ question, view }: { question?: string; view: AnswerView | null }) {
+type Followups = { topics: Topic[]; onAsk?: (question: string) => void }
+
+function Exchange({ question, view, topics, onAsk }: { question?: string; view: AnswerView | null } & Followups) {
   const [active, setActive] = useState<number | null>(null)
   return (
     <li className="flex flex-col gap-4">
       {question && <Question text={question} />}
       {view &&
         (view.status === 'not_found' || view.status === 'refused' ? (
-          <div className="max-w-[68ch]">
+          <div className="flex max-w-[68ch] flex-col gap-4">
             <NotFound view={view} />
+            {onAsk && <Topics topics={topics} onPick={onAsk} label="Your documents cover these topics" />}
           </div>
         ) : (
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
             <div className="flex max-w-[68ch] flex-col gap-3">
+              <AnswerBar view={view} />
               <AnswerText view={view} active={active} onActive={setActive} />
               <Notes view={view} />
             </div>
@@ -291,25 +308,92 @@ function Exchange({ question, view }: { question?: string; view: AnswerView | nu
   )
 }
 
-function PendingExchange({ pending }: { pending: Pending }) {
-  if (pending.response) return <Exchange question={pending.question} view={fromResponse(pending.response)} />
+function PendingExchange({ pending, topics, onAsk }: { pending: Pending } & Followups) {
+  if (pending.response) return <Exchange question={pending.question} view={fromResponse(pending.response)} topics={topics} onAsk={onAsk} />
+  const working = pending.phase === 'searching' || pending.phase === 'writing'
   return (
-    <li className="flex flex-col gap-4" aria-busy={pending.phase === 'searching' || pending.phase === 'writing'}>
+    <li className="flex flex-col gap-4" aria-busy={working}>
       <Question text={pending.question} />
-      <div className="flex max-w-[68ch] flex-col gap-2" aria-live="polite">
-        {pending.phase === 'searching' && <p className="text-graphite">Searching your documents…</p>}
-        {pending.text && <p className="text-lg leading-relaxed whitespace-pre-wrap">{pending.text}</p>}
-        {pending.phase === 'writing' && (
-          <p className="text-sm text-graphite">
-            Writing{pending.citations > 0 ? `, ${pending.citations} ${pending.citations === 1 ? 'citation' : 'citations'} so far` : ''}…
-          </p>
-        )}
+      <div className="flex max-w-[68ch] flex-col gap-3" aria-live="polite">
+        {working && <Progress phase={pending.phase} citations={pending.citations} />}
+        {pending.phase === 'searching' && <p className="sr-only">Searching your documents…</p>}
+        {pending.text && <p className="text-lg leading-relaxed whitespace-pre-line">{pending.text}</p>}
         {pending.phase === 'stopped' && <p className="text-graphite">You stopped this answer.</p>}
         {pending.phase === 'failed' && (
           <ErrorNote error={pending.error instanceof ApiError ? pending.error : new ApiError(503, 'service_unavailable', String(pending.error ?? 'The answer could not be written.'))} />
         )}
       </div>
     </li>
+  )
+}
+
+const STEPS = ['Searching your documents', 'Checking the evidence', 'Writing the answer'] as const
+
+/** Where the answer is: found passages arrive with the first event, then writing starts. */
+function Progress({ phase, citations }: { phase: Pending['phase']; citations: number }) {
+  const current = phase === 'searching' ? 0 : 2
+  return (
+    <ol aria-label="Progress" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      {STEPS.map((step, index) => {
+        const done = index < current
+        const now = index === current
+        return (
+          <li key={step} className={`flex items-center gap-2 ${now ? 'font-bold text-ink' : done ? 'text-proof' : 'text-graphite/70'}`}>
+            <span
+              aria-hidden="true"
+              className={`grid size-5 place-items-center rounded-full border ${
+                done ? 'border-proof bg-proof text-sheet' : now ? 'border-ink' : 'border-rule'
+              }`}
+            >
+              {done ? <CheckIcon width={12} height={12} strokeWidth={3} /> : now ? <span className="size-2 animate-pulse rounded-full bg-ink" /> : null}
+            </span>
+            {step}
+            {now && index === 2 && citations > 0 ? `, ${citations} ${citations === 1 ? 'citation' : 'citations'} so far` : ''}
+            {now ? '…' : ''}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+const SUPPORT: Record<string, { label: string; tone: string }> = {
+  supported: { label: 'Backed by your documents', tone: 'border-proof/30 bg-proof/10 text-proof' },
+  partially_supported: { label: 'Partly backed by your documents', tone: 'border-rule bg-paper text-graphite' },
+  unverified: { label: 'Not checked against your documents', tone: 'border-pencil/30 bg-pencil/5 text-pencil' },
+}
+
+/** How well the answer is backed, and a button to copy it. */
+function AnswerBar({ view }: { view: AnswerView }) {
+  const [copied, setCopied] = useState(false)
+  const support = SUPPORT[view.status ?? ''] ?? null
+  const sources = new Set(view.citations.map((c) => c.rank)).size
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(view.content)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setCopied(false)
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {support && <span className={`rounded-full border px-2.5 py-0.5 text-sm font-bold ${support.tone}`}>{support.label}</span>}
+      {sources > 0 && (
+        <span className="text-sm text-graphite">
+          {sources} {sources === 1 ? 'source' : 'sources'}
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={copy}
+        className="ml-auto inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-sm text-graphite hover:bg-sheet hover:text-ink"
+      >
+        {copied ? <CheckIcon width={15} height={15} /> : <CopyIcon width={15} height={15} />}
+        <span aria-live="polite">{copied ? 'Copied' : 'Copy answer'}</span>
+      </button>
+    </div>
   )
 }
 

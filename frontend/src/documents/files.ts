@@ -17,6 +17,13 @@ export function fileProblem(file: File): string | null {
 
 const units = ['bytes', 'KB', 'MB', 'GB']
 
+/** The kind of file, from its name, for display: "PDF", "Word", "Markdown"… */
+export function kindOf(filename: string | null | undefined): string {
+  const extension = (filename ?? '').toLowerCase().split('.').pop() ?? ''
+  const kinds: Record<string, string> = { pdf: 'PDF', docx: 'Word', md: 'Markdown', markdown: 'Markdown', html: 'HTML', htm: 'HTML', txt: 'Text' }
+  return kinds[extension] ?? ''
+}
+
 export function formatBytes(bytes: number): string {
   let value = bytes
   let unit = 0
