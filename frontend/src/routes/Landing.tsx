@@ -183,7 +183,7 @@ export function Landing() {
 /** The hero's product preview: a grained panel with an answer card and two signal cards. */
 function Preview() {
   return (
-    <div className="grain relative overflow-hidden rounded-3xl border border-light/10 bg-[radial-gradient(120%_90%_at_70%_15%,#4a3829_0%,#1a1a1a_45%,#050505_100%)] p-5 sm:p-8">
+    <div className="grain relative overflow-hidden rounded-3xl border border-light/10 bg-[radial-gradient(120%_90%_at_70%_15%,#4b4b4b_0%,#1c1c1c_45%,#050505_100%)] p-5 sm:p-8">
       <div className="flex flex-col gap-4">
         <figure aria-label="Example of an answer with its sources" className="rise rounded-2xl border border-light/15 bg-panel/70 p-5 backdrop-blur-md" style={delay(0.15)}>
           <p className="text-sm text-light/60">How many days of paid holiday do we get?</p>
@@ -241,7 +241,7 @@ function Mark({ size = 26 }: { size?: number }) {
   return (
     <svg viewBox="0 0 28 28" width={size} height={size} aria-hidden="true" focusable="false">
       <rect width="28" height="28" rx="6" fill="var(--color-light)" />
-      <rect x="6" y="15" width="16" height="6" rx="1" fill="var(--color-accent)" />
+      <rect x="6" y="15" width="16" height="6" rx="1" fill="var(--color-mark)" />
       <path d="M7 9h14M7 12h9" stroke="var(--color-night)" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   )
