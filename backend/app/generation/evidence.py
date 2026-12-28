@@ -154,8 +154,9 @@ def assess_evidence(
     if scorer is None or thresholds is None:
         level: EvidenceLevel = "unmeasured"
     elif top < thresholds.abstain_below:
-        # A question that names the section its best passage comes from ("What is his
-        # education?" and a piece of EDUCATION) is asked, marked weak, instead of refused:
+        # A question that names the section of one of its best passages ("What is his
+        # education?" and a piece of EDUCATION; `top_sections`) is asked, marked weak, instead of
+        # refused:
         # the reranker scores such questions low against short, list-like sections such as a
         # résumé's (KNOWN_ISSUES KI-100). The model can still answer "not found".
         level = "weak" if names_section(question, top_sections) else "insufficient"

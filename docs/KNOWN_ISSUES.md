@@ -1010,6 +1010,15 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   prose documentation (KI-062); recalibrating it needs résumé-like questions, ideally with the
   real model (KI-057).
 
+### KI-101: A named section ranked second was still refused
+
+- **Status:** Resolved (2026-12-28)
+- **Detail:** on the owner's résumé with the real model, "about his projects" was refused: the
+  reranker put the SUMMARY (which mentions projects) first at −6.97 and the PROJECTS piece
+  second at −7.47, and KI-100's rule only read the best passage's section.
+- **Fix:** the question may name the section of any of the three best passages. Measured by the
+  CI evaluation gate on the benchmark (see the pull request).
+
 ### KI-100: Natural résumé questions were refused before the model
 
 - **Status:** Resolved (2026-12-23)

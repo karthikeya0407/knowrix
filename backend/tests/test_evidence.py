@@ -253,3 +253,29 @@ def test_a_question_naming_the_best_passages_section_is_asked_not_refused() -> N
 
 def test_request_words_are_not_topic_words() -> None:
     assert question_terms("Tell me his education details, please") == ["education"]
+
+
+def test_the_sections_of_the_three_best_passages_count() -> None:
+    """KI-101: a summary mentioning "projects" outranked the PROJECTS section itself."""
+    from types import SimpleNamespace
+
+    from app.services.answering import sections_of_best
+
+    def passage(score, *sections):
+        return SimpleNamespace(score=score, metadata={"sections": list(sections)})
+
+    results = [
+        passage(-9.5, "BLOOD BANK SYSTEM"),
+        passage(-6.9, "SUMMARY"),
+        passage(-7.4, "PROJECTS"),
+        passage(-11.0, "TECHNICAL SKILLS"),
+        passage(-7.4, "PROJECTS"),
+    ]
+    assert sections_of_best(results) == ["SUMMARY", "PROJECTS"]
+    assert names_section("about his projects", sections_of_best(results))
+    assert not names_section("his skills", sections_of_best(results))
+    assert sections_of_best([]) == []
+    # Older chunks record only their first section.
+    assert sections_of_best([SimpleNamespace(score=1.0, metadata={"section": "EDUCATION"})]) == [
+        "EDUCATION"
+    ]
