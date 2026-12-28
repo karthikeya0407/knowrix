@@ -34,6 +34,16 @@ Business trips are never booked during approved holiday.
 test('README screenshots', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  // The hero's preview cards rise into place: wait for the entrance animations (the
+  // backdrop's slow drift never ends, so only finite ones count).
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished),
+    ),
+  )
   await page.screenshot({ path: `${OUT}/home-public.png` })
 
   await page.goto('/register')

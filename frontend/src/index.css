@@ -14,6 +14,15 @@
   --color-proof: #1d6b57;
   --color-pencil: #b3261e;
 
+  /* The public home page's palette ("Timeless Classic"). */
+  --color-forest: #0e300e;
+  --color-charcoal: #333333;
+  --color-gold: #a4863d;
+  --color-lavender: #e6e6fa;
+  /* The palette's gold, lightened for small text on the dark greens (6.7:1 on forest); the
+     true gold is for large figures, highlights and lines. */
+  --color-gold-light: #c8ad66;
+
   --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
   --font-serif: 'Newsreader Variable', Georgia, serif;
 
@@ -63,19 +72,56 @@
 }
 
 @layer components {
+  /* Film grain over a dark surface (an SVG noise tile; img-src allows data:). */
+  .grain {
+    position: relative;
+    isolation: isolate;
+  }
+  .grain::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.22;
+    mix-blend-mode: soft-light;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* The hero's product preview cards rise into place once, one after another. */
+  .rise {
+    animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* A quoted passage on the dark page: lavender text, a gold highlighter. */
+  .passage-dark mark {
+    color: inherit;
+    background: color-mix(in srgb, var(--color-gold) 38%, transparent);
+    padding: 0 0.12em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
   /* The backdrop (Backdrop.tsx), behind everything; cards and text stay on solid white.
-     Three layers: slow colour washes in the product's yellow and green, notepaper dots, and a
-     warm lamp light that follows the mouse and brings the dots out beneath it. */
+     Slow colour washes in the product's yellow and green over notepaper dots. */
   .backdrop {
-    --lamp-x: 72%;
-    --lamp-y: 22%;
     position: fixed;
     inset: 0;
     z-index: -1;
     overflow: hidden;
     pointer-events: none;
     background:
-      radial-gradient(720px circle at var(--lamp-x) var(--lamp-y), color-mix(in srgb, var(--color-highlighter) 34%, transparent), transparent 62%),
+      radial-gradient(720px circle at 72% 22%, color-mix(in srgb, var(--color-highlighter) 34%, transparent), transparent 62%),
       radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-graphite) 34%, transparent) 1.1px, transparent 1.6px) 0 0 / 24px 24px;
   }
 
@@ -92,21 +138,6 @@
     animation: backdrop-drift 26s ease-in-out infinite alternate;
   }
 
-  /* Beneath the lamp the dots come out darker, as on a page under a reading light. */
-  .backdrop::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-ink) 60%, transparent) 1.3px, transparent 1.9px) 0 0 / 24px 24px;
-    -webkit-mask-image: radial-gradient(300px circle at var(--lamp-x) var(--lamp-y), #000, transparent 72%);
-    mask-image: radial-gradient(300px circle at var(--lamp-x) var(--lamp-y), #000, transparent 72%);
-    opacity: 0;
-    transition: opacity 0.5s ease;
-  }
-
-  .backdrop[data-lit]::after {
-    opacity: 1;
-  }
 
   @media (prefers-reduced-motion: reduce) {
     .backdrop::before {
