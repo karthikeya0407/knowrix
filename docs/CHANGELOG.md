@@ -285,6 +285,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   answering, answers keep the model's paragraphs, bullets and bold, a support label and Copy
   button, and "Not found" suggests topics the documents do cover. README screenshots retaken.
 
+- 2026-12-28: An interactive backdrop behind every page: notepaper dots, slow yellow and green
+  colour washes, and a warm "reading lamp" that follows the mouse and brings the dots out
+  beneath it. Still on touch screens and with reduced motion; the sidebar is frosted glass.
+
 ### Changed
 
 - 2026-11-30: Concept lessons 3–7 moved to the phases that build each component (TD-011).

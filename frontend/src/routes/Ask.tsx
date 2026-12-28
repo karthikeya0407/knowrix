@@ -413,7 +413,7 @@ function Composer({ disabled, streaming, onSend, onStop }: { disabled: boolean; 
   }
 
   return (
-    <form onSubmit={submit} className="sticky bottom-0 -mx-1 flex flex-col gap-2 bg-paper px-1 pt-2 pb-4">
+    <form onSubmit={submit} className="sticky bottom-0 -mx-1 flex flex-col gap-2 bg-paper/85 px-1 pt-2 pb-4 backdrop-blur-sm">
       <label htmlFor="question" className="sr-only">
         Your question
       </label>

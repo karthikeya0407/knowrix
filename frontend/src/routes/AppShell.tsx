@@ -44,7 +44,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
   return (
     <div className="flex min-h-svh flex-col md:flex-row">
-      <header className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 border-b border-rule bg-sheet/60 px-5 py-4 md:sticky md:top-0 md:h-svh md:w-60 md:flex-col md:flex-nowrap md:items-stretch md:gap-8 md:border-r md:border-b-0 md:py-6">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 border-b border-rule bg-sheet/55 backdrop-blur-md px-5 py-4 md:sticky md:top-0 md:h-svh md:w-60 md:flex-col md:flex-nowrap md:items-stretch md:gap-8 md:border-r md:border-b-0 md:py-6">
         <Wordmark withMark />
         <nav aria-label="Sections" className="order-last -mx-5 w-[calc(100%+2.5rem)] flex gap-1 overflow-x-auto px-5 md:order-none md:mx-0 md:w-auto md:flex-col md:gap-6 md:overflow-visible md:px-0">
           <NavGroup sections={SECTIONS} />
