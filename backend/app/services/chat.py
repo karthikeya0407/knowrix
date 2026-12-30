@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import anyio
 from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -47,6 +48,7 @@ from app.generation.providers import (
     LLMResult,
     LLMUnavailableError,
     TextDelta,
+    TextPart,
     Usage,
 )
 from app.models import Conversation, Message, MessageRole, User
@@ -83,6 +85,11 @@ logger = logging.getLogger(__name__)
 
 CONVERSATION_NOT_FOUND = "Conversation not found."
 TITLE_CHARACTERS = 120
+# The stop reason saved for a streamed answer that did not finish: the reader left, or the
+# model failed part-way. The tokens were still paid for (estimated at about four characters per
+# token), so they count towards the daily spending limit.
+UNFINISHED_STOP_REASON = "unfinished"
+CHARACTERS_PER_TOKEN = 4
 
 
 @dataclass
@@ -151,17 +158,25 @@ class ChatService:
         return Prepared(conversation_id, prepared)
 
     async def _check_spending(self) -> None:
-        """Refuse new answers once today's answers (UTC) have cost the user's daily limit."""
+        """Refuse new answers once today's answers (UTC) have cost the user's daily limit, or
+        everyone's answers together the server's."""
         limit = self.settings.chat_daily_spend_limit_usd
-        if not limit:
+        if not limit and not self.settings.chat_total_daily_spend_limit_usd:
             return
         now = datetime.now(UTC)
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        spent = await MessageRepository(self.session).spent_since(self.user.id, midnight)
-        if spent >= limit:
-            retry_after = int((midnight + timedelta(days=1) - now).total_seconds()) + 1
+        retry_after = int((midnight + timedelta(days=1) - now).total_seconds()) + 1
+        messages = MessageRepository(self.session)
+        if limit and await messages.spent_since(self.user.id, midnight) >= limit:
             raise SpendingLimitError(
                 f"Your answers today have cost the daily limit (${limit:g}). "
+                "Try again tomorrow (UTC).",
+                retry_after,
+            )
+        total = self.settings.chat_total_daily_spend_limit_usd
+        if total and await messages.spent_by_everyone_since(midnight) >= total:
+            raise SpendingLimitError(
+                "This Knowrix has reached today's spending limit for answers. "
                 "Try again tomorrow (UTC).",
                 retry_after,
             )
@@ -188,6 +203,8 @@ class ChatService:
             },
         )
         started = time.perf_counter()
+        streamed: list[str] = []
+        model_called = saved = interrupted = False
         try:
             if answer.abstention is not None:
                 result = not_asked_result(answer.abstention)
@@ -203,9 +220,11 @@ class ChatService:
                         )
             else:
                 result = None
+                model_called = True
                 stream = self.provider.stream(answer.request)
                 async for event in _until(stream, self.engine.deadline_seconds):
                     if isinstance(event, TextDelta):
+                        streamed.append(event.text)
                         yield _event("delta", {"text": event.text})
                     elif isinstance(event, CitationDelta):
                         citation = event.citation
@@ -221,11 +240,80 @@ class ChatService:
             generation_ms = round((time.perf_counter() - started) * 1000, 2)
             async with self.session_factory() as session:
                 response = await self._finish(session, prepared, result, generation_ms)
+            saved = True
         except LLMError as exc:
             _unavailable(exc)  # logs it
             yield _event("error", {"code": "service_unavailable", "message": ANSWER_UNAVAILABLE})
             return
+        except (GeneratorExit, asyncio.CancelledError):
+            interrupted = True  # the reader left: closed the tab or pressed Stop
+            raise
+        finally:
+            # Leaving mid-answer, or a failure after the model started writing, still cost
+            # tokens: without this, stopping just before the end would never count against the
+            # daily limit. A model that failed before writing anything (a connection error)
+            # was not paid for, and nothing is saved.
+            if model_called and not saved and (interrupted or streamed):
+                await self._record_unfinished(prepared, "".join(streamed), started)
         yield _event("done", response.model_dump(mode="json"))
+
+    async def _record_unfinished(self, prepared: Prepared, text: str, started: float) -> None:
+        """Save a streamed answer that did not finish, with an estimate of what it cost."""
+        request = prepared.answer.request
+        prompt = len(request.system) + len(json.dumps(request.messages, default=str))
+        usage = Usage(
+            input_tokens=prompt // CHARACTERS_PER_TOKEN + 1,
+            output_tokens=len(text) // CHARACTERS_PER_TOKEN + 1,
+        )
+        model = str(getattr(self.provider, "model", self.settings.llm_model))
+        result = LLMResult(
+            parts=[TextPart(text, [])] if text else [],
+            stop_reason=UNFINISHED_STOP_REASON,
+            model=model,
+            usage=usage,
+        )
+        cost = self.engine.cost(result)
+        # A disconnected reader cancels this request; the record must still be written.
+        with anyio.CancelScope(shield=True):
+            try:
+                async with self.session_factory() as session:
+                    messages = MessageRepository(session)
+                    await messages.add(
+                        Message(
+                            conversation_id=prepared.conversation_id,
+                            role=MessageRole.USER,
+                            content=prepared.answer.question,
+                        )
+                    )
+                    await messages.add(
+                        Message(
+                            conversation_id=prepared.conversation_id,
+                            role=MessageRole.ASSISTANT,
+                            content=text,
+                            model_name=model,
+                            prompt_tokens=usage.input_tokens,
+                            completion_tokens=usage.output_tokens,
+                            latency_ms=round((time.perf_counter() - started) * 1000, 2),
+                            cost_usd=cost,
+                            stop_reason=UNFINISHED_STOP_REASON,
+                            generation_metadata={
+                                "status": "unverified",
+                                "unfinished": True,
+                                "prompt_version": PROMPT_VERSION,
+                            },
+                        )
+                    )
+                    await session.commit()
+            except Exception as exc:
+                logger.warning(
+                    "could not record an unfinished answer",
+                    extra={"error_type": type(exc).__name__},
+                )
+                return
+        logger.info(
+            "answer unfinished",
+            extra={"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens},
+        )
 
     async def _finish(
         self, session: AsyncSession, prepared: Prepared, result: LLMResult, generation_ms: float

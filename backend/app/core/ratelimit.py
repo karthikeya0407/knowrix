@@ -3,6 +3,10 @@ sensitive endpoint group in a time window. Over the limit: 429 `rate_limited` wi
 `Retry-After` header.
 
 - by **IP address** for logging in, registering and refreshing tokens (guessing passwords);
+- by **account** for wrong passwords (`login_failures`): behind a shared proxy (Vercel) many
+  visitors share one address, and guesses spread over many addresses must still be stopped.
+  Only failures count; once an account reaches the limit, every login to it waits for the
+  window to end, the right password included;
 - by **user** for uploads, searches, answers (they cost money), chunk previews (CPU) and
   evaluation runs.
 
@@ -13,6 +17,7 @@ The client's address is the connection's own (no `X-Forwarded-For`: behind a pro
 the proxy to pass the real address, Phase 20).
 """
 
+import hashlib
 import logging
 import re
 import threading
@@ -75,20 +80,64 @@ class RateLimiter:
         self._lock = threading.Lock()
         self._open_after = 0.0
 
+    def _window(self, rule: Rule, group: str, subject: str) -> tuple[str, int]:
+        """The counter's key for the current window, and the seconds until it ends."""
+        now = time.time()
+        window = int(now // rule.window)
+        retry_after = max(1, int((window + 1) * rule.window - now) + 1)
+        return f"knowrix:rl:{group}:{subject}:{window}", retry_after
+
+    def _reject(self, group: str, retry_after: int) -> None:
+        self.rejected[group] = self.rejected.get(group, 0) + 1
+        instruments().rate_limited.add(1, {"group": group})
+        raise RateLimitedError(retry_after)
+
     async def hit(self, group: str, subject: str) -> None:
         """Count one request; raise RateLimitedError when over the group's limit."""
         rule = self.rules.get(group)
         if rule is None:
             return
-        now = time.time()
-        window = int(now // rule.window)
-        retry_after = max(1, int((window + 1) * rule.window - now) + 1)
-        key = f"knowrix:rl:{group}:{subject}:{window}"
+        key, retry_after = self._window(rule, group, subject)
         count = await self._count(key, rule.window)
         if count is not None and count > rule.limit:
-            self.rejected[group] = self.rejected.get(group, 0) + 1
-            instruments().rate_limited.add(1, {"group": group})
-            raise RateLimitedError(retry_after)
+            self._reject(group, retry_after)
+
+    async def record(self, group: str, subject: str) -> None:
+        """Count one event (a wrong password, say) without refusing anything."""
+        rule = self.rules.get(group)
+        if rule is not None:
+            key, _ = self._window(rule, group, subject)
+            await self._count(key, rule.window)
+
+    async def ensure_open(self, group: str, subject: str) -> None:
+        """Raise RateLimitedError if `subject` already reached the group's limit in this
+        window; counts nothing."""
+        rule = self.rules.get(group)
+        if rule is None:
+            return
+        key, retry_after = self._window(rule, group, subject)
+        count = await self._read(key)
+        if count is not None and count >= rule.limit:
+            self._reject(group, retry_after)
+
+    async def _read(self, key: str) -> int | None:
+        if self._redis is None:
+            with self._lock:
+                expires, count = self._counts.get(key, (0.0, 0))
+                return count if expires >= time.time() else 0
+        if time.monotonic() < self._open_after:
+            return None
+        try:
+            value = await self._redis.get(key)
+        except redis.RedisError as exc:
+            self.errors += 1
+            logger.warning(
+                "rate limits unavailable; requests are let through",
+                extra={"error_type": type(exc).__name__},
+            )
+            self._open_after = time.monotonic() + BREAKER_SECONDS
+            return None
+        return int(value) if value is not None else 0
 
     async def _count(self, key: str, window: int) -> int | None:
         if self._redis is None:
@@ -128,6 +177,11 @@ class RateLimiter:
 
 def client_address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
+
+
+def account_subject(email: str) -> str:
+    """A counter name for one account: a hash, so no email address is stored in Redis."""
+    return hashlib.sha256(email.strip().lower().encode()).hexdigest()[:32]
 
 
 def by_ip(group: str) -> Callable[[Request], Awaitable[None]]:

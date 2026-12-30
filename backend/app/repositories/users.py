@@ -2,7 +2,7 @@
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.models import Role, User
@@ -28,3 +28,7 @@ class UserRepository(Repository[User]):
         return await self.session.scalar(
             select(User).where(User.id == user_id).options(selectinload(User.role))
         )
+
+    async def count(self) -> int:
+        """How many accounts exist (active or not)."""
+        return int(await self.session.scalar(select(func.count()).select_from(User)) or 0)

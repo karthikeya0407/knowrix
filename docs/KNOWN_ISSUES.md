@@ -923,6 +923,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   clients share one limit; binding the port to anything but 127.0.0.1 would let clients forge the
   header.
 - **Fix:** keep the proxy configuration from DEPLOYMENT.md and the port on 127.0.0.1.
+- **Update (2026-12-30):** behind Vercel all visitors arrive from Vercel's addresses; password
+  guessing is now limited per account as well (KI-105).
 
 ### KI-091: Evaluation runs have no time limit
 
@@ -968,7 +970,8 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
 
 - **Status:** Accepted
 - **Detail:** "Stop answering" closes the connection; the server may already have finished and
-  saved the answer, which then appears when the conversation is opened again.
+  saved the answer, which then appears when the conversation is opened again. Since KI-103 a
+  stopped answer is always saved, as far as it got, so that its cost counts.
 
 ### KI-097: Browser tests need Docker locally
 
@@ -1009,6 +1012,56 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   education?" −6.76, "What projects have I worked on?" −5.98). The cut-off was calibrated on
   prose documentation (KI-062); recalibrating it needs résumé-like questions, ideally with the
   real model (KI-057).
+
+### KI-103: Stopping an answer just before the end made it free
+
+- **Status:** Resolved (2026-12-30)
+- **Detail:** a streamed answer was saved, with its cost, only after the model finished. A
+  reader who closed the tab or pressed Stop just before the end was billed by Anthropic but
+  recorded nothing, so the daily spending limit never counted it. An answer from a model with
+  no price (a refusal fallback) was also recorded as costing nothing.
+- **Fix:** an answer the reader leaves, or that breaks after the model started writing, is
+  saved as `unverified` with stop reason `unfinished` and a cost estimated from its length
+  (about four characters a token, prompt included). A model failing before it writes anything
+  (a connection error) was not paid for and saves nothing. A model without a price is priced
+  as the configured model.
+
+### KI-104: One invite code made any number of accounts, each with its own limits
+
+- **Status:** Resolved (2026-12-30)
+- **Detail:** the invite code is one shared phrase. Anyone holding it could create accounts
+  without end (10 a minute per address), each with a fresh daily spending limit and 1 GiB of
+  storage, so the per-account limits did not bound the bill or the disk. An account could not
+  be turned off without editing the database.
+- **Fix:** limits for the whole server: `KNOWRIX_REGISTRATION_MAX_USERS`,
+  `KNOWRIX_CHAT_TOTAL_DAILY_SPEND_LIMIT_USD` and `KNOWRIX_STORAGE_TOTAL_QUOTA_BYTES` (production
+  defaults 50 accounts, $2 a day, 5 GiB). `python -m app.admin disable <email>` turns an
+  account off at once and ends its sessions; `enable` turns it back on. Both are audited.
+- **Still open:** the code itself is shared and reusable; per-person invite codes would let
+  the owner see and withdraw who joined.
+
+### KI-105: Behind Vercel, sign-in limits counted Vercel's addresses
+
+- **Status:** Resolved (2026-12-30)
+- **Detail:** on the Vercel address the tunnel sees Vercel's servers, not visitors (KI-090),
+  so visitors share the per-address sign-in limit: ten wrong passwords a minute from anyone
+  could block sign-in for everyone behind the same address, and guesses spread over many
+  addresses got more tries than intended. The visitor's own address cannot be trusted there:
+  the tunnel can be reached without Vercel, so any header could be forged.
+- **Fix:** wrong passwords are counted per account, from any address (`login_failures`, 10 an
+  hour); once reached, every login to that account waits for the hour to end, the right
+  password included. The per-address limit is a flood ceiling of 30 a minute. Counters are
+  named by a hash of the email, so Redis holds no addresses.
+- **Trade-off:** someone who knows an email can pause that account's logins for up to an hour
+  (existing sessions keep working). Registration reveals whether an email exists (KI-020).
+
+### KI-106: Many accounts could fill the server's disk
+
+- **Status:** Resolved (2026-12-30)
+- **Detail:** each account may store 1 GiB and upload 30 files a minute; with KI-104 the disk
+  of the PC that hosts Knowrix could be filled.
+- **Fix:** `KNOWRIX_STORAGE_TOTAL_QUOTA_BYTES` refuses uploads (422 `quota_exceeded`) once
+  everyone's files together would pass it.
 
 ### KI-102: The free demo forgets uploaded files when it restarts
 

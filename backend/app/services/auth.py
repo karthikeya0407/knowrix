@@ -34,6 +34,7 @@ SESSION_INVALID = "Your session is no longer valid. Please log in again."
 INVITE_NEEDED = (
     "Creating an account here needs an invite code. Ask the owner of this Knowrix for one."
 )
+SERVER_FULL = "This Knowrix is not taking new accounts. Ask its owner for a place."
 
 
 class AuthService:
@@ -51,6 +52,9 @@ class AuthService:
         code = self.settings.registration_invite_code.get_secret_value()
         if code and not hmac.compare_digest((data.invite_code or "").encode(), code.encode()):
             raise PermissionDeniedError(INVITE_NEEDED)
+        limit = self.settings.registration_max_users
+        if limit and await self.users.count() >= limit:
+            raise PermissionDeniedError(SERVER_FULL)
         if await self.users.get_by_email(data.email) is not None:
             raise ConflictError("An account with this email already exists.")
         role = await self.roles.get_by_name(DEFAULT_ROLE)

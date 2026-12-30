@@ -354,12 +354,19 @@ class DocumentService:
         return version
 
     async def _check_quota(self, size: int) -> None:
-        """Refuse a file that would take the user over their storage quota (Phase 16)."""
+        """Refuse a file that would take the user over their storage quota (Phase 16), or
+        the server over its total, so many accounts cannot fill the disk."""
         quota = self.settings.storage_quota_bytes
         if quota and await self.versions.bytes_used(self.user.id) + size > quota:
             raise QuotaExceededError(
                 f"Your storage is full (quota {quota / 1024**2:.0f} MB, every version counts). "
                 "Delete documents you no longer need."
+            )
+        total = self.settings.storage_total_quota_bytes
+        if total and await self.versions.bytes_used_by_everyone() + size > total:
+            raise QuotaExceededError(
+                "This Knowrix's storage is full. Delete documents you no longer need, or ask "
+                "its owner for more room."
             )
 
     async def _check(self, upload: UploadFile) -> CheckedFile:

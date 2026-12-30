@@ -96,6 +96,14 @@ Docker Desktop), from the repository root:
    ```
    docker compose -f docker-compose.prod.yml --env-file .env.production exec api python -m app.admin grant you@example.com
    ```
+   To stop an account at once (it is signed out everywhere; `enable` lets it back in):
+   ```
+   docker compose -f docker-compose.prod.yml --env-file .env.production exec api python -m app.admin disable someone@example.com
+   ```
+   Limits for the whole server, so one shared invite code cannot multiply the per-account ones
+   (in `.env.production`, 0 = no limit): `PROD_REGISTRATION_MAX_USERS` (default 50),
+   `PROD_CHAT_TOTAL_DAILY_SPEND_LIMIT_USD` (default 2) and `PROD_STORAGE_TOTAL_QUOTA_BYTES`
+   (default 5 GiB). Keep a spending limit in the Anthropic Console as well.
 5. **HTTPS** with a reverse proxy (next section), then the frontend can use the API.
 
 ## HTTPS and the reverse proxy

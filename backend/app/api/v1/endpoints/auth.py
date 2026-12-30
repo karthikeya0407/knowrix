@@ -2,12 +2,12 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Response, status
+from fastapi import APIRouter, Cookie, Request, Response, status
 
 from app.api.dependencies import CurrentUser, SettingsDep
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationError
-from app.core.ratelimit import limited
+from app.core.ratelimit import RateLimiter, account_subject, limited
 from app.db.session import SessionDep
 from app.schemas.auth import (
     LoginRequest,
@@ -74,11 +74,25 @@ def _refresh_token(data: RefreshRequest | None, cookie: str | None) -> tuple[str
 
 @router.post("/login", response_model=TokenResponse, dependencies=[limited("auth", per="ip")])
 async def login(
-    data: LoginRequest, response: Response, session: SessionDep, settings: SettingsDep
+    data: LoginRequest,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
 ) -> TokenResponse:
     """Exchange email and password for an access token and a refresh token (in the response,
-    or with `"session": "cookie"` in an HttpOnly cookie)."""
-    tokens = await AuthService(session, settings).login(data)
+    or with `"session": "cookie"` in an HttpOnly cookie). Too many wrong passwords for one
+    account (from any address) pause its logins: 429 with `Retry-After`."""
+    limiter: RateLimiter | None = request.app.state.rate_limiter
+    account = account_subject(data.email)
+    if limiter is not None:
+        await limiter.ensure_open("login_failures", account)
+    try:
+        tokens = await AuthService(session, settings).login(data)
+    except AuthenticationError:
+        if limiter is not None:
+            await limiter.record("login_failures", account)
+        raise
     if data.session == "cookie":
         _set_refresh_cookie(response, settings, tokens.refresh_token or "")
         tokens.refresh_token = None

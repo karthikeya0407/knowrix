@@ -39,6 +39,11 @@ x-backend: &backend
     # Invite-only sign-up (empty: open) and what each account may spend on answers per day.
     KNOWRIX_REGISTRATION_INVITE_CODE: ${PROD_REGISTRATION_INVITE_CODE:-}
     KNOWRIX_CHAT_DAILY_SPEND_LIMIT_USD: ${PROD_CHAT_DAILY_SPEND_LIMIT_USD:-5}
+    # Limits for the whole server, so one invite code cannot multiply the per-account ones:
+    # accounts, everyone's answers per day (US dollars) and everyone's files (bytes, 5 GiB).
+    KNOWRIX_REGISTRATION_MAX_USERS: ${PROD_REGISTRATION_MAX_USERS:-50}
+    KNOWRIX_CHAT_TOTAL_DAILY_SPEND_LIMIT_USD: ${PROD_CHAT_TOTAL_DAILY_SPEND_LIMIT_USD:-2}
+    KNOWRIX_STORAGE_TOTAL_QUOTA_BYTES: ${PROD_STORAGE_TOTAL_QUOTA_BYTES:-5368709120}
     KNOWRIX_CORS_ORIGINS: ${PROD_CORS_ORIGINS:-[]}
     KNOWRIX_LOG_LEVEL: ${PROD_LOG_LEVEL:-INFO}
     KNOWRIX_TRACING_EXPORTER: ${PROD_TRACING_EXPORTER:-none}

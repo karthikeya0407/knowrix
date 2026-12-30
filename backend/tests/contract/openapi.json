@@ -4138,7 +4138,7 @@
  "paths": {
   "/api/v1/auth/login": {
    "post": {
-    "description": "Exchange email and password for an access token and a refresh token (in the response,\nor with `\"session\": \"cookie\"` in an HttpOnly cookie).",
+    "description": "Exchange email and password for an access token and a refresh token (in the response,\nor with `\"session\": \"cookie\"` in an HttpOnly cookie). Too many wrong passwords for one\naccount (from any address) pause its logins: 429 with `Retry-After`.",
     "operationId": "login_api_v1_auth_login_post",
     "requestBody": {
      "content": {

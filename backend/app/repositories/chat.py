@@ -51,6 +51,13 @@ class MessageRepository(Repository[Message]):
         )
         return float(await self.session.scalar(query) or 0)
 
+    async def spent_by_everyone_since(self, since) -> float:
+        """What every user's answers together have cost since `since` (US dollars)."""
+        query = select(func.coalesce(func.sum(Message.cost_usd), 0)).where(
+            Message.created_at >= since
+        )
+        return float(await self.session.scalar(query) or 0)
+
     async def list_for_conversation(
         self, conversation_id: uuid.UUID, limit: int, offset: int
     ) -> list[Message]:
