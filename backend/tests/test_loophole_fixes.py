@@ -8,7 +8,7 @@ import pytest
 
 from app.core.config import Settings
 from app.core.ratelimit import RateLimitedError, RateLimiter, account_subject
-from app.generation.providers import LLMResult, Usage
+from app.generation.providers import FakeLLMProvider, LLMResult, Usage
 from app.services.answering import AnswerEngine
 
 
@@ -62,6 +62,9 @@ def test_a_model_without_a_price_is_priced_as_the_configured_model() -> None:
     assert AnswerEngine.cost(engine, _result("unlisted"), cached=True) == Decimal("0")
     unpriced = SimpleNamespace(settings=Settings(_env_file=None, llm_model="x", llm_prices={}))
     assert AnswerEngine.cost(unpriced, _result("unlisted")) is None
+    # The free stand-in is not billed: it is never priced as the configured model.
+    stand_in = SimpleNamespace(settings=settings, provider=FakeLLMProvider())
+    assert AnswerEngine.cost(stand_in, _result("fake-llm-v1")) is None
 
 
 def test_the_server_wide_limits_are_off_unless_set() -> None:

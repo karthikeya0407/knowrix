@@ -34,6 +34,7 @@ from app.generation.cost import answer_cost
 from app.generation.evidence import EvidenceAssessment, EvidenceThresholds, assess_evidence
 from app.generation.prompts import SYSTEM_PROMPT, build_messages
 from app.generation.providers import (
+    FakeLLMProvider,
     LLMProvider,
     LLMRequest,
     LLMResult,
@@ -274,13 +275,15 @@ class AnswerEngine:
 
     def cost(self, result: LLMResult, cached: bool = False) -> Decimal | None:
         """US dollars: 0 when the model was not asked or the answer came from the cache. A
-        model without a price (a refusal fallback, say) is priced as the configured model, so
-        the daily spending limit still counts it; None only when neither has a price."""
+        paid model without a price (a refusal fallback, say) is priced as the configured model,
+        so the daily spending limit still counts it. None for the free stand-in without a
+        price, or when nothing has a price."""
         if result.stop_reason == NOT_ASKED or cached:
             return Decimal("0")
         prices = self.settings.llm_prices
         cost = answer_cost(result.model, result.usage, prices)
-        if cost is None:
+        provider = getattr(getattr(self, "provider", None), "name", None)
+        if cost is None and provider != FakeLLMProvider.name:
             cost = answer_cost(self.settings.llm_model, result.usage, prices)
         return cost
 
