@@ -5,6 +5,7 @@ import type { RouteObject } from 'react-router'
 import { ApiError } from './api/client'
 import { SessionProvider, useSession } from './auth/session'
 import { Backdrop } from './components/Backdrop'
+import { Account } from './routes/Account'
 import { AppShell } from './routes/AppShell'
 import { ComparePage } from './routes/ComparePage'
 import { Ask } from './routes/Ask'
@@ -94,6 +95,7 @@ export function routes(client: QueryClient): RouteObject[] {
             { path: '/evaluation/runs/:runId', element: <RunPage /> },
             { path: '/evaluation/compare', element: <ComparePage /> },
             { path: '/operations', element: <Operations /> },
+            { path: '/account', element: <Account /> },
           ],
         },
         { path: '*', element: <NotFound /> },

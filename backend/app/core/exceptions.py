@@ -98,6 +98,26 @@ class SpendingLimitError(AppError):
         self.headers = {"Retry-After": str(retry_after)}
 
 
+class AnswersInProgressError(AppError):
+    """The user already has as many answers being written as allowed at once."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "answers_in_progress"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Your other answers are still being written. Wait for them to finish, then ask again."
+        )
+        self.headers = {"Retry-After": "5"}
+
+
+class WrongPasswordError(AppError):
+    """The current password given to change it is not the account's password."""
+
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    code = "wrong_password"
+
+
 class PayloadTooLargeError(AppError):
     status_code = status.HTTP_413_CONTENT_TOO_LARGE
     code = "payload_too_large"

@@ -38,6 +38,9 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     full_name: Mapped[str | None] = mapped_column(String(200))
     is_active: Mapped[bool] = mapped_column(server_default=true())
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set by a password change or "sign out everywhere": access tokens issued before it are
+    # refused (refresh tokens are revoked at the same time). Empty: never.
+    sessions_valid_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # RESTRICT: a role cannot be deleted while users still have it.
     role_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("roles.id", ondelete="RESTRICT"), index=True

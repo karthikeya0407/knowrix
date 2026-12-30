@@ -16,6 +16,8 @@ type SessionApi = {
   signIn: (email: string, password: string) => Promise<void>
   register: (email: string, password: string, fullName: string, inviteCode?: string) => Promise<void>
   signOut: () => Promise<void>
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
+  signOutEverywhere: () => Promise<void>
 }
 
 const SessionContext = createContext<SessionApi | null>(null)
@@ -73,9 +75,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [queries])
 
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    await api.changePassword(currentPassword, newPassword)
+  }, [])
+
+  const signOutEverywhere = useCallback(async () => {
+    await api.signOutEverywhere()
+    queries.clear()
+    setSession({ status: 'signed-out', user: null })
+  }, [queries])
+
   const value = useMemo(
-    () => ({ session, signIn, register, signOut }),
-    [session, signIn, register, signOut],
+    () => ({ session, signIn, register, signOut, changePassword, signOutEverywhere }),
+    [session, signIn, register, signOut, changePassword, signOutEverywhere],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

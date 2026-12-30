@@ -53,6 +53,23 @@ export async function signOut(): Promise<void> {
   }
 }
 
+/** Change the password: every session ends, and this browser gets a new one. */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const tokens = await request<Tokens>('/auth/password', {
+    json: { current_password: currentPassword, new_password: newPassword, session: 'cookie' },
+  })
+  setAccessToken(tokens.access_token)
+}
+
+/** End every session of the account, this browser's included. */
+export async function signOutEverywhere(): Promise<void> {
+  try {
+    await request<void>('/auth/logout-everywhere', { method: 'POST' })
+  } finally {
+    setAccessToken(null)
+  }
+}
+
 export function getMe(): Promise<User> {
   return request<User>('/auth/me')
 }

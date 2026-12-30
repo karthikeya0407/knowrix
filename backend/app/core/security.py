@@ -80,6 +80,11 @@ def create_access_token(user_id: uuid.UUID, settings: Settings) -> str:
 
 def decode_access_token(token: str, settings: Settings) -> uuid.UUID:
     """Check the signature, expiry and type of an access token and return its user ID."""
+    return decode_access_token_claims(token, settings)[0]
+
+
+def decode_access_token_claims(token: str, settings: Settings) -> tuple[uuid.UUID, int]:
+    """Like `decode_access_token`, also returning when the token was issued (Unix seconds)."""
     try:
         claims = jwt.decode(
             token,
@@ -90,8 +95,8 @@ def decode_access_token(token: str, settings: Settings) -> uuid.UUID:
         )
         if claims["type"] != ACCESS_TOKEN_TYPE:
             raise AuthenticationError("Invalid or expired token.")
-        return uuid.UUID(claims["sub"])
-    except (jwt.InvalidTokenError, ValueError) as exc:
+        return uuid.UUID(claims["sub"]), int(claims["iat"])
+    except (jwt.InvalidTokenError, ValueError, TypeError) as exc:
         raise AuthenticationError("Invalid or expired token.") from exc
 
 

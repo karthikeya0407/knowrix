@@ -9,7 +9,13 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.exceptions import AuthenticationError, ConflictError, PermissionDeniedError
+from app.core.exceptions import (
+    AuthenticationError,
+    ConflictError,
+    InvalidRequestError,
+    PermissionDeniedError,
+    WrongPasswordError,
+)
 from app.core.security import (
     burn_password_check_time,
     create_access_token,
@@ -35,6 +41,8 @@ INVITE_NEEDED = (
     "Creating an account here needs an invite code. Ask the owner of this Knowrix for one."
 )
 SERVER_FULL = "This Knowrix is not taking new accounts. Ask its owner for a place."
+WRONG_CURRENT_PASSWORD = "The current password is not right."  # noqa: S105 (a message)
+SAME_PASSWORD = "Choose a new password that differs from the current one."  # noqa: S105
 
 
 class AuthService:
@@ -113,6 +121,34 @@ class AuthService:
         tokens = await self._issue_tokens(user.id, family_id=stored.family_id)
         await self.session.commit()
         return tokens
+
+    async def change_password(self, user: User, current: str, new: str) -> TokenResponse:
+        """Set a new password and end every session of the account (KI-108). Returns a new
+        session for the device that made the change."""
+        if not await verify_password_async(user.password_hash, current):
+            await self.audit.record(
+                "auth.password_change_failed", actor_id=user.id, details={"reason": "wrong"}
+            )
+            await self.session.commit()
+            raise WrongPasswordError(WRONG_CURRENT_PASSWORD)
+        if current == new:
+            raise InvalidRequestError(SAME_PASSWORD)
+        user.password_hash = await hash_password_async(new)
+        await self._end_sessions(user, "auth.password_changed")
+        tokens = await self._issue_tokens(user.id, family_id=uuid.uuid4())
+        await self.session.commit()
+        return tokens
+
+    async def logout_everywhere(self, user: User) -> None:
+        """End every session of the account, on every device, this one included (KI-108)."""
+        await self._end_sessions(user, "auth.logged_out_everywhere")
+        await self.session.commit()
+
+    async def _end_sessions(self, user: User, action: str) -> None:
+        now = datetime.now(UTC)
+        user.sessions_valid_after = now  # access tokens issued before now are refused
+        await self.tokens.revoke_all_for_user(user.id, now)
+        await self.audit.record(action, actor_id=user.id)
 
     async def logout(self, refresh_token: str) -> None:
         """End the session the refresh token belongs to. Unknown tokens are ignored."""

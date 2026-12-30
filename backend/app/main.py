@@ -26,6 +26,7 @@ from app.core.middleware import (
 )
 from app.core.monitoring import health_monitor, instrument_app
 from app.core.ratelimit import RateLimiter
+from app.core.slots import AnswerSlots
 from app.core.storage import FileStorage, LocalFileStorage
 from app.core.telemetry import setup_telemetry
 from app.db.interface import Database, attach_database
@@ -70,7 +71,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     database = getattr(app.state, "database", None)
     if database is not None:
         await database.close()
-    for resource in (getattr(app.state, "cache", None), getattr(app.state, "rate_limiter", None)):
+    for resource in (
+        getattr(app.state, "cache", None),
+        getattr(app.state, "rate_limiter", None),
+        getattr(app.state, "answer_slots", None),
+    ):
         close = getattr(resource, "close", None)
         if close is not None:
             await close()
@@ -184,6 +189,12 @@ def create_app(
         )
         if settings.rate_limit_enabled
         else None
+    )
+    # Answers one user may have being written at once (KI-107), counted like the rate limits.
+    app.state.answer_slots = AnswerSlots(
+        settings.chat_max_concurrent_per_user,
+        "redis" if settings.cache_backend == "redis" else "memory",
+        settings.redis_url(),
     )
     # The reranking model (TD-082), likewise loaded on first use.
     app.state.reranker = reranker or create_reranker(settings)

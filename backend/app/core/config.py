@@ -262,6 +262,10 @@ class Settings(BaseSettings):
     # answers together may cost per day (UTC), and the size of everyone's stored files
     # together. 0 = no limit.
     registration_max_users: int = Field(default=0, ge=0)
+    # Answers one user may have being written at the same time. The spending limit is checked
+    # before an answer starts, so this bounds how far parallel questions can pass it. 2 lets a
+    # question asked again right after Stop through. 0 = no limit.
+    chat_max_concurrent_per_user: int = Field(default=2, ge=0, le=20)
     chat_total_daily_spend_limit_usd: float = Field(default=0.0, ge=0, le=100000)
     storage_total_quota_bytes: int = Field(default=0, ge=0)
 

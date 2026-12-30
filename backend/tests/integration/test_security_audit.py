@@ -37,6 +37,9 @@ PUBLIC = {
     f"{API}/auth/logout",
 }
 ADMIN_PREFIXES = (f"{API}/evaluation", f"{API}/jobs", f"{API}/system")
+# Routes that take no body and end the caller's own sessions: sending them malformed bodies
+# would only sign the test's account out (they are still checked for tokens).
+ENDS_SESSIONS = {f"{API}/auth/logout-everywhere"}
 INJECTIONS = [
     "' OR '1'='1",
     "'; DROP TABLE users; --",
@@ -262,6 +265,8 @@ def _bad_bodies() -> list[Any]:
 def test_malformed_requests_never_cause_a_server_error(client, app) -> None:
     _, admin = _account(client, admin=True)
     for method, path in _routes(app):
+        if path in ENDS_SESSIONS:
+            continue
         url = _fill(path)
         for body in _bad_bodies():
             raw = json.dumps(body)
@@ -269,7 +274,7 @@ def test_malformed_requests_never_cause_a_server_error(client, app) -> None:
                 method, url, headers={**admin, "Content-Type": "application/json"}, content=raw
             )
             assert response.status_code < 500, (method, path, str(body)[:40], response.status_code)
-            assert "error" in response.json() or response.status_code < 300
+            assert response.status_code < 300 or "error" in response.json()
             _no_internals(response)
         deep = b'{"a":' * 3000 + b"1" + b"}" * 3000  # nesting deeper than a parser should go
         for raw in (b"{not json", b"\xff\xfe\x00 invalid utf-8", b'{"a":', deep):

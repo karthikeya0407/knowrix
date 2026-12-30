@@ -78,7 +78,6 @@ from app.services.answering import (
     PreparedAnswer,
     not_asked_result,
 )
-from app.services.documents import ADMIN_ROLE
 from app.services.search import search_filters
 
 logger = logging.getLogger(__name__)
@@ -115,8 +114,10 @@ class ChatService:
         self.session = session
         self.settings = settings
         self.user = user
-        # Documents: the usual visibility rule (TD-045). Conversations: always the owner's own.
-        self.document_owner = None if user.role.name == ADMIN_ROLE else user.id
+        # Answers come only from the asker's own documents, administrators' too (KI-109):
+        # another user's document could carry instructions aimed at the model, and an
+        # administrator's question must not hand them to it. Conversations: the owner's own.
+        self.document_owner = user.id
         self.session_factory = session_factory
         self.provider = provider
         self.engine = AnswerEngine(

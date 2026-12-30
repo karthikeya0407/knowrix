@@ -29,6 +29,13 @@ class LoginRequest(BaseModel):
     session: Literal["body", "cookie"] = "body"
 
 
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+    # How the new session for this device is returned, as at login.
+    session: Literal["body", "cookie"] = "body"
+
+
 class RefreshRequest(BaseModel):
     # Leave out (or send no body) to use the refresh cookie set at a "cookie" login.
     refresh_token: str | None = Field(default=None, min_length=1, max_length=200)
