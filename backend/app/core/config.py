@@ -257,6 +257,13 @@ class Settings(BaseSettings):
     # people you choose). Empty: anyone may sign up.
     registration_invite_code: SecretStr = SecretStr("")
     chat_daily_spend_limit_usd: float = Field(default=5.0, ge=0, le=10000)
+    # Limits for the whole server, so many accounts cannot multiply the per-user ones (one
+    # invite code makes any number of accounts): how many accounts may exist, what everyone's
+    # answers together may cost per day (UTC), and the size of everyone's stored files
+    # together. 0 = no limit.
+    registration_max_users: int = Field(default=0, ge=0)
+    chat_total_daily_spend_limit_usd: float = Field(default=0.0, ge=0, le=100000)
+    storage_total_quota_bytes: int = Field(default=0, ge=0)
 
     # Observability (Phase 17, TD-089). Traces: "otlp" sends them to an OpenTelemetry
     # collector such as Jaeger (docker compose --profile observability), "console" prints them,
@@ -280,7 +287,11 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limits: dict[str, str] = Field(
         default_factory=lambda: {
-            "auth": "10/minute",
+            # Per address. Many visitors can share one address behind a proxy (Vercel), so
+            # this is a ceiling against floods; `login_failures` stops password guessing.
+            "auth": "30/minute",
+            # Wrong passwords per account, from any address.
+            "login_failures": "10/hour",
             "session": "60/minute",
             "upload": "30/minute",
             "search": "120/minute",

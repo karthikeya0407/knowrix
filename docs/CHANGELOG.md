@@ -425,6 +425,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- 2026-12-30: Loophole fixes (KI-103 to KI-106): a streamed answer the reader leaves, or that
+  breaks part-way, is saved with its estimated cost and counts against the daily limit; a model
+  without a price is priced as the configured one; limits for the whole server on accounts,
+  daily spending and storage; wrong passwords pause one account for the rest of the hour from
+  any address (the per-address sign-in limit is 30 a minute, since Vercel visitors share
+  addresses); `python -m app.admin disable|enable` turns an account off and signs it out.
 - 2026-12-23: Security headers on every response; audit tests for tokens, roles, other users'
   documents, injection, malformed input, uploads and rate limits; `pip-audit` run.
 

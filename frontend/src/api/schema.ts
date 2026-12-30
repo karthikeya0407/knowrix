@@ -16,7 +16,8 @@ export interface paths {
         /**
          * Login
          * @description Exchange email and password for an access token and a refresh token (in the response,
-         *     or with `"session": "cookie"` in an HttpOnly cookie).
+         *     or with `"session": "cookie"` in an HttpOnly cookie). Too many wrong passwords for one
+         *     account (from any address) pause its logins: 429 with `Retry-After`.
          */
         post: operations["login_api_v1_auth_login_post"];
         delete?: never;
