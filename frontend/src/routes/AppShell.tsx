@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
 
 import { useSession } from '../auth/session'
 import { AskIcon, ChartIcon, DocumentIcon, GaugeIcon, HomeIcon, SearchIcon } from '../components/icons'
@@ -65,9 +65,16 @@ export function AppShell({ children }: { children?: ReactNode }) {
             {initials(name)}
           </span>
           <div className="min-w-0">
-            <p className="hidden truncate text-sm font-bold md:block" title={user.email}>
+            <Link
+              to="/account"
+              className="hidden truncate text-sm font-bold underline-offset-4 hover:underline md:block"
+              title={`${user.email}: your account`}
+            >
               {name}
-            </p>
+            </Link>
+            <Link to="/account" className="text-sm underline underline-offset-4 md:hidden">
+              Account
+            </Link>
             <Button
               variant="quiet"
               className="text-sm"

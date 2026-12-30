@@ -1013,6 +1013,41 @@ Bugs, risks and technical debt. Each item has a status: **Open**, **Mitigated** 
   prose documentation (KI-062); recalibrating it needs résumé-like questions, ideally with the
   real model (KI-057).
 
+### KI-107: Parallel questions could pass the spending limit
+
+- **Status:** Resolved (2026-12-30)
+- **Detail:** the daily spending limit is checked before an answer starts and its cost is
+  known only at the end, so twenty questions sent at the same moment all passed the check.
+- **Fix:** a user may have at most `KNOWRIX_CHAT_MAX_CONCURRENT_PER_USER` answers (default 2)
+  being written at once, counted in Redis (shared by every process) or memory. A slot is taken
+  before the spending check and given back however the answer ends; one left by a crashed
+  process expires after 10 minutes. More gives 429 `answers_in_progress`. The limit can still
+  be passed by at most that many answers, and the server-wide limit by that many per user.
+
+### KI-108: A stolen password could not be changed, nor sessions ended
+
+- **Status:** Resolved (2026-12-30)
+- **Detail:** there was no way to change a password or end other sessions; a stolen session
+  lasted up to seven days.
+- **Fix:** `POST /auth/password` (the app's Account page) sets a new password, and
+  `POST /auth/logout-everywhere` ends every session. Both revoke every refresh token and record
+  `users.sessions_valid_after`; access tokens issued before it are refused, so other devices
+  are signed out at once, not after 15 minutes. A wrong current password counts towards the
+  account's login pause (KI-105). Audited as `auth.password_changed`,
+  `auth.password_change_failed` and `auth.logged_out_everywhere`.
+- **Still open:** no "forgot password" by email (there is no email sending); the owner can
+  turn an account off with `python -m app.admin disable`.
+
+### KI-109: Administrators' answers read every user's documents
+
+- **Status:** Resolved (2026-12-30)
+- **Detail:** answers for administrators searched every user's documents (TD-045). A user could
+  upload a document with instructions aimed at the model, and they would reach the model when
+  the owner asked a question. The prompt tells the model to ignore such instructions, but that
+  was never measured with the real model (KI-057).
+- **Fix:** answers read only the asker's own documents, administrators' too. Listing and search
+  for administrators still see every document (no model reads them there).
+
 ### KI-103: Stopping an answer just before the end made it free
 
 - **Status:** Resolved (2026-12-30)

@@ -425,6 +425,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- 2026-12-30: More loophole fixes (KI-107 to KI-109): at most two answers per user are written
+  at once (`KNOWRIX_CHAT_MAX_CONCURRENT_PER_USER`), so parallel questions cannot pass the
+  spending limit; `POST /auth/password` and `POST /auth/logout-everywhere` end every session
+  at once, access tokens included (`users.sessions_valid_after`), with an Account page in the
+  app; answers read only the asker's own documents, administrators' too.
 - 2026-12-30: Loophole fixes (KI-103 to KI-106): a streamed answer the reader leaves, or that
   breaks part-way, is saved with its estimated cost and counts against the daily limit; a model
   without a price is priced as the configured one; limits for the whole server on accounts,

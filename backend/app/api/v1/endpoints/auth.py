@@ -6,11 +6,12 @@ from fastapi import APIRouter, Cookie, Request, Response, status
 
 from app.api.dependencies import CurrentUser, SettingsDep
 from app.core.config import Settings
-from app.core.exceptions import AuthenticationError
+from app.core.exceptions import AuthenticationError, WrongPasswordError
 from app.core.ratelimit import RateLimiter, account_subject, limited
 from app.db.session import SessionDep
 from app.schemas.auth import (
     LoginRequest,
+    PasswordChangeRequest,
     RefreshRequest,
     RegisterRequest,
     TokenResponse,
@@ -128,6 +129,45 @@ async def logout(
     """End the session this refresh token (body or cookie) belongs to, and clear the cookie."""
     token, _ = _refresh_token(data, cookie)
     await AuthService(session, settings).logout(token)
+    _clear_refresh_cookie(response, settings)
+
+
+@router.post("/password", response_model=TokenResponse, dependencies=[limited("auth", per="ip")])
+async def change_password(
+    data: PasswordChangeRequest,
+    user: CurrentUser,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> TokenResponse:
+    """Change your password. Every session of the account ends, on every device; this
+    device gets a new one (as at login). A wrong current password gives 422 `wrong_password`
+    and counts as a wrong password for the account."""
+    limiter: RateLimiter | None = request.app.state.rate_limiter
+    account = account_subject(user.email)
+    if limiter is not None:
+        await limiter.ensure_open("login_failures", account)
+    try:
+        tokens = await AuthService(session, settings).change_password(
+            user, data.current_password, data.new_password
+        )
+    except WrongPasswordError:
+        if limiter is not None:
+            await limiter.record("login_failures", account)
+        raise
+    if data.session == "cookie":
+        _set_refresh_cookie(response, settings, tokens.refresh_token or "")
+        tokens.refresh_token = None
+    return tokens
+
+
+@router.post("/logout-everywhere", status_code=status.HTTP_204_NO_CONTENT)
+async def logout_everywhere(
+    user: CurrentUser, response: Response, session: SessionDep, settings: SettingsDep
+) -> None:
+    """End every session of your account, on every device, this one included."""
+    await AuthService(session, settings).logout_everywhere(user)
     _clear_refresh_cookie(response, settings)
 
 

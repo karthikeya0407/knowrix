@@ -128,6 +128,27 @@ Request: `{"refresh_token": "…"}`, or no body to end the cookie session (the c
 **204 No Content**, also for an unknown or already revoked token, so logout never fails for
 the client.
 
+### `POST /api/v1/auth/password`: change the password
+
+Header: `Authorization: Bearer <access_token>`. Request:
+`{"current_password": "…", "new_password": "…", "session": "cookie"}` (`session` as at login;
+the new password needs 12 to 128 characters).
+
+**200 OK**: a new token pair for this device, as at login. Every other session of the account
+ends at once: its refresh tokens are revoked and access tokens issued before the change are
+refused (KI-108).
+
+| Status | `code` | When |
+|---|---|---|
+| 422 | `wrong_password` | "The current password is not right." It counts as a wrong password for the account (`login_failures`) |
+| 422 | `invalid_request` | The new password is the current one, or too short or long |
+| 429 | `rate_limited` | Too many wrong passwords for this account this hour |
+
+### `POST /api/v1/auth/logout-everywhere`: end every session
+
+Header: `Authorization: Bearer <access_token>`. **204 No Content**: every session of the
+account ends, on every device, this one included (the cookie is cleared).
+
 ### `GET /api/v1/auth/me`: the logged-in user
 
 Header: `Authorization: Bearer <access_token>`.
@@ -913,7 +934,8 @@ reranking over the newest version of your ready documents); the best chunks with
 budget are given to Claude, one document per chunk, with citations enabled. Claude answers
 only from them and cites the sentences it uses; Knowrix checks every citation again and marks
 any statement without one as unsupported. When the evidence is too weak, the answer says so
-instead, and why (`abstention`, Phase 13, TD-084).
+instead, and why (`abstention`, Phase 13, TD-084). Answers use only your own documents, also
+for administrators (KI-109).
 
 **Request:**
 
@@ -1433,6 +1455,7 @@ Every error response has the same shape:
 | 422 | `quota_exceeded` | The upload would take your stored files over your quota (Phase 16) |
 | 429 | `rate_limited` | Too many requests of one kind; `Retry-After` gives the seconds to wait (Phase 16) |
 | 429 | `spending_limit` | Your answers today have cost your daily limit; `Retry-After` runs to midnight UTC (Phase 16) |
+| 429 | `answers_in_progress` | You already have as many answers being written as allowed at once (`KNOWRIX_CHAT_MAX_CONCURRENT_PER_USER`, default 2); `Retry-After: 5` (KI-107) |
 | 422 | `validation_error` | Request data failed validation |
 | 500 | `internal_error` | Unexpected server error; message is always generic |
 | 503 | `service_unavailable` | A required dependency is unavailable, e.g. the database is down or every pooled connection is busy |

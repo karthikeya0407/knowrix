@@ -2395,6 +2395,37 @@
     "title": "MetricComparisonResponse",
     "type": "object"
    },
+   "PasswordChangeRequest": {
+    "properties": {
+     "current_password": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "new_password": {
+      "maxLength": 128,
+      "minLength": 12,
+      "title": "New Password",
+      "type": "string"
+     },
+     "session": {
+      "default": "body",
+      "enum": [
+       "body",
+       "cookie"
+      ],
+      "title": "Session",
+      "type": "string"
+     }
+    },
+    "required": [
+     "current_password",
+     "new_password"
+    ],
+    "title": "PasswordChangeRequest",
+    "type": "object"
+   },
    "ProcessingJobResponse": {
     "description": "One background job of the document's newest version (Phase 15).",
     "properties": {
@@ -4238,6 +4269,26 @@
     ]
    }
   },
+  "/api/v1/auth/logout-everywhere": {
+   "post": {
+    "description": "End every session of your account, on every device, this one included.",
+    "operationId": "logout_everywhere_api_v1_auth_logout_everywhere_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Logout Everywhere",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
   "/api/v1/auth/me": {
    "get": {
     "description": "The logged-in user's own account.",
@@ -4260,6 +4311,53 @@
      }
     ],
     "summary": "Me",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/password": {
+   "post": {
+    "description": "Change your password. Every session of the account ends, on every device; this\ndevice gets a new one (as at login). A wrong current password gives 422 `wrong_password`\nand counts as a wrong password for the account.",
+    "operationId": "change_password_api_v1_auth_password_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PasswordChangeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Change Password",
     "tags": [
      "auth"
     ]
@@ -4376,7 +4474,7 @@
   },
   "/api/v1/chat": {
    "post": {
-    "description": "Answer `question` from the newest version of your ready documents, with citations\nto the passages that support each statement. `stream: true` sends Server-Sent Events.",
+    "description": "Answer `question` from the newest version of your ready documents, with citations\nto the passages that support each statement. `stream: true` sends Server-Sent Events.\nOnly a few answers per user are written at once: more gives 429 `answers_in_progress`.",
     "operationId": "chat_api_v1_chat_post",
     "requestBody": {
      "content": {

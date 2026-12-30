@@ -74,3 +74,44 @@ def test_the_server_wide_limits_are_off_unless_set() -> None:
     assert settings.storage_total_quota_bytes == 0
     assert settings.rate_limits["login_failures"] == "10/hour"
     assert settings.rate_limits["auth"] == "30/minute"
+
+
+@pytest.mark.anyio
+async def test_answer_slots_allow_only_so_many_answers_at_once() -> None:
+    from app.core.slots import AnswerSlots
+
+    slots = AnswerSlots(2, "memory")
+    assert await slots.acquire("alice") and await slots.acquire("alice")
+    assert not await slots.acquire("alice")  # a third answer at the same time
+    assert await slots.acquire("bob")  # counted per user
+    await slots.release("alice")
+    assert await slots.acquire("alice")  # a slot given back can be taken again
+    for _ in range(5):
+        await slots.release("carol")  # giving back more than taken does no harm
+    assert await slots.acquire("carol")
+    unlimited = AnswerSlots(0, "memory")
+    assert all([await unlimited.acquire("x") for _ in range(10)])
+
+
+@pytest.mark.anyio
+async def test_answer_slots_let_answers_through_when_redis_cannot_be_reached() -> None:
+    from app.core.slots import AnswerSlots
+
+    slots = AnswerSlots(1, "redis", "redis://127.0.0.1:1/0")
+    assert await slots.acquire("x") and await slots.acquire("x")
+    await slots.release("x")
+    await slots.close()
+
+
+def test_access_tokens_say_when_they_were_issued() -> None:
+    import time
+    import uuid
+
+    from app.core.security import create_access_token, decode_access_token_claims
+
+    settings = Settings(_env_file=None, jwt_secret_key="k" * 40)
+    user_id = uuid.uuid4()
+    decoded, issued_at = decode_access_token_claims(
+        create_access_token(user_id, settings), settings
+    )
+    assert decoded == user_id and abs(issued_at - time.time()) < 5

@@ -461,6 +461,9 @@ only with a new entry that explains the reason and the migration impact.
   role. Someone else's document answers **404**, the same as a document that does not exist,
   so IDs cannot be used to discover other users' documents.
 - **Alternative:** 403 for other users' documents (rejected: it confirms the document exists).
+- **Amended 2026-12-30 (KI-109):** answers (`POST /chat`) read only the asker's own documents,
+  administrators' too. Another user's document could carry instructions aimed at the model;
+  an administrator's question must not hand them to it. Listing and search still see all.
 - **Audit:** `document.uploaded`, `document.version_added` (details: version number) and
   `document.deleted` (details: number of versions), each with `target_type = "document"` and
   `target_id`. File names and contents are never written to the audit log.

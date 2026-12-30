@@ -11,7 +11,8 @@ from app.cache.answers import AnswerCache
 from app.cache.retrieval import RetrievalCache
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationError, PermissionDeniedError
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token_claims
+from app.core.slots import AnswerSlots
 from app.db.session import SessionDep
 from app.embeddings.base import EmbeddingModel
 from app.evaluation.judge import Judge
@@ -56,6 +57,14 @@ def get_llm_provider(request: Request) -> LLMProvider:
 
 
 LLMProviderDep = Annotated[LLMProvider, Depends(get_llm_provider)]
+
+
+def get_answer_slots(request: Request) -> AnswerSlots:
+    """How many answers each user may have being written at once (one per process)."""
+    return request.app.state.answer_slots
+
+
+AnswerSlotsDep = Annotated[AnswerSlots, Depends(get_answer_slots)]
 
 
 def get_dispatcher(request: Request) -> JobDispatcher:
@@ -105,9 +114,13 @@ async def get_current_user(
     so a disabled account or a changed role takes effect immediately."""
     if credentials is None:
         raise AuthenticationError("Not authenticated.")
-    user_id = decode_access_token(credentials.credentials, settings)
+    user_id, issued_at = decode_access_token_claims(credentials.credentials, settings)
     user = await UserRepository(session).get_with_role(user_id)
     if user is None or not user.is_active:
+        raise AuthenticationError("Invalid or expired token.")
+    # A password change or "sign out everywhere" ends tokens issued before it (KI-108).
+    ended = user.sessions_valid_after
+    if ended is not None and issued_at < int(ended.timestamp()):
         raise AuthenticationError("Invalid or expired token.")
     return user
 
